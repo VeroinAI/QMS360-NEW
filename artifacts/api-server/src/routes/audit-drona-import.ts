@@ -3,10 +3,17 @@ import { ImportAuditDronaUsersBody, ImportAuditDronaUsersResponse } from "@works
 import { requireAuth, requirePlatformRole } from "../middlewares/auth";
 import { importAuditDronaUsers, AuditImportRejected } from "../lib/drona/audit-import";
 
+/** Both module routes have the same workbook shape and authorization boundary. */
+export function createDronaImportRouter(config: {
+  application: "audit" | "lessons";
+  body: typeof ImportAuditDronaUsersBody;
+  response: typeof ImportAuditDronaUsersResponse;
+  run: typeof importAuditDronaUsers;
+}) {
 const router = Router();
-router.post("/audit/admin/users/drona-import", requireAuth, requirePlatformRole("Super Admin"),
+router.post(`/${config.application}/admin/users/drona-import`, requireAuth, requirePlatformRole("Super Admin"),
   async (req, res): Promise<void> => {
-    const parsed = ImportAuditDronaUsersBody.safeParse(req.body);
+    const parsed = config.body.safeParse(req.body);
     if (!parsed.success) {
       res.status(422).json({ imported: false, userCount: 0, assignmentCount: 0,
         errors: parsed.error.issues.map(issue => {
@@ -18,7 +25,7 @@ router.post("/audit/admin/users/drona-import", requireAuth, requirePlatformRole(
       return;
     }
     try {
-      res.json(ImportAuditDronaUsersResponse.parse(await importAuditDronaUsers({
+      res.json(config.response.parse(await config.run({
         rows: parsed.data.rows, organizationId: req.currentUser!.organizationId,
         actorId: req.currentUser!.id, ipAddress: req.ip,
       })));
@@ -28,9 +35,14 @@ router.post("/audit/admin/users/drona-import", requireAuth, requirePlatformRole(
           .sort((a, b) => a.row - b.row);
         res.status(422).json({ imported: false, userCount: 0, assignmentCount: 0, errors: unique });
       } else {
-        req.log?.error({ errorType: error instanceof Error ? error.name : "UnknownError" }, "Audit user import failed");
+        req.log?.error({ application: config.application, errorType: error instanceof Error ? error.name : "UnknownError" }, "Workspace user import failed");
         res.status(503).json({ error: "Nothing saved. Drona source or database is unavailable. Check configuration and retry." });
       }
     }
   });
-export default router;
+return router;
+}
+export default createDronaImportRouter({
+  application: "audit", body: ImportAuditDronaUsersBody,
+  response: ImportAuditDronaUsersResponse, run: importAuditDronaUsers,
+});

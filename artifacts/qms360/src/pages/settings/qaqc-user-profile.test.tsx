@@ -33,7 +33,7 @@ describe("Workspace user profile action", () => {
     const audit = render(app);
     expect(audit).toContain("Add user from Drona");
     expect(audit).toContain("Download user template");
-    if (app === "audit") expect(audit).toContain("Upload User");
+    if (app === "audit" || app === "lessons") expect(audit).toContain("Upload User");
     else expect(audit).not.toContain("Upload User");
     expect(audit).not.toContain("Upload user template");
     state.superAdmin = false;

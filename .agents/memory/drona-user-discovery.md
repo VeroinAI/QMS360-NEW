@@ -26,11 +26,11 @@ the downloadable template for the first phase, then explicitly requested the
 same functionality in Lessons Learned and QA/QC & Document Governance.
 
 **How to apply:** Preserve the existing button's authorization boundary and
-single-user flow. Lessons Learned and QA/QC remain template-download only until
-their second phase is explicitly requested.
+single-user flow. QA/QC remains template-download only until its second phase is
+explicitly requested.
 
 The user subsequently authorized second-phase Excel user imports for QMS Audit
-only, with complete-file validation and no partial saves. Multiple rows for the
+and then Lessons Learned, with complete-file validation and no partial saves. Multiple rows for the
 same user and role combine selections, but must retain one scope type, including
 compatibility with an existing assignment.
 
@@ -39,8 +39,9 @@ an uploaded user/role could mix project and department access. Importing data
 must not silently replace existing scope or widen it to organization-wide access.
 
 **How to apply:** Keep imports additive, reuse eligible identities and existing
-role-assignment semantics, and report every conflicting Excel row. Never extend
-Audit import availability to the other two applications without a request.
+role-assignment semantics, and report every conflicting Excel row. Match roles
+only within the selected application; do not extend import availability to QA/QC
+without a request.
 
 Discovery must distinguish an active Drona identity/project membership from the
 customer's narrower requirement that a user is already assigned QMS360.

@@ -1,5 +1,6 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
-import { db, auditWorkspaceRoles, auditUserWorkspaceRoles, projects, masterDataValues, users } from "@workspace/db";
+import { db, auditWorkspaceRoles, auditUserWorkspaceRoles, lessonsWorkspaceRoles, lessonsUserWorkspaceRoles,
+  projects, masterDataValues, users } from "@workspace/db";
 import type { AuditDronaImportRow, AuditDronaImportError } from "@workspace/api-zod";
 import { candidate } from "./admin-users";
 import { provisionDronaIdentity } from "./provisioning";
@@ -16,18 +17,29 @@ const safeMessage = (error: unknown) => error instanceof DronaAccessError ? erro
   : "The source or database could not validate this user. Check Drona configuration and source permissions; nothing was saved.";
 class AssignmentConflict extends Error {}
 
-/** No source table is changed. All QMS identity, project, profile, role and audit writes share one transaction. */
-export async function importAuditDronaUsers(input: {
+type ImportInput = {
   rows: AuditDronaImportRow[]; organizationId: string; actorId: string; ipAddress?: string;
-}) {
+};
+
+/** Preserve the original Audit API while sharing its atomic validation with Lessons. */
+export function importAuditDronaUsers(input: ImportInput) {
+  return importWorkspaceDronaUsers({ ...input, application: "audit" });
+}
+
+/** The application is selected by the server route, never by workbook/request data.
+ * No source table is changed. All QMS writes share one transaction. */
+export async function importWorkspaceDronaUsers(input: ImportInput & { application: "audit" | "lessons" }) {
+  const app = input.application;
+  const workspaceRoles = app === "audit" ? auditWorkspaceRoles : lessonsWorkspaceRoles;
+  const userWorkspaceRoles = app === "audit" ? auditUserWorkspaceRoles : lessonsUserWorkspaceRoles;
   return db.transaction(async tx => {
     const org = input.organizationId;
     // Serialize imports, including different files for the same organization.
-    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`qms-audit-user-import:${org}`}, 0))`);
-    const active = (table: typeof projects | typeof auditWorkspaceRoles) =>
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`qms-${app}-user-import:${org}`}, 0))`);
+    const active = (table: typeof projects | typeof workspaceRoles) =>
       and(eq(table.organizationId, org), eq(table.status, "active"), isNull(table.deletedAt));
-    const roles = await tx.select({ id: auditWorkspaceRoles.id, name: auditWorkspaceRoles.name })
-      .from(auditWorkspaceRoles).where(active(auditWorkspaceRoles)).for("share");
+    const roles = await tx.select({ id: workspaceRoles.id, name: workspaceRoles.name })
+      .from(workspaceRoles).where(active(workspaceRoles)).for("share");
     const projectChoices = await tx.select({ id: projects.id, name: projects.name, code: projects.code })
       .from(projects).where(active(projects)).for("share");
     const groupId = await resolveMasterDataGroupId(tx, org, "departments");
@@ -40,10 +52,10 @@ export async function importAuditDronaUsers(input: {
     const errors = [...plan.errors];
     const checkAssignments = async (person: UserPlan, userId: string, save: boolean) => {
       for (const assignment of person.assignments) {
-        const existing = await tx.select().from(auditUserWorkspaceRoles).where(and(
-          eq(auditUserWorkspaceRoles.organizationId, org), eq(auditUserWorkspaceRoles.userId, userId),
-          eq(auditUserWorkspaceRoles.workspaceRoleId, assignment.roleId),
-          isNull(auditUserWorkspaceRoles.deletedAt))).for("update");
+        const existing = await tx.select().from(userWorkspaceRoles).where(and(
+          eq(userWorkspaceRoles.organizationId, org), eq(userWorkspaceRoles.userId, userId),
+          eq(userWorkspaceRoles.workspaceRoleId, assignment.roleId),
+          isNull(userWorkspaceRoles.deletedAt))).for("update");
         let values;
         try {
           if (existing.length > 1) throw new Error("Duplicate existing role assignments require administrator review.");
@@ -56,11 +68,11 @@ export async function importAuditDronaUsers(input: {
         if (!save) continue;
         const fields = { ...values, status: "active", updatedAt: new Date() };
         const [saved] = existing[0]
-          ? await tx.update(auditUserWorkspaceRoles).set(fields).where(eq(auditUserWorkspaceRoles.id, existing[0].id)).returning()
-          : await tx.insert(auditUserWorkspaceRoles).values({
+          ? await tx.update(userWorkspaceRoles).set(fields).where(eq(userWorkspaceRoles.id, existing[0].id)).returning()
+          : await tx.insert(userWorkspaceRoles).values({
             ...fields, organizationId: org, userId, workspaceRoleId: assignment.roleId,
           }).returning();
-        await writeAuditLog(tx, "audit", {
+        await writeAuditLog(tx, app, {
           organizationId: org, actorId: input.actorId, action: "assign_role",
           entityType: "user_workspace_role", entityId: saved!.id,
           before: existing[0], after: saved, ipAddress: input.ipAddress,
@@ -70,7 +82,7 @@ export async function importAuditDronaUsers(input: {
     const provision = async (person: UserPlan) => {
       const found = await candidate(tx, person.email, org, true);
       const identity = await provisionDronaIdentity(tx, found.email, found.target, {
-        actorId: input.actorId, reference: "admin:audit-excel-import",
+        actorId: input.actorId, reference: `admin:${app}-excel-import`,
       });
       return { found, identity };
     };
@@ -101,11 +113,11 @@ export async function importAuditDronaUsers(input: {
           await tx.update(users).set({ designation: person.designation, updatedAt: new Date() }).where(
             and(eq(users.id, identity.id), eq(users.organizationId, org)));
         }
-        await writeAuditLog(tx, "audit", {
+        await writeAuditLog(tx, app, {
           organizationId: org, actorId: input.actorId, action: "add_drona_user",
           entityType: "user", entityId: identity.id,
           after: { externalUserId: found.externalUserId, alreadyPresent: found.alreadyPresent,
-            source: "audit_excel_import", rows: person.rows }, ipAddress: input.ipAddress,
+            source: `${app}_excel_import`, rows: person.rows }, ipAddress: input.ipAddress,
         }, { dispatch: false });
         assignmentCount += person.assignments.length;
       } catch (error) {

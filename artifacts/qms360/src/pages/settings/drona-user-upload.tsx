@@ -1,13 +1,16 @@
 import { useState } from "react";
 import { Upload } from "lucide-react";
-import { importAuditDronaUsers, type AuditDronaImportError, type AuditDronaImportResult } from "@workspace/api-client-react";
+import { importAuditDronaUsers, importLessonsDronaUsers, type AuditDronaImportError, type AuditDronaImportResult } from "@workspace/api-client-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { readDronaUserImport } from "./drona-user-import-workbook";
 
-export function DronaUserUpload({ onImported }: { onImported: (result: AuditDronaImportResult) => void }) {
+export function DronaUserUpload({ application = "audit", onImported }: {
+  application?: "audit" | "lessons"; onImported: (result: AuditDronaImportResult) => void;
+}) {
+  const applicationName = application === "audit" ? "Audit" : "Lessons Learned";
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<AuditDronaImportError[]>([]);
@@ -25,7 +28,8 @@ export function DronaUserUpload({ onImported }: { onImported: (result: AuditDron
       if (file.size > 5 * 1024 * 1024) throw new Error("The workbook must be 5 MB or smaller.");
       const parsed = await readDronaUserImport(await file.arrayBuffer());
       if (parsed.errors.length) { setErrors(parsed.errors); return; }
-      const result = await importAuditDronaUsers({ rows: parsed.rows });
+      const importUsers = application === "audit" ? importAuditDronaUsers : importLessonsDronaUsers;
+      const result = await importUsers({ rows: parsed.rows });
       if (!result.imported) { setErrors(result.errors); return; }
       setOpen(false);
       onImported(result);
@@ -42,15 +46,15 @@ export function DronaUserUpload({ onImported }: { onImported: (result: AuditDron
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Upload Audit users from Drona</DialogTitle>
+          <DialogTitle>Upload {applicationName} users from Drona</DialogTitle>
           <DialogDescription>Choose your completed user template. The whole workbook is validated before saving.
             If any row fails, nothing is saved. Existing users and roles are reused; project or department selections are added, not replaced.</DialogDescription>
         </DialogHeader>
         <p className="text-sm text-muted-foreground">Use one Access Scope type per user and role, matching any existing assignment.
           Repeated rows can add multiple projects or departments. A nonblank Designation updates the shared user profile; blank leaves it unchanged.</p>
         <div className="space-y-2">
-          <Label htmlFor="audit-user-workbook">Excel user workbook (.xlsx, up to 1,000 rows)</Label>
-          <Input id="audit-user-workbook" type="file" accept=".xlsx" disabled={busy}
+          <Label htmlFor={`${application}-user-workbook`}>Excel user workbook (.xlsx, up to 1,000 rows)</Label>
+          <Input id={`${application}-user-workbook`} type="file" accept=".xlsx" disabled={busy}
             onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; void upload(file); }} />
         </div>
         {filename && <p className="break-all text-sm">{filename}</p>}

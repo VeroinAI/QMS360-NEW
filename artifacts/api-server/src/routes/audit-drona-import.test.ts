@@ -1,23 +1,26 @@
 import { createServer, type Server } from "node:http";
 import express from "express";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ run: vi.fn(), verifyToken: vi.fn(), getUserContext: vi.fn() }));
+const mocks = vi.hoisted(() => ({ run: vi.fn(), runWorkspace: vi.fn(), verifyToken: vi.fn(), getUserContext: vi.fn() }));
 vi.mock("../lib/drona/audit-import", async original => ({
   ...await original<typeof import("../lib/drona/audit-import")>(), importAuditDronaUsers: mocks.run,
+  importWorkspaceDronaUsers: mocks.runWorkspace,
 }));
 vi.mock("../lib/auth", async original => ({
   ...await original<typeof import("../lib/auth")>(), verifyToken: mocks.verifyToken, getUserContext: mocks.getUserContext,
 }));
 vi.mock("../lib/date-format", () => ({ withOrganizationDateFormat: async (_org: string, run: () => unknown) => run() }));
 import router from "./audit-drona-import";
+import lessonsRouter from "./lessons-drona-import";
 import { AuditImportRejected } from "../lib/drona/audit-import";
 let server: Server, url: string;
+let application: "audit" | "lessons" = "audit";
 const actorId = "22222222-2222-4222-8222-222222222222", organizationId = "11111111-1111-4111-8111-111111111111";
 const row = { row: 2, email: "person@example.test", role: "Auditor", accessScope: "Organization-wide", departmentProject: "", designation: "" };
 beforeAll(async () => {
-  const app = express(); app.use(express.json({ limit: "2mb" })); app.use(router); server = createServer(app);
+  const app = express(); app.use(express.json({ limit: "2mb" })); app.use(router); app.use(lessonsRouter); server = createServer(app);
   await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
-  url = `http://127.0.0.1:${(server.address() as { port: number }).port}/audit/admin/users/drona-import`;
+  url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
 });
 afterAll(async () => { await new Promise<void>(resolve => server.close(() => resolve())); vi.unstubAllEnvs(); });
 beforeEach(() => {
@@ -25,20 +28,24 @@ beforeEach(() => {
   mocks.verifyToken.mockReturnValue({ sub: actorId, organizationId });
   mocks.getUserContext.mockResolvedValue({ id: actorId, organizationId, platformRole: "Super Admin", accessStatus: "active" });
   mocks.run.mockResolvedValue({ imported: true, userCount: 1, assignmentCount: 1, errors: [] });
+  mocks.runWorkspace.mockImplementation(input => mocks.run(input));
 });
 function post(data: unknown, auth = true) {
-  return fetch(url, { method: "POST", headers: { "content-type": "application/json",
+  return fetch(`${url}/${application}/admin/users/drona-import`, { method: "POST", headers: { "content-type": "application/json",
     ...(auth ? { authorization: "Bearer test-session" } : {}) }, body: JSON.stringify(data) });
 }
-describe("Audit upload API authorization and row errors", () => {
+describe.each(["audit", "lessons"] as const)("%s upload API authorization and row errors", app => {
+  beforeEach(() => { application = app; });
   it("requires authentication", async () => { expect((await post({ rows: [row] }, false)).status).toBe(401); expect(mocks.run).not.toHaveBeenCalled(); });
   it.each(["Org Admin", "Employee"])("rejects %s", async platformRole => {
     mocks.getUserContext.mockResolvedValue({ id: actorId, organizationId, platformRole });
     expect((await post({ rows: [row] })).status).toBe(403); expect(mocks.run).not.toHaveBeenCalled();
   });
   it("derives organization and actor from the session, not the workbook", async () => {
-    expect((await post({ rows: [row], organizationId: "foreign", actorId: "foreign" })).status).toBe(200);
+    expect((await post({ rows: [row], organizationId: "foreign", actorId: "foreign", application: "qaqc" })).status).toBe(200);
     expect(mocks.run).toHaveBeenCalledWith(expect.objectContaining({ rows: [row], organizationId, actorId }));
+    if (app === "lessons") expect(mocks.runWorkspace).toHaveBeenCalledWith(expect.objectContaining({ application: "lessons" }));
+    else expect(mocks.runWorkspace).not.toHaveBeenCalled();
   });
   it("returns every row error and zero success counts", async () => {
     mocks.run.mockRejectedValue(new AuditImportRejected([{ row: 9, message: "Unknown role" }, { row: 3, message: "Inactive Drona user" }]));

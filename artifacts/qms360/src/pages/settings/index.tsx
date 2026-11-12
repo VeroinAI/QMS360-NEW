@@ -353,7 +353,7 @@ function UsersAccess({ app }: { app: AppKey }) {
         openRoleDialog(userId);
       }} />
       <DronaUserTemplateDownload application={app} />
-      {app === 'audit' && <DronaUserUpload onImported={result => {
+      {(app === 'audit' || app === 'lessons') && <DronaUserUpload application={app} onImported={result => {
         setUsersPage(1); setSearch('');
         act.done(`Uploaded ${result.userCount} users and ${result.assignmentCount} role assignments`);
       }} />}
