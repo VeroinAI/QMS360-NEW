@@ -4,6 +4,7 @@ export const DRONA_USER_TEMPLATE_HEADERS = [
 export const DRONA_USER_TEMPLATE_ROWS = 1000;
 export const DRONA_USER_TEMPLATE_SCOPES = ["Organization-wide", "Selected projects", "Selected departments"] as const;
 export const DRONA_USER_TEMPLATE_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+export type DronaUserTemplateApplication = "audit" | "lessons";
 export type DronaUserTemplateOptions = {
   roles: Array<{ id: string; name: string }>;
   projects: Array<{ id: string; name: string; code: string }>;
@@ -11,7 +12,10 @@ export type DronaUserTemplateOptions = {
 };
 
 /** A static dropdown template only: no account creation, role assignment or import. */
-export async function buildDronaUserTemplate(template: ArrayBuffer, options: DronaUserTemplateOptions) {
+export async function buildDronaUserTemplate(template: ArrayBuffer, options: DronaUserTemplateOptions, application: DronaUserTemplateApplication = "audit") {
+  const applicationName = application === "lessons" ? "Lessons Learned" : "QMS Audit";
+  const roleLabel = application === "lessons" ? "Lessons Learned" : "Audit";
+  const range = (suffix: string) => `Drona${application === "lessons" ? "Lessons" : "Audit"}${suffix}`;
   const { default: ExcelJS } = await import("exceljs");
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(template);
@@ -33,11 +37,11 @@ export async function buildDronaUserTemplate(template: ArrayBuffer, options: Dro
   const labels = (values: DronaUserTemplateOptions["projects"]) => unique(values.map(value =>
     `${value.name}${value.code ? ` (${value.code})` : ""}`));
   const choices = [
-    { name: "DronaAuditRoles", values: unique(options.roles.map(role => role.name)) },
-    { name: "DronaAuditScopes", values: [...DRONA_USER_TEMPLATE_SCOPES] },
-    { name: "DronaAuditProjects", values: labels(options.projects) },
-    { name: "DronaAuditDepartments", values: labels(options.departments) },
-    { name: "DronaAuditNoScope", values: [] as string[] },
+    { name: range("Roles"), values: unique(options.roles.map(role => role.name)) },
+    { name: range("Scopes"), values: [...DRONA_USER_TEMPLATE_SCOPES] },
+    { name: range("Projects"), values: labels(options.projects) },
+    { name: range("Departments"), values: labels(options.departments) },
+    { name: range("NoScope"), values: [] as string[] },
   ];
   choices.forEach((choice, col) => {
     if (choice.values.length > 1048575) throw new Error("Too many dropdown values for an Excel worksheet.");
@@ -57,18 +61,18 @@ export async function buildDronaUserTemplate(template: ArrayBuffer, options: Dro
       const cell = sheet.getCell(row, col);
       cell.style = { ...bodyStyles[col - 1], numFmt: "@" };
     }
-    sheet.getCell(row, 2).dataValidation = validation("DronaAuditRoles", "Audit role",
-      "Select an existing Audit role. Download a fresh template after roles change.");
-    sheet.getCell(row, 3).dataValidation = validation("DronaAuditScopes", "Access Scope",
+    sheet.getCell(row, 2).dataValidation = validation(range("Roles"), `${roleLabel} role`,
+      `Select an existing ${roleLabel} role. Download a fresh template after roles change.`);
+    sheet.getCell(row, 3).dataValidation = validation(range("Scopes"), "Access Scope",
       "Select Organization-wide, Selected projects or Selected departments.");
     sheet.getCell(row, 4).dataValidation = validation(
-      `INDIRECT(IF($C${row}="Selected projects","DronaAuditProjects",IF($C${row}="Selected departments","DronaAuditDepartments","DronaAuditNoScope")))`,
+      `INDIRECT(IF($C${row}="Selected projects","${range("Projects")}",IF($C${row}="Selected departments","${range("Departments")}","${range("NoScope")}")))`,
       "Department / Project", "Choose Access Scope first. Select one matching value; leave blank for Organization-wide.");
   }
   sheet.getCell("A1").note = "Enter the user's registered Drona email manually. No sample emails are prefilled.";
   sheet.getCell("B1").note = choices[0]!.values.length
-    ? "Choose a role maintained in QMS Audit → Settings → Roles & Permissions."
-    : "No Audit roles are available. Create the roles and download a fresh template.";
+    ? `Choose a role maintained in ${applicationName} → Settings → Roles & Permissions.`
+    : `No ${roleLabel} roles are available. Create the roles and download a fresh template.`;
   sheet.getCell("C1").note = "Uses the same scope options as Assign workspace role.";
   sheet.getCell("D1").note = "Choose one project or department per row. Leave blank for Organization-wide. Clear and reselect this cell after changing Access Scope. Red highlighting indicates a value that no longer matches the scope.";
   sheet.getCell("E1").note = "Enter designation manually if needed, as in the supplied template.";
@@ -79,14 +83,14 @@ export async function buildDronaUserTemplate(template: ArrayBuffer, options: Dro
     font: { color: { argb: "FFB3261E" } },
   };
   sheet.addConditionalFormatting({ ref: `B2:B${DRONA_USER_TEMPLATE_ROWS + 1}`, rules: [{
-    type: "expression", priority: 1, formulae: ['AND($B2<>"",COUNTIF(DronaAuditRoles,$B2)=0)'], style: invalidStyle,
+    type: "expression", priority: 1, formulae: [`AND($B2<>"",COUNTIF(${range("Roles")},$B2)=0)`], style: invalidStyle,
   }] });
   sheet.addConditionalFormatting({ ref: `C2:C${DRONA_USER_TEMPLATE_ROWS + 1}`, rules: [{
-    type: "expression", priority: 2, formulae: ['AND($C2<>"",COUNTIF(DronaAuditScopes,$C2)=0)'], style: invalidStyle,
+    type: "expression", priority: 2, formulae: [`AND($C2<>"",COUNTIF(${range("Scopes")},$C2)=0)`], style: invalidStyle,
   }] });
   sheet.addConditionalFormatting({ ref: `D2:D${DRONA_USER_TEMPLATE_ROWS + 1}`, rules: [{
     type: "expression", priority: 3,
-    formulae: ['AND($D2<>"",IF($C2="Selected projects",COUNTIF(DronaAuditProjects,$D2)=0,IF($C2="Selected departments",COUNTIF(DronaAuditDepartments,$D2)=0,TRUE)))'],
+    formulae: [`AND($D2<>"",IF($C2="Selected projects",COUNTIF(${range("Projects")},$D2)=0,IF($C2="Selected departments",COUNTIF(${range("Departments")},$D2)=0,TRUE)))`],
     style: invalidStyle,
   }] });
   workbook.calcProperties.fullCalcOnLoad = true;
