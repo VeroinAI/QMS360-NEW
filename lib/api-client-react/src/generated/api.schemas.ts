@@ -140,6 +140,44 @@ export interface QaqcHistoricalWorkbookInput {
   fileBase64: string;
 }
 
+export interface AuditDronaImportRow {
+  /**
+     * @minimum 2
+     * @maximum 1001
+     */
+  row: number;
+  /** @maxLength 320 */
+  email: string;
+  /** @maxLength 500 */
+  role: string;
+  /** @maxLength 100 */
+  accessScope: string;
+  /** @maxLength 1000 */
+  departmentProject: string;
+  /** @maxLength 500 */
+  designation: string;
+}
+
+export interface AuditDronaImportInput {
+  /**
+     * @minItems 1
+     * @maxItems 1000
+     */
+  rows: AuditDronaImportRow[];
+}
+
+export interface AuditDronaImportError {
+  row: number;
+  message: string;
+}
+
+export interface AuditDronaImportResult {
+  imported: boolean;
+  userCount: number;
+  assignmentCount: number;
+  errors: AuditDronaImportError[];
+}
+
 export interface DronaUserSearch {
   /**
      * @minLength 3

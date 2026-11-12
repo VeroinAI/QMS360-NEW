@@ -643,6 +643,19 @@ paths:
         "409": {description: Identity changed or link requires review}
         "422": {description: Invalid email or source identity}
         "503": {description: Drona source configuration or access unavailable}
+  /audit/admin/users/drona-import:
+    post:
+      operationId: importAuditDronaUsers
+      tags: [audit]
+      summary: Atomically import Audit users and additive single-scope role assignments
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/AuditDronaImportInput"}}}
+      responses:
+        "200": {description: Imported, content: {application/json: {schema: {$ref: "#/components/schemas/AuditDronaImportResult"}}}}
+        "422": {description: Nothing saved; all row errors, content: {application/json: {schema: {$ref: "#/components/schemas/AuditDronaImportResult"}}}}
+        "403": {description: Super Admin required}
+        "503": {description: Source or database unavailable; nothing saved}
   /platform/users/{userId}/temporary-password:
     put:
       operationId: setUserTemporaryPassword
@@ -2772,6 +2785,41 @@ components:
         projectId: {type: string}
         period: {type: string}
         fileBase64: {type: string}
+    AuditDronaImportRow:
+      type: object
+      required: [row, email, role, accessScope, departmentProject, designation]
+      properties:
+        row: {type: number, minimum: 2, maximum: 1001}
+        email: {type: string, maxLength: 320}
+        role: {type: string, maxLength: 500}
+        accessScope: {type: string, maxLength: 100}
+        departmentProject: {type: string, maxLength: 1000}
+        designation: {type: string, maxLength: 500}
+    AuditDronaImportInput:
+      type: object
+      required: [rows]
+      properties:
+        rows:
+          type: array
+          minItems: 1
+          maxItems: 1000
+          items: {$ref: "#/components/schemas/AuditDronaImportRow"}
+    AuditDronaImportError:
+      type: object
+      required: [row, message]
+      properties:
+        row: {type: number}
+        message: {type: string}
+    AuditDronaImportResult:
+      type: object
+      required: [imported, userCount, assignmentCount, errors]
+      properties:
+        imported: {type: boolean}
+        userCount: {type: number}
+        assignmentCount: {type: number}
+        errors:
+          type: array
+          items: {$ref: "#/components/schemas/AuditDronaImportError"}
     DronaUserSearch:
       type: object
       required: [email]

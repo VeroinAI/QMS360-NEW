@@ -42,6 +42,8 @@ import type {
   AuditChecklistImportItem,
   AuditChecklistItemInput,
   AuditDocumentStatusInput,
+  AuditDronaImportInput,
+  AuditDronaImportResult,
   AuditFinding,
   AuditFindingActionTakerInput,
   AuditFindingBody,
@@ -3316,6 +3318,77 @@ export const useAddDronaUser = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getAddDronaUserMutationOptions(options));
+    }
+
+export const getImportAuditDronaUsersUrl = () => {
+
+
+
+
+  return `/api/audit/admin/users/drona-import`
+}
+
+/**
+ * @summary Atomically import Audit users and additive single-scope role assignments
+ */
+export const importAuditDronaUsers = async (auditDronaImportInput: AuditDronaImportInput, options?: Parameters<typeof customFetch>[1]): Promise<AuditDronaImportResult> => {
+
+  return customFetch<AuditDronaImportResult>(getImportAuditDronaUsersUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(auditDronaImportInput)
+  }
+);}
+
+
+
+
+
+export const getImportAuditDronaUsersMutationOptions = <TError = ErrorType<void | AuditDronaImportResult>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof importAuditDronaUsers>>, TError,{data: BodyType<AuditDronaImportInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof importAuditDronaUsers>>, TError,{data: BodyType<AuditDronaImportInput>}, TContext> => {
+
+const mutationKey = ['importAuditDronaUsers'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof importAuditDronaUsers>>, {data: BodyType<AuditDronaImportInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  importAuditDronaUsers(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ImportAuditDronaUsersMutationResult = NonNullable<Awaited<ReturnType<typeof importAuditDronaUsers>>>
+    export type ImportAuditDronaUsersMutationBody = BodyType<AuditDronaImportInput>
+    export type ImportAuditDronaUsersMutationError = ErrorType<void | AuditDronaImportResult>
+
+    /**
+ * @summary Atomically import Audit users and additive single-scope role assignments
+ */
+export const useImportAuditDronaUsers = <TError = ErrorType<void | AuditDronaImportResult>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof importAuditDronaUsers>>, TError,{data: BodyType<AuditDronaImportInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof importAuditDronaUsers>>,
+        TError,
+        {data: BodyType<AuditDronaImportInput>},
+        TContext
+      > => {
+      return useMutation(getImportAuditDronaUsersMutationOptions(options));
     }
 
 export const getSetUserTemporaryPasswordUrl = (userId: string,) => {

@@ -31,7 +31,7 @@ export function normalizedDronaEmail(email: string) {
   return normalized;
 }
 
-async function candidate(tx: ProvisionExecutor, email: string, organizationId: string, lock = false) {
+export async function candidate(tx: ProvisionExecutor, email: string, organizationId: string, lock = false) {
   const target = discoveryTarget(organizationId);
   const normalized = normalizedDronaEmail(email);
   const source = await tx.execute(sql`

@@ -7,6 +7,7 @@ import { WorkspaceUserPagination } from './workspace-user-pagination';
 import { NumberingForm } from './numbering-form';
 import { DronaAddUser } from './drona-add-user';
 import { DronaUserTemplateDownload } from './drona-user-template-download';
+import { DronaUserUpload } from './drona-user-upload';
 import { AuditPlanNumberingSettings } from './audit-plan-numbering';
 import { AuditReportNumberingSettings } from './audit-report-numbering';
 import { AuditFindingNumberingSettings } from './audit-finding-numbering';
@@ -352,6 +353,10 @@ function UsersAccess({ app }: { app: AppKey }) {
         openRoleDialog(userId);
       }} />
       <DronaUserTemplateDownload application={app} />
+      {app === 'audit' && <DronaUserUpload onImported={result => {
+        setUsersPage(1); setSearch('');
+        act.done(`Uploaded ${result.userCount} users and ${result.assignmentCount} role assignments`);
+      }} />}
     </div>}
     {!cR && cD && <div className="mb-5"><Button onClick={() => setDelegateOpen(true)}><Plus className="mr-2 h-4 w-4" />Delegate access</Button></div>}
     {cR && <Card><CardHeader className="flex-row items-center justify-between"><div><CardTitle>Workspace users</CardTitle><CardDescription>Assign application roles and review access.</CardDescription></div>{cD && <Button onClick={() => setDelegateOpen(true)}><Plus className="mr-2 h-4 w-4" />Delegation</Button>}</CardHeader><CardContent><div className="relative mb-4 max-w-sm"><Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" /><Input value={search} onChange={e => { setUsersPage(1); setSearch(e.target.value); }} maxLength={200} className="pl-9" placeholder="Search user, email or workspace role" aria-label="Search user, email or workspace role" /></div>
