@@ -16,14 +16,14 @@ application approvals as preserved constraints, not a new process. Assess existi
 backend read permissions before requesting any DBA action; do not request DBA
 credentials or promise schema changes are unnecessary without checking the target.
 
-The user's first bulk-user phase is an Audit and Lessons Learned Excel template download beside
+The user's first bulk-user phase covers Excel template downloads in all three applications beside
 Add user from Drona, not an upload/import or automatic assignment workflow. Follow
 the supplied five-column template, leave emails blank, and source choices from
 the respective application's Roles & Permissions and existing authorized scope selectors.
 
 **Why:** The user explicitly split this work into two phases and specified only
 the downloadable template for the first phase, then explicitly requested the
-same functionality in Lessons Learned.
+same functionality in Lessons Learned and QA/QC & Document Governance.
 
 **How to apply:** Preserve the existing button's authorization boundary and
 single-user flow. Do not add account creation, file import, automatic role grants,

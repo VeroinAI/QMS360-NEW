@@ -4,7 +4,7 @@ export const DRONA_USER_TEMPLATE_HEADERS = [
 export const DRONA_USER_TEMPLATE_ROWS = 1000;
 export const DRONA_USER_TEMPLATE_SCOPES = ["Organization-wide", "Selected projects", "Selected departments"] as const;
 export const DRONA_USER_TEMPLATE_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-export type DronaUserTemplateApplication = "audit" | "lessons";
+export type DronaUserTemplateApplication = "audit" | "lessons" | "qaqc";
 export type DronaUserTemplateOptions = {
   roles: Array<{ id: string; name: string }>;
   projects: Array<{ id: string; name: string; code: string }>;
@@ -13,9 +13,12 @@ export type DronaUserTemplateOptions = {
 
 /** A static dropdown template only: no account creation, role assignment or import. */
 export async function buildDronaUserTemplate(template: ArrayBuffer, options: DronaUserTemplateOptions, application: DronaUserTemplateApplication = "audit") {
-  const applicationName = application === "lessons" ? "Lessons Learned" : "QMS Audit";
-  const roleLabel = application === "lessons" ? "Lessons Learned" : "Audit";
-  const range = (suffix: string) => `Drona${application === "lessons" ? "Lessons" : "Audit"}${suffix}`;
+  const { applicationName, roleLabel, rangePrefix } = {
+    audit: { applicationName: "QMS Audit", roleLabel: "Audit", rangePrefix: "DronaAudit" },
+    lessons: { applicationName: "Lessons Learned", roleLabel: "Lessons Learned", rangePrefix: "DronaLessons" },
+    qaqc: { applicationName: "QA/QC & Document Governance", roleLabel: "QA/QC", rangePrefix: "DronaQaqc" },
+  }[application];
+  const range = (suffix: string) => `${rangePrefix}${suffix}`;
   const { default: ExcelJS } = await import("exceljs");
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(template);

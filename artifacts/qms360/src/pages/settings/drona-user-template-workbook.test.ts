@@ -14,31 +14,34 @@ const options = {
   departments: [{ id: "d1", name: "Quality & Audit", code: "QA" }],
 };
 describe("Drona user addition Excel template", () => {
-  it("creates the Lessons Learned template with its own role list, notes and dependent validations", async () => {
+  it.each(["lessons", "qaqc"] as const)("creates the %s template with its own role list, notes and dependent validations", async application => {
+    const applicationName = application === "lessons" ? "Lessons Learned" : "QA/QC & Document Governance";
+    const roleLabel = application === "lessons" ? "Lessons" : "QA/QC";
+    const rangePrefix = application === "lessons" ? "DronaLessons" : "DronaQaqc";
     const { default: ExcelJS } = await import("exceljs");
     const workbook = new ExcelJS.Workbook();
     const bytes = await buildDronaUserTemplate(await template(), {
-      ...options, roles: options.roles.map(role => ({ ...role, name: role.name.replace("Audit", "Lessons") })),
-    }, "lessons");
+      ...options, roles: options.roles.map(role => ({ ...role, name: role.name.replace("Audit", roleLabel) })),
+    }, application);
     await workbook.xlsx.load(bytes.buffer as ArrayBuffer);
     const sheet = workbook.worksheets[0]!;
     expect(sheet.getRow(1).values.slice(1)).toEqual([...DRONA_USER_TEMPLATE_HEADERS]);
-    expect(JSON.stringify(sheet.getCell("B1").note)).toContain("Lessons Learned");
+    expect(JSON.stringify(sheet.getCell("B1").note)).toContain(applicationName);
     expect(JSON.stringify(sheet.getCell("B1").note)).not.toContain("QMS Audit");
-    expect(workbook.getWorksheet("_DronaOptions")!.getCell("A206").value).toBe("Lessons Role 204");
-    expect(workbook.definedNames.getRanges("DronaLessonsRoles").ranges).toEqual(["'_DronaOptions'!$A$2:$A$206"]);
+    expect(workbook.getWorksheet("_DronaOptions")!.getCell("A206").value).toBe(`${roleLabel} Role 204`);
+    expect(workbook.definedNames.getRanges(`${rangePrefix}Roles`).ranges).toEqual(["'_DronaOptions'!$A$2:$A$206"]);
     expect(workbook.definedNames.getRanges("DronaAuditRoles").ranges).toEqual([]);
     for (const row of [2, 21, DRONA_USER_TEMPLATE_ROWS + 1]) {
       for (const col of [1, 2, 3, 4, 5]) expect(sheet.getCell(row, col).value).toBeNull();
       expect(sheet.getCell(row, 2).dataValidation).toMatchObject({
-        formulae: ["DronaLessonsRoles"], errorStyle: "stop",
+        formulae: [`${rangePrefix}Roles`], errorStyle: "stop",
       });
-      expect(sheet.getCell(row, 3).dataValidation.formulae).toEqual(["DronaLessonsScopes"]);
+      expect(sheet.getCell(row, 3).dataValidation.formulae).toEqual([`${rangePrefix}Scopes`]);
       expect(sheet.getCell(row, 4).dataValidation.formulae).toEqual([
-        `INDIRECT(IF($C${row}="Selected projects","DronaLessonsProjects",IF($C${row}="Selected departments","DronaLessonsDepartments","DronaLessonsNoScope")))`,
+        `INDIRECT(IF($C${row}="Selected projects","${rangePrefix}Projects",IF($C${row}="Selected departments","${rangePrefix}Departments","${rangePrefix}NoScope")))`,
       ]);
     }
-    expect(sheet.conditionalFormattings[2]?.rules[0]?.formulae?.[0]).toContain("DronaLessonsDepartments");
+    expect(sheet.conditionalFormattings[2]?.rules[0]?.formulae?.[0]).toContain(`${rangePrefix}Departments`);
   });
   it("keeps all five supplied columns, removes sample data and writes native dependent dropdowns for 1000 rows", async () => {
     const { default: ExcelJS } = await import("exceljs");

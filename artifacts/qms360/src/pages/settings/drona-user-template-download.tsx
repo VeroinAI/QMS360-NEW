@@ -19,7 +19,8 @@ export function DronaUserTemplateDownload({ application = "audit" }: { applicati
       const bytes = await buildDronaUserTemplate(await response.arrayBuffer(), options, application);
       const url = URL.createObjectURL(new Blob([bytes.buffer as ArrayBuffer], { type: DRONA_USER_TEMPLATE_MIME }));
       const link = document.createElement("a");
-      link.href = url; link.download = `${application === "lessons" ? "Lessons-Learned" : "QMS-Audit"}-Drona-User-Addition-Template.xlsx`;
+      const filenamePrefix = { audit: "QMS-Audit", lessons: "Lessons-Learned", qaqc: "QAQC-Document-Governance" }[application];
+      link.href = url; link.download = `${filenamePrefix}-Drona-User-Addition-Template.xlsx`;
       document.body.appendChild(link);
       try { link.click(); } finally {
         link.remove();

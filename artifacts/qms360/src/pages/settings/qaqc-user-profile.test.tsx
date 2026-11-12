@@ -28,13 +28,12 @@ function render(app: string) {
 }
 beforeEach(() => { state.manageRoles = true; state.superAdmin = false; state.calls = []; });
 describe("Workspace user profile action", () => {
-  it.each(["audit", "lessons"])("places the phase-one download beside Add user from Drona in %s", app => {
+  it.each(["audit", "lessons", "qaqc"])("places the phase-one download beside Add user from Drona in %s", app => {
     state.superAdmin = true;
     const audit = render(app);
     expect(audit).toContain("Add user from Drona");
     expect(audit).toContain("Download user template");
     expect(audit).not.toContain("Upload user template");
-    expect(render("qaqc")).not.toContain("Download user template");
     state.superAdmin = false;
     expect(render(app)).not.toContain("Download user template");
   });

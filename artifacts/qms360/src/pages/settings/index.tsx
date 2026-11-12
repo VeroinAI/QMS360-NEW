@@ -351,7 +351,7 @@ function UsersAccess({ app }: { app: AppKey }) {
         act.done('User available in QMS360. Select the required role.');
         openRoleDialog(userId);
       }} />
-      {(app === 'audit' || app === 'lessons') && <DronaUserTemplateDownload application={app} />}
+      <DronaUserTemplateDownload application={app} />
     </div>}
     {!cR && cD && <div className="mb-5"><Button onClick={() => setDelegateOpen(true)}><Plus className="mr-2 h-4 w-4" />Delegate access</Button></div>}
     {cR && <Card><CardHeader className="flex-row items-center justify-between"><div><CardTitle>Workspace users</CardTitle><CardDescription>Assign application roles and review access.</CardDescription></div>{cD && <Button onClick={() => setDelegateOpen(true)}><Plus className="mr-2 h-4 w-4" />Delegation</Button>}</CardHeader><CardContent><div className="relative mb-4 max-w-sm"><Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" /><Input value={search} onChange={e => { setUsersPage(1); setSearch(e.target.value); }} maxLength={200} className="pl-9" placeholder="Search user, email or workspace role" aria-label="Search user, email or workspace role" /></div>
