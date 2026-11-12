@@ -16,6 +16,18 @@ application approvals as preserved constraints, not a new process. Assess existi
 backend read permissions before requesting any DBA action; do not request DBA
 credentials or promise schema changes are unnecessary without checking the target.
 
+The user's first bulk-user phase is an Audit-only Excel template download beside
+Add user from Drona, not an upload/import or automatic assignment workflow. Follow
+the supplied five-column template, leave emails blank, and source choices from
+Audit Roles & Permissions and the existing authorized scope selectors.
+
+**Why:** The user explicitly split this work into two phases and specified only
+the downloadable template for the first phase.
+
+**How to apply:** Preserve the existing button's authorization boundary and
+single-user flow. Do not add account creation, file import, automatic role grants,
+or extend the feature to other applications without the later request.
+
 Discovery must distinguish an active Drona identity/project membership from the
 customer's narrower requirement that a user is already assigned QMS360.
 

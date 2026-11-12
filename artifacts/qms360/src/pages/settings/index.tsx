@@ -6,6 +6,7 @@ import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
 import { WorkspaceUserPagination } from './workspace-user-pagination';
 import { NumberingForm } from './numbering-form';
 import { DronaAddUser } from './drona-add-user';
+import { DronaUserTemplateDownload } from './drona-user-template-download';
 import { AuditPlanNumberingSettings } from './audit-plan-numbering';
 import { AuditReportNumberingSettings } from './audit-report-numbering';
 import { AuditFindingNumberingSettings } from './audit-finding-numbering';
@@ -344,12 +345,13 @@ function UsersAccess({ app }: { app: AppKey }) {
   const loading = api.users.isLoading || api.roles.isLoading || api.delegations.isLoading || currentUser.isLoading || assignmentProjects.isLoading || (canManagePlatformRoles && platformRoles.isLoading);
   const error = (cR || app !== 'qaqc' ? api.users.error || api.roles.error : null) || (cD ? api.delegations.error : null) || currentUser.error || assignmentProjects.error || (canManagePlatformRoles ? platformRoles.error : null);
   return <PageState loading={loading} error={error} onRetry={() => { api.users.refetch(); api.roles.refetch(); api.delegations.refetch(); assignmentProjects.refetch(); }}>
-    {cR && currentUser.data?.platformRole === 'Super Admin' && <div className="mb-4 flex justify-end">
+    {cR && currentUser.data?.platformRole === 'Super Admin' && <div className="mb-4 flex flex-wrap justify-end gap-2">
       <DronaAddUser onAdded={(userId, email) => {
         setUsersPage(1); setSearch(email);
         act.done('User available in QMS360. Select the required role.');
         openRoleDialog(userId);
       }} />
+      {app === 'audit' && <DronaUserTemplateDownload />}
     </div>}
     {!cR && cD && <div className="mb-5"><Button onClick={() => setDelegateOpen(true)}><Plus className="mr-2 h-4 w-4" />Delegate access</Button></div>}
     {cR && <Card><CardHeader className="flex-row items-center justify-between"><div><CardTitle>Workspace users</CardTitle><CardDescription>Assign application roles and review access.</CardDescription></div>{cD && <Button onClick={() => setDelegateOpen(true)}><Plus className="mr-2 h-4 w-4" />Delegation</Button>}</CardHeader><CardContent><div className="relative mb-4 max-w-sm"><Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" /><Input value={search} onChange={e => { setUsersPage(1); setSearch(e.target.value); }} maxLength={200} className="pl-9" placeholder="Search user, email or workspace role" aria-label="Search user, email or workspace role" /></div>
