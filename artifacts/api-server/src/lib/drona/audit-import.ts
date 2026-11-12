@@ -1,5 +1,6 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { db, auditWorkspaceRoles, auditUserWorkspaceRoles, lessonsWorkspaceRoles, lessonsUserWorkspaceRoles,
+  workspaceRoles as qaqcWorkspaceRoles, userWorkspaceRoles as qaqcUserWorkspaceRoles,
   projects, masterDataValues, users } from "@workspace/db";
 import type { AuditDronaImportRow, AuditDronaImportError } from "@workspace/api-zod";
 import { candidate } from "./admin-users";
@@ -21,17 +22,20 @@ type ImportInput = {
   rows: AuditDronaImportRow[]; organizationId: string; actorId: string; ipAddress?: string;
 };
 
-/** Preserve the original Audit API while sharing its atomic validation with Lessons. */
+/** Preserve the original Audit API while sharing atomic validation across applications. */
 export function importAuditDronaUsers(input: ImportInput) {
   return importWorkspaceDronaUsers({ ...input, application: "audit" });
 }
 
 /** The application is selected by the server route, never by workbook/request data.
  * No source table is changed. All QMS writes share one transaction. */
-export async function importWorkspaceDronaUsers(input: ImportInput & { application: "audit" | "lessons" }) {
+export async function importWorkspaceDronaUsers(input: ImportInput & { application: "audit" | "lessons" | "qaqc" }) {
   const app = input.application;
-  const workspaceRoles = app === "audit" ? auditWorkspaceRoles : lessonsWorkspaceRoles;
-  const userWorkspaceRoles = app === "audit" ? auditUserWorkspaceRoles : lessonsUserWorkspaceRoles;
+  const { roles: workspaceRoles, assignments: userWorkspaceRoles } = {
+    audit: { roles: auditWorkspaceRoles, assignments: auditUserWorkspaceRoles },
+    lessons: { roles: lessonsWorkspaceRoles, assignments: lessonsUserWorkspaceRoles },
+    qaqc: { roles: qaqcWorkspaceRoles, assignments: qaqcUserWorkspaceRoles },
+  }[app];
   return db.transaction(async tx => {
     const org = input.organizationId;
     // Serialize imports, including different files for the same organization.

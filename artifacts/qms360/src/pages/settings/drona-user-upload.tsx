@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Upload } from "lucide-react";
-import { importAuditDronaUsers, importLessonsDronaUsers, type AuditDronaImportError, type AuditDronaImportResult } from "@workspace/api-client-react";
+import { importAuditDronaUsers, importLessonsDronaUsers, importQaqcDronaUsers, type AuditDronaImportError, type AuditDronaImportResult } from "@workspace/api-client-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -8,9 +8,9 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { readDronaUserImport } from "./drona-user-import-workbook";
 
 export function DronaUserUpload({ application = "audit", onImported }: {
-  application?: "audit" | "lessons"; onImported: (result: AuditDronaImportResult) => void;
+  application?: "audit" | "lessons" | "qaqc"; onImported: (result: AuditDronaImportResult) => void;
 }) {
-  const applicationName = application === "audit" ? "Audit" : "Lessons Learned";
+  const applicationName = { audit: "Audit", lessons: "Lessons Learned", qaqc: "QA/QC & Document Governance" }[application];
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<AuditDronaImportError[]>([]);
@@ -28,7 +28,7 @@ export function DronaUserUpload({ application = "audit", onImported }: {
       if (file.size > 5 * 1024 * 1024) throw new Error("The workbook must be 5 MB or smaller.");
       const parsed = await readDronaUserImport(await file.arrayBuffer());
       if (parsed.errors.length) { setErrors(parsed.errors); return; }
-      const importUsers = application === "audit" ? importAuditDronaUsers : importLessonsDronaUsers;
+      const importUsers = { audit: importAuditDronaUsers, lessons: importLessonsDronaUsers, qaqc: importQaqcDronaUsers }[application];
       const result = await importUsers({ rows: parsed.rows });
       if (!result.imported) { setErrors(result.errors); return; }
       setOpen(false);

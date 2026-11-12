@@ -1292,6 +1292,48 @@ export const ImportLessonsDronaUsersResponse = zod.object({
 
 
 /**
+ * @summary Atomically import QA/QC users and additive single-scope role assignments
+ */
+export const importQaqcDronaUsersBodyRowsItemRowMin = 2;
+export const importQaqcDronaUsersBodyRowsItemRowMax = 1001;
+
+export const importQaqcDronaUsersBodyRowsItemEmailMax = 320;
+
+export const importQaqcDronaUsersBodyRowsItemRoleMax = 500;
+
+export const importQaqcDronaUsersBodyRowsItemAccessScopeMax = 100;
+
+export const importQaqcDronaUsersBodyRowsItemDepartmentProjectMax = 1000;
+
+export const importQaqcDronaUsersBodyRowsItemDesignationMax = 500;
+
+export const importQaqcDronaUsersBodyRowsMax = 1000;
+
+
+
+export const ImportQaqcDronaUsersBody = zod.object({
+  "rows": zod.array(zod.object({
+  "row": zod.number().min(importQaqcDronaUsersBodyRowsItemRowMin).max(importQaqcDronaUsersBodyRowsItemRowMax),
+  "email": zod.string().max(importQaqcDronaUsersBodyRowsItemEmailMax),
+  "role": zod.string().max(importQaqcDronaUsersBodyRowsItemRoleMax),
+  "accessScope": zod.string().max(importQaqcDronaUsersBodyRowsItemAccessScopeMax),
+  "departmentProject": zod.string().max(importQaqcDronaUsersBodyRowsItemDepartmentProjectMax),
+  "designation": zod.string().max(importQaqcDronaUsersBodyRowsItemDesignationMax)
+})).min(1).max(importQaqcDronaUsersBodyRowsMax)
+})
+
+export const ImportQaqcDronaUsersResponse = zod.object({
+  "imported": zod.boolean(),
+  "userCount": zod.number(),
+  "assignmentCount": zod.number(),
+  "errors": zod.array(zod.object({
+  "row": zod.number(),
+  "message": zod.string()
+}))
+})
+
+
+/**
  * @summary Set or replace a user's sign-in password
  */
 export const SetUserTemporaryPasswordParams = zod.object({

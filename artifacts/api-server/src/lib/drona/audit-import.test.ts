@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { db, organizations, users, projects, auditWorkspaceRoles, auditUserWorkspaceRoles,
-  lessonsWorkspaceRoles, lessonsUserWorkspaceRoles, masterDataGroups, masterDataValues } from "@workspace/db";
+  lessonsWorkspaceRoles, lessonsUserWorkspaceRoles, workspaceRoles, userWorkspaceRoles,
+  masterDataGroups, masterDataValues } from "@workspace/db";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const source = vi.hoisted(() => ({ candidate: vi.fn(), provision: vi.fn(), audit: vi.fn() }));
 vi.mock("./admin-users", () => ({ candidate: source.candidate }));
@@ -12,7 +13,12 @@ import { DronaAccessError } from "./errors";
 
 const realTransaction = db.transaction.bind(db);
 let org: string, actor: string, roleId: string, project1: string, project2: string;
-let application: "audit" | "lessons" = "audit";
+let application: "audit" | "lessons" | "qaqc" = "audit";
+const tables = {
+  audit: { roles: auditWorkspaceRoles, assignments: auditUserWorkspaceRoles },
+  lessons: { roles: lessonsWorkspaceRoles, assignments: lessonsUserWorkspaceRoles },
+  qaqc: { roles: workspaceRoles, assignments: userWorkspaceRoles },
+};
 let snapshot: { users: unknown[]; assignments: any[]; otherAssignments: any[] };
 let existingScope: "project" | "organization" | undefined;
 let failApply = false;
@@ -44,14 +50,13 @@ beforeEach(() => {
     class Completed extends Error { constructor(public result: unknown) { super(); } }
     try {
       await realTransaction(async tx => {
-        const roles = application === "audit" ? auditWorkspaceRoles : lessonsWorkspaceRoles;
-        const assignments = application === "audit" ? auditUserWorkspaceRoles : lessonsUserWorkspaceRoles;
-        const otherRoles = application === "audit" ? lessonsWorkspaceRoles : auditWorkspaceRoles;
-        const otherAssignments = application === "audit" ? lessonsUserWorkspaceRoles : auditUserWorkspaceRoles;
+        const { roles, assignments } = tables[application];
+        const otherTables = Object.entries(tables).filter(([key]) => key !== application).map(([, value]) => value);
         const readSnapshot = async () => ({
           users: await tx.select().from(users).where(eq(users.organizationId, org)),
           assignments: await tx.select().from(assignments).where(eq(assignments.organizationId, org)),
-          otherAssignments: await tx.select().from(otherAssignments).where(eq(otherAssignments.organizationId, org)),
+          otherAssignments: (await Promise.all(otherTables.map(({ assignments: table }) =>
+            tx.select().from(table).where(eq(table.organizationId, org))))).flat(),
         });
         await tx.insert(organizations).values({ id: org, name: "Isolated Import Test", code: org });
         await tx.insert(users).values({ id: actor, organizationId: org, email: "actor@example.test",
@@ -60,10 +65,12 @@ beforeEach(() => {
           { id: roleId, organizationId: org, name: "Auditor" },
           { organizationId: org, name: "Lead" },
         ]);
-        await tx.insert(otherRoles).values([
-          { organizationId: org, name: "Auditor" },
-          { organizationId: org, name: "Other-only role" },
-        ]);
+        for (const { roles: otherRoles } of otherTables) {
+          await tx.insert(otherRoles).values([
+            { organizationId: org, name: "Auditor" },
+            { organizationId: org, name: "Other-only role" },
+          ]);
+        }
         const [group] = await tx.insert(masterDataGroups).values({
           organizationId: org, code: "departments", name: "Departments",
         }).returning();
@@ -106,8 +113,8 @@ afterEach(async () => {
 });
 const run = (rows: ReturnType<typeof row>[]) => application === "audit"
   ? importAuditDronaUsers({ rows, organizationId: org, actorId: actor })
-  : importWorkspaceDronaUsers({ rows, organizationId: org, actorId: actor, application: "lessons" });
-describe.each(["audit", "lessons"] as const)("%s import real transaction safety (mocked Drona source)", app => {
+  : importWorkspaceDronaUsers({ rows, organizationId: org, actorId: actor, application });
+describe.each(["audit", "lessons", "qaqc"] as const)("%s import real transaction safety (mocked Drona source)", app => {
   beforeEach(() => { application = app; });
   it("unions repeated project rows, creates one user and rolls successful preflight writes back before apply", async () => {
     expect(await run([row(2), row(3, undefined, { departmentProject: "Mall (M)" }), row(4)]))

@@ -3,9 +3,9 @@ import { ImportAuditDronaUsersBody, ImportAuditDronaUsersResponse } from "@works
 import { requireAuth, requirePlatformRole } from "../middlewares/auth";
 import { importAuditDronaUsers, AuditImportRejected } from "../lib/drona/audit-import";
 
-/** Both module routes have the same workbook shape and authorization boundary. */
+/** All module routes have the same workbook shape and authorization boundary. */
 export function createDronaImportRouter(config: {
-  application: "audit" | "lessons";
+  application: "audit" | "lessons" | "qaqc";
   body: typeof ImportAuditDronaUsersBody;
   response: typeof ImportAuditDronaUsersResponse;
   run: typeof importAuditDronaUsers;

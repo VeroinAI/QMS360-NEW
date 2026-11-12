@@ -12,13 +12,14 @@ vi.mock("../lib/auth", async original => ({
 vi.mock("../lib/date-format", () => ({ withOrganizationDateFormat: async (_org: string, run: () => unknown) => run() }));
 import router from "./audit-drona-import";
 import lessonsRouter from "./lessons-drona-import";
+import qaqcRouter from "./qaqc-drona-import";
 import { AuditImportRejected } from "../lib/drona/audit-import";
 let server: Server, url: string;
-let application: "audit" | "lessons" = "audit";
+let application: "audit" | "lessons" | "qaqc" = "audit";
 const actorId = "22222222-2222-4222-8222-222222222222", organizationId = "11111111-1111-4111-8111-111111111111";
 const row = { row: 2, email: "person@example.test", role: "Auditor", accessScope: "Organization-wide", departmentProject: "", designation: "" };
 beforeAll(async () => {
-  const app = express(); app.use(express.json({ limit: "2mb" })); app.use(router); app.use(lessonsRouter); server = createServer(app);
+  const app = express(); app.use(express.json({ limit: "2mb" })); app.use(router); app.use(lessonsRouter); app.use(qaqcRouter); server = createServer(app);
   await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
   url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
 });
@@ -34,7 +35,7 @@ function post(data: unknown, auth = true) {
   return fetch(`${url}/${application}/admin/users/drona-import`, { method: "POST", headers: { "content-type": "application/json",
     ...(auth ? { authorization: "Bearer test-session" } : {}) }, body: JSON.stringify(data) });
 }
-describe.each(["audit", "lessons"] as const)("%s upload API authorization and row errors", app => {
+describe.each(["audit", "lessons", "qaqc"] as const)("%s upload API authorization and row errors", app => {
   beforeEach(() => { application = app; });
   it("requires authentication", async () => { expect((await post({ rows: [row] }, false)).status).toBe(401); expect(mocks.run).not.toHaveBeenCalled(); });
   it.each(["Org Admin", "Employee"])("rejects %s", async platformRole => {
@@ -42,9 +43,10 @@ describe.each(["audit", "lessons"] as const)("%s upload API authorization and ro
     expect((await post({ rows: [row] })).status).toBe(403); expect(mocks.run).not.toHaveBeenCalled();
   });
   it("derives organization and actor from the session, not the workbook", async () => {
-    expect((await post({ rows: [row], organizationId: "foreign", actorId: "foreign", application: "qaqc" })).status).toBe(200);
+    expect((await post({ rows: [row], organizationId: "foreign", actorId: "foreign",
+      application: app === "qaqc" ? "lessons" : "qaqc" })).status).toBe(200);
     expect(mocks.run).toHaveBeenCalledWith(expect.objectContaining({ rows: [row], organizationId, actorId }));
-    if (app === "lessons") expect(mocks.runWorkspace).toHaveBeenCalledWith(expect.objectContaining({ application: "lessons" }));
+    if (app !== "audit") expect(mocks.runWorkspace).toHaveBeenCalledWith(expect.objectContaining({ application: app }));
     else expect(mocks.runWorkspace).not.toHaveBeenCalled();
   });
   it("returns every row error and zero success counts", async () => {

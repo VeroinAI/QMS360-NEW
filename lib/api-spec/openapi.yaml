@@ -669,6 +669,19 @@ paths:
         "422": {description: Nothing saved; all row errors, content: {application/json: {schema: {$ref: "#/components/schemas/AuditDronaImportResult"}}}}
         "403": {description: Super Admin required}
         "503": {description: Source or database unavailable; nothing saved}
+  /qaqc/admin/users/drona-import:
+    post:
+      operationId: importQaqcDronaUsers
+      tags: [qaqc]
+      summary: Atomically import QA/QC users and additive single-scope role assignments
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/AuditDronaImportInput"}}}
+      responses:
+        "200": {description: Imported, content: {application/json: {schema: {$ref: "#/components/schemas/AuditDronaImportResult"}}}}
+        "422": {description: Nothing saved; all row errors, content: {application/json: {schema: {$ref: "#/components/schemas/AuditDronaImportResult"}}}}
+        "403": {description: Super Admin required}
+        "503": {description: Source or database unavailable; nothing saved}
   /platform/users/{userId}/temporary-password:
     put:
       operationId: setUserTemporaryPassword

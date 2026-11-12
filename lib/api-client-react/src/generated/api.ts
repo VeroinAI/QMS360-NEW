@@ -3462,6 +3462,77 @@ export const useImportLessonsDronaUsers = <TError = ErrorType<void | AuditDronaI
       return useMutation(getImportLessonsDronaUsersMutationOptions(options));
     }
 
+export const getImportQaqcDronaUsersUrl = () => {
+
+
+
+
+  return `/api/qaqc/admin/users/drona-import`
+}
+
+/**
+ * @summary Atomically import QA/QC users and additive single-scope role assignments
+ */
+export const importQaqcDronaUsers = async (auditDronaImportInput: AuditDronaImportInput, options?: Parameters<typeof customFetch>[1]): Promise<AuditDronaImportResult> => {
+
+  return customFetch<AuditDronaImportResult>(getImportQaqcDronaUsersUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(auditDronaImportInput)
+  }
+);}
+
+
+
+
+
+export const getImportQaqcDronaUsersMutationOptions = <TError = ErrorType<void | AuditDronaImportResult>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof importQaqcDronaUsers>>, TError,{data: BodyType<AuditDronaImportInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof importQaqcDronaUsers>>, TError,{data: BodyType<AuditDronaImportInput>}, TContext> => {
+
+const mutationKey = ['importQaqcDronaUsers'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof importQaqcDronaUsers>>, {data: BodyType<AuditDronaImportInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  importQaqcDronaUsers(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ImportQaqcDronaUsersMutationResult = NonNullable<Awaited<ReturnType<typeof importQaqcDronaUsers>>>
+    export type ImportQaqcDronaUsersMutationBody = BodyType<AuditDronaImportInput>
+    export type ImportQaqcDronaUsersMutationError = ErrorType<void | AuditDronaImportResult>
+
+    /**
+ * @summary Atomically import QA/QC users and additive single-scope role assignments
+ */
+export const useImportQaqcDronaUsers = <TError = ErrorType<void | AuditDronaImportResult>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof importQaqcDronaUsers>>, TError,{data: BodyType<AuditDronaImportInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof importQaqcDronaUsers>>,
+        TError,
+        {data: BodyType<AuditDronaImportInput>},
+        TContext
+      > => {
+      return useMutation(getImportQaqcDronaUsersMutationOptions(options));
+    }
+
 export const getSetUserTemporaryPasswordUrl = (userId: string,) => {
 
 
