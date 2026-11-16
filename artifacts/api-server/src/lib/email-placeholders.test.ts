@@ -171,6 +171,104 @@ describe('Monthly Report placeholders', () => {
   });
 });
 
+describe('Daily Report placeholders', () => {
+  const projectId = '55555555-5555-4555-8555-555555555555';
+  const definitions = ['project_name', 'period', 'created_by', 'send_back_comments'].map(key => ({
+    ...buildDraft({ ...blankWizardState('docgov'), sourceKey: `daily_report_${key}`,
+      format: key === 'period' ? 'date_dmy' as const : 'plain' as const },
+    null, '2026-11-16T12:00:00Z', key), active: true,
+  }));
+  const template = { bodyTemplate: definitions.map(d => `{${d.name}}`).join(' | ') };
+  const sendBack = 'qaqc.daily_report.send_back';
+  const saved = {
+    id: entityId, organizationId: org, reportType: 'daily', projectId, createdById: userId,
+    period: '2026-11-15', state: 'sent_back', reviewComments: 'Correct the drawing totals.',
+  };
+  const data = () => new Map<any, any[]>([
+    [qaqcReportSubmissions, [saved]],
+    [projects, [{ id: projectId, organizationId: org, name: 'Daily Project' }]],
+    [users, [{ id: userId, organizationId: org, fullName: 'Original Creator' }]],
+  ]);
+
+  it('isolates Daily sources from Monthly, CSAT and log events and restricts comments to Send Back', () => {
+    for (const d of definitions) {
+      expect(definitionMatchesEvent(d, sendBack)).toBe(true);
+      for (const event of ['qaqc.monthly_report.send_back', 'qaqc.csat_report.submit', 'qaqc.document_governance.create', 'audit.daily_report.send_back'])
+        expect(definitionMatchesEvent(d, event)).toBe(false);
+    }
+    for (const action of ['submit', 'approve', 'approved_final'])
+      expect(definitionMatchesEvent(definitions[3]!, `qaqc.daily_report.${action}`)).toBe(false);
+  });
+
+  it('queues the actual project, selected report date, original creator and send-back comments', async () => {
+    const { fake, sqlQueries } = fixture(definitions, data());
+    const queued: any[] = [];
+    (fake as any).insert = () => ({ values: async (rows: any[]) => queued.push(...rows) });
+    await enqueueEmail(fake, {
+      organizationId: org, recipientIds: [], recipients: [{ email: 'recipient@example.test' }],
+      subject: 'Daily sent back', text: 'Default', ruleTemplate: template,
+      placeholderEvent: { eventType: sendBack, entityId, record: saved, actorId: entityId },
+      context: { app: 'qaqc', eventType: sendBack, entityId },
+    });
+    expect(queued[0].bodyText).toBe('Daily Project | 15/11/2026 | Original Creator | Correct the drawing totals.');
+    for (const table of ['"shared"."projects"', '"shared"."users"']) {
+      const query = sqlQueries.find(q => q.sql.includes(table))!;
+      expect(query.params).toContain(org);
+      expect(query.sql).toContain('"deleted_at" is null');
+    }
+  });
+
+  it('loads partial snapshots with Daily type and organization scope and retains explicit nulls', async () => {
+    const { fake, sqlQueries } = fixture(definitions, data());
+    const render = await prepareCustomPlaceholderValues(fake, org, {
+      eventType: sendBack, entityId, record: { id: entityId, organizationId: org, createdById: null },
+    }, template);
+    expect(render({ email: 'user@example.test' })).toEqual({
+      docgov_daily_report_project_name: 'Daily Project',
+      docgov_daily_report_period: '15/11/2026',
+      docgov_daily_report_created_by: 'Not available',
+      docgov_daily_report_send_back_comments: saved.reviewComments,
+    });
+    expect(sqlQueries.some(q => q.params.includes('daily') && q.params.includes(org))).toBe(true);
+  });
+
+  it('resolves saved records without a snapshot', async () => {
+    const { fake } = fixture(definitions, data());
+    const render = await prepareCustomPlaceholderValues(fake, org, { eventType: sendBack, entityId }, template);
+    expect(Object.values(render({ email: 'user@example.test' }))).toEqual([
+      'Daily Project', '15/11/2026', 'Original Creator', saved.reviewComments,
+    ]);
+  });
+
+  it('does not expose Monthly, CSAT or foreign-organization records', async () => {
+    for (const reportType of ['monthly', 'csat']) {
+      const { fake } = fixture(definitions);
+      const render = await prepareCustomPlaceholderValues(fake, org, {
+        eventType: sendBack, entityId, record: { ...saved, reportType },
+      }, template);
+      expect(Object.values(render({ email: 'user@example.test' })).every(v => v === 'Not available')).toBe(true);
+    }
+    const { fake } = fixture(definitions, new Map<any, any[]>([
+      [qaqcReportSubmissions, [{ ...saved, organizationId: otherOrg }]],
+    ]));
+    const render = await prepareCustomPlaceholderValues(fake, org, {
+      eventType: sendBack, entityId, record: { ...saved, organizationId: otherOrg },
+    }, template);
+    expect(Object.values(render({ email: 'user@example.test' })).every(v => v === 'Not available')).toBe(true);
+  });
+
+  it('uses fallbacks for missing names, invalid dates and approval remarks', async () => {
+    const { fake } = fixture(definitions, new Map<any, any[]>([
+      [projects, [{ id: projectId, organizationId: otherOrg, name: 'Foreign Project' }]],
+      [users, [{ id: userId, organizationId: otherOrg, fullName: 'Foreign User' }]],
+    ]));
+    const render = await prepareCustomPlaceholderValues(fake, org, {
+      eventType: sendBack, entityId, record: { ...saved, period: '2026-02-30', state: 'approved', reviewComments: 'Approval only' },
+    }, template);
+    expect(Object.values(render({ email: 'user@example.test' })).every(v => v === 'Not available')).toBe(true);
+  });
+});
+
 describe('Activation and rendering', () => {
   it('queues personalized subject/body values and deactivation changes only subsequent messages', async () => {
     const title = definition();

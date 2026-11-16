@@ -112,3 +112,9 @@ Monthly Report custom placeholders cover Project Name, Submission Date, Reportin
 **Why:** The user approved these four sources after being told that Monthly Reports are project-based and the department source is undefined.
 
 **How to apply:** Keep sources specific to Monthly Reports, not legacy metric entries, Daily or CSAT. Sent-Back Comments belongs only to the Monthly Send Back event, never approval remarks. Expose sources for administrator creation/activation rather than silently activating definitions or changing saved Email Rules.
+
+Daily Report custom placeholders cover Project Name, Report Date, Created By and Sent-Back Comments under Document governance. Department Name remains excluded until its source is confirmed.
+
+**Why:** The user approved these four sources after the project-based report and undefined department source were explained.
+
+**How to apply:** Report Date means the selected report date, not creation/submission time. Created By means the original creator, not the current actor. Restrict comments to Daily Send Back, isolate Daily from Monthly/CSAT, and leave creation/activation and Email Rule edits to administrators.

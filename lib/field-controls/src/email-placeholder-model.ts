@@ -130,6 +130,26 @@ export const SOURCE_CATALOG: SourceDef[] = [
     ['reporting_period', 'Reporting period', 'date'], ['narrative', 'Narrative'], ['workflow_state', 'Workflow state'],
   ]),
   ...systemSources('docgov'),
+  {
+    key: 'daily_report_project_name', workspace: 'docgov', origin: 'record', entityLabel: 'Daily Report',
+    fieldLabel: 'Project name', schemaRef: 'shared.projects.name', type: 'text', eventEntities: ['daily_report'],
+    description: 'Actual name of the project linked to this Daily Report, in the same organization.',
+  },
+  ...recordSources('docgov', 'daily_report', 'Daily Report', 'app1_qaqc.qaqc_report_submissions', ['daily_report'], [
+    ['period', 'Report date', 'date'],
+  ]),
+  {
+    key: 'daily_report_created_by', workspace: 'docgov', origin: 'record', entityLabel: 'Daily Report',
+    fieldLabel: 'Created by', schemaRef: 'app1_qaqc.qaqc_report_submissions.created_by_id',
+    type: 'text', eventEntities: ['daily_report'],
+    description: 'Full name of the original Daily Report creator, not the submitter or reviewer.',
+  },
+  {
+    key: 'daily_report_send_back_comments', workspace: 'docgov', origin: 'record', entityLabel: 'Daily Report',
+    fieldLabel: 'Sent-back comments', schemaRef: 'app1_qaqc.qaqc_report_submissions.review_comments',
+    type: 'text', eventEntities: ['daily_report'], eventActions: ['send_back'],
+    description: 'Reviewer comments for the Daily Report Send Back event only; never approval comments.',
+  },
   ...recordSources('docgov', 'document_log', 'Document governance log entry', 'app1_qaqc.document_governance_log_entries', ['document_governance'], [
     ['reporting_period', 'Reporting period', 'date'], ['entity', 'Document entity'], ['status_value', 'Status'],
     ['count', 'Count', 'integer'], ['average_review_days', 'Average review days', 'decimal'], ['pending_days', 'Pending days', 'integer'],
