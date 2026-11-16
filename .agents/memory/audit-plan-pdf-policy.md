@@ -74,6 +74,19 @@ substituting contact, contract period, cost-centre or other unrelated data.
 **How to apply:** Keep this correction read-only and scoped to the Plan PDF;
 do not infer missing Consultant, Contract Value or PTS fields or migrate projects.
 
+Consultant, Contract Value and PTS # now have explicit Project Master Additional
+Data sources. Project Manager in Additional Data is a role selection: display
+the active Audit users assigned to that role for the Plan's project, including
+organization-wide assignments, with multiple names separated by commas.
+
+**Why:** The user approved correcting the legacy-only mappings after populated
+Additional Data fields were reproduced as dashes. Printing a role label as a
+person's name would not satisfy that correction.
+
+**How to apply:** Prefer saved Additional Data, preserve explicit clears, retain
+legacy top-level values only when their canonical field is absent, and never
+borrow QA/QC or Lessons assignments. Keep layout, signatures and workflow unchanged.
+
 Continuation-content checks must account for repeated headers and footers
 interleaving extracted PDF text, including in the middle of a phrase.
 

@@ -1,6 +1,7 @@
 import { formatDate, formatDateInTimeZone, formatPresentationData } from "@workspace/spreadsheet-dates";
 import { buildAuditReportTable, reportKeys, type ReportKey } from "../lib/audit-report-tables";
 import { auditExecutionSummaries } from "../lib/audit-execution-summary";
+import { auditPlanProjectManager } from "../lib/audit-plan-project-manager";
 import { auditFindingRegisterRows } from "../lib/audit-finding-register";
 import { roleDepartments, validateRoleDepartments } from "../lib/role-departments";
 import { participantAssignmentMatches, processTeamAssignmentMatches, type ParticipantContext } from "../lib/audit-participant-scope";
@@ -2500,7 +2501,8 @@ export async function auditPlanEmailPdf(orgId: string, id: string, timeZone = "U
   ]);
   const data = auditPlanReportData(plan, meta, schedule ? scheduleMeta(schedule) : {}, project,
     new Map(people.map(p => [p.id, p.name])), new Map(roles.map(r => [r.id, r.name])), timeZone, creatorId,
-    new Map(activityMasters.map(activity => [activity.value, activity.label])));
+    new Map(activityMasters.map(activity => [activity.value, activity.label])),
+    await auditPlanProjectManager(orgId, project?.id, (project?.customFields as AnyRow | undefined)?.qmsAdditionalData?.projectManager));
   const signaturePaths = new Map(people.map(person => [person.id, person.signaturePath]));
   const signatureCache = new Map<string, Promise<Uint8Array | undefined>>();
   const signature = (id: string | undefined) => {

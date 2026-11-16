@@ -64,6 +64,12 @@ function queueDownload(project: unknown = savedProject, projectId = id) {
     [{ id: role, name: "Saved auditee role" }],
     [{ value: "saved_activity", label: "Saved Activity Label" }],
   ]) mocks.select.mockReturnValueOnce(selectResult(rows));
+  if ((project as any)?.customFields?.qmsAdditionalData?.projectManager)
+    mocks.select.mockReturnValueOnce(selectResult([
+      { userId: lead, fullName: "Project Manager One", projectIds: [projectId], departmentIds: [], businessUnitIds: [] },
+      { userId: creator, fullName: "Project Manager Two", projectIds: [], departmentIds: [], businessUnitIds: [] },
+      { userId: role, fullName: "Excluded Manager", projectIds: ["unrelated-project"], departmentIds: [], businessUnitIds: [] },
+    ]));
 }
 beforeEach(() => {
   vi.clearAllMocks();
@@ -84,6 +90,7 @@ describe("Audit Plan report assembly", () => {
         contractProjectNumber: "NORTH-CONTRACT", client: "North Client", contractor: "North Contractor",
         tcc: "TCC after completion", pac: "2027-03 tentative", fac: "Not yet agreed", contractSigned: "2026-01-23",
         name: "UNRELATED CONTACT", contractPeriod: "UNRELATED PERIOD",
+        consultant: "North Consultant", projectManager: "Project Manager Role", contractValue: "1500000", ptsNumber: "NORTH-PTS",
       } } },
       { id: creator, name: "South Project", customFields: {
         contractNumber: "STALE CONTRACT", mainContractor: "STALE CONTRACTOR", client: "Legacy Client",
@@ -107,7 +114,10 @@ describe("Audit Plan report assembly", () => {
         if (index === 0) {
           for (const value of ["NORTH-CONTRACT", "North Client", "North Contractor", "TCC after completion",
             "2027-03 tentative", "Not yet agreed", "23-01-2026"]) expect(text).toContain(value);
-          for (const label of ["Consultant", "Project Manager", "Contract Value", "PTS #"]) expect(text).toContain(`${label} -`);
+          for (const value of ["Consultant North Consultant", "Project Manager One, Project Manager Two",
+            "Contract Value 1500000", "PTS # NORTH-PTS"]) expect(text).toContain(value);
+          expect(text).not.toContain("Project Manager Role");
+          expect(text).not.toContain("Excluded Manager");
           expect(text).not.toContain("UNRELATED");
           expect(text).not.toContain("South");
         } else {
@@ -115,7 +125,8 @@ describe("Audit Plan report assembly", () => {
             "PTS # 0", "Legacy signed text", "Contract # -", "Main contractor -"]) expect(text).toContain(value);
           for (const excluded of ["North", "NORTH-CONTRACT", "STALE", "23-01-2026"]) expect(text).not.toContain(excluded);
         }
-        const query = new PgDialect().sqlToQuery(conditions[index * 7 + 2]);
+        const projectConditions = conditions.filter((_, i) => tables[i] === "projects");
+        const query = new PgDialect().sqlToQuery(projectConditions[index]);
         expect(query.params).toContain(project.id);
         expect(query.params).toContain(org);
       }

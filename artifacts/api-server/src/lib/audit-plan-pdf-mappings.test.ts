@@ -46,6 +46,24 @@ const projectReport = (project: unknown, zone = "UTC") =>
   auditPlanReportData({}, {}, {}, project as any, new Map(), new Map(), zone);
 
 describe("Project Master Additional Data — 2 mapping", () => {
+  it("maps all four new Additional Data fields and uses resolved people rather than the selected role label", () => {
+    const project = { ...canonicalProject, customFields: { ...canonicalProject.customFields, qmsAdditionalData: {
+      ...canonicalProject.customFields.qmsAdditionalData, consultant: "Saved consultant",
+      projectManager: "Selected role", contractValue: 0, ptsNumber: "PTS-123",
+    } } };
+    const rows = auditPlanReportData({}, {}, {}, project, new Map(), new Map(), "UTC", undefined, new Map(), "Amy Manager, Zoe Manager").project;
+    for (const pair of [["Consultant", "Saved consultant"], ["Project Manager", "Amy Manager, Zoe Manager"],
+      ["Contract Value", "0"], ["PTS #", "PTS-123"]]) expect(rows).toContainEqual(pair);
+    expect(projectReport(project).project).toContainEqual(["Project Manager", "-"]);
+    expect(JSON.stringify(rows)).not.toContain("Selected role");
+  });
+  it.each([null, "", " \t\n", {}, [], false])("preserves canonical clears for the four fields without reviving legacy values (%j)", value => {
+    const project = { ...canonicalProject, customFields: { ...canonicalProject.customFields, qmsAdditionalData: {
+      ...canonicalProject.customFields.qmsAdditionalData, consultant: value, projectManager: value, contractValue: value, ptsNumber: value,
+    } } };
+    for (const label of ["Consultant", "Project Manager", "Contract Value", "PTS #"])
+      expect(projectReport(project).project).toContainEqual([label, "-"]);
+  });
   it("prefers the exact saved keys without reusing unrelated contact or contract fields", () => {
     const before = structuredClone(canonicalProject);
     expect(projectReport(canonicalProject).project.map(([, value]) => value)).toEqual([
