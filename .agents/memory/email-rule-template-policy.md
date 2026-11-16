@@ -106,3 +106,9 @@ Every email path, including scheduled approved-report distribution, must explici
 **Why:** A business-reported email attachment contained a 28-page raw workflow/data listing while the download buttons produced the correct branded documents. Fixing only event-rule dispatch leaves scheduled distribution capable of producing the wrong format.
 
 **How to apply:** Verify real generated PDFs against the named download layouts, not only mocked renderer calls. Preserve raw-data exports for their existing explicit use, and preserve already-sent or frozen retry attachments rather than rewriting email history.
+
+Monthly Report custom placeholders cover Project Name, Submission Date, Reporting Period and Sent-Back Comments. Department Name is excluded until the business confirms its source; do not infer a report department from manpower rows or project labels.
+
+**Why:** The user approved these four sources after being told that Monthly Reports are project-based and the department source is undefined.
+
+**How to apply:** Keep sources specific to Monthly Reports, not legacy metric entries, Daily or CSAT. Sent-Back Comments belongs only to the Monthly Send Back event, never approval remarks. Expose sources for administrator creation/activation rather than silently activating definitions or changing saved Email Rules.

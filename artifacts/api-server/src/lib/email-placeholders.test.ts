@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { and, eq, getTableColumns } from 'drizzle-orm';
 import {
-  db, organizationSettings, lessonLearnedForms, users,
+  db, organizationSettings, lessonLearnedForms, users, projects, qaqcReportSubmissions,
 } from '@workspace/db';
 import {
   SOURCE_CATALOG, blankWizardState, buildDraft, definitionMatchesEvent, unknownEmailTemplateFields,
@@ -74,6 +74,100 @@ describe('Shared approved placeholder catalog', () => {
     expect(definitionMatchesEvent(d, 'audit.audit_plan.create')).toBe(false);
     expect(definitionMatchesEvent(d, 'lessons.field_controls.update')).toBe(false);
     expect(definitionMatchesEvent({ ...d, applicability: 'selected', eventIds: ['lessons.lesson_form.create'] }, eventType)).toBe(false);
+  });
+});
+
+describe('Monthly Report placeholders', () => {
+  const projectId = '55555555-5555-4555-8555-555555555555';
+  const monthlyDefinition = (key: string): PlaceholderDefinition => ({
+    ...buildDraft({ ...blankWizardState('qaqc'), sourceKey: `monthly_report_${key}`,
+      format: key === 'submitted_at' ? 'date_iso' : 'plain' }, null, '2026-11-16T12:00:00Z', key),
+    active: true,
+  });
+  const definitions = ['project_name', 'submitted_at', 'period', 'send_back_comments'].map(monthlyDefinition);
+  const template = { bodyTemplate: definitions.map(d => `{${d.name}}`).join(' | ') };
+  const saved = {
+    id: entityId, organizationId: org, reportType: 'monthly', projectId,
+    period: '2026-09-01', submittedAt: new Date('2026-10-03T12:30:00Z'),
+    state: 'sent_back', reviewComments: 'Please correct the inspection totals.',
+  };
+  const sendBack = 'qaqc.monthly_report.send_back';
+
+  it('exposes Monthly Report sources only to compatible events and comments only to send-back', () => {
+    for (const d of definitions) {
+      expect(definitionMatchesEvent(d, sendBack)).toBe(true);
+      for (const event of ['qaqc.daily_report.send_back', 'qaqc.csat_report.submit', 'qaqc.metric.create', 'audit.monthly_report.send_back'])
+        expect(definitionMatchesEvent(d, event)).toBe(false);
+    }
+    const comments = definitions[3]!;
+    for (const event of ['qaqc.monthly_report.submit', 'qaqc.monthly_report.approve', 'qaqc.monthly_report.approved_final'])
+      expect(definitionMatchesEvent(comments, event)).toBe(false);
+    expect(sampleValue(findSource('qaqc', 'monthly_report_period')!, 'plain')).toBe('September, 2026');
+  });
+
+  it('resolves actual project, submission date, month and event comments into queued email', async () => {
+    const { fake, sqlQueries } = fixture(definitions, new Map<any, any[]>([
+      [projects, [{ id: projectId, organizationId: org, name: 'Actual Project' }]],
+    ]));
+    const queued: any[] = [];
+    (fake as any).insert = () => ({ values: async (rows: any[]) => queued.push(...rows) });
+    await enqueueEmail(fake, {
+      organizationId: org, recipientIds: [], recipients: [{ email: 'reviewer@example.test' }],
+      subject: 'Monthly report sent back', text: 'Default', ruleTemplate: template,
+      placeholderEvent: { eventType: sendBack, entityId, record: saved },
+      context: { app: 'qaqc', eventType: sendBack, entityId },
+    });
+    expect(queued[0].bodyText).toBe('Actual Project | 2026-10-03 | September, 2026 | Please correct the inspection totals.');
+    const projectQuery = sqlQueries.find(q => q.sql.includes('"shared"."projects"'))!;
+    expect(projectQuery.params).toContain(org);
+    expect(projectQuery.params).toContain(projectId);
+    expect(projectQuery.sql).toContain('"deleted_at" is null');
+  });
+
+  it('loads a partial snapshot from the same organization and preserves explicit missing values', async () => {
+    const { fake, sqlQueries } = fixture(definitions, new Map<any, any[]>([
+      [qaqcReportSubmissions, [saved]],
+      [projects, [{ id: projectId, organizationId: org, name: 'Actual Project' }]],
+    ]));
+    const render = await prepareCustomPlaceholderValues(fake, org, {
+      eventType: sendBack, entityId, record: { id: entityId, organizationId: org, submittedAt: null },
+    }, template);
+    expect(render({ email: 'user@example.test' })).toMatchObject({
+      qaqc_monthly_report_project_name: 'Actual Project',
+      qaqc_monthly_report_submitted_at: 'Not available',
+      qaqc_monthly_report_period: 'September, 2026',
+      qaqc_monthly_report_send_back_comments: saved.reviewComments,
+    });
+    expect(sqlQueries.some(q => q.params.includes('monthly') && q.params.includes(org))).toBe(true);
+  });
+
+  it('does not expose other-organization data or Daily/CSAT records as Monthly Reports', async () => {
+    for (const reportType of ['daily', 'csat']) {
+      const { fake } = fixture(definitions);
+      const render = await prepareCustomPlaceholderValues(fake, org, {
+        eventType: sendBack, entityId, record: { ...saved, reportType },
+      }, template);
+      expect(Object.values(render({ email: 'user@example.test' })).every(v => v === 'Not available')).toBe(true);
+    }
+    const { fake } = fixture(definitions, new Map<any, any[]>([
+      [qaqcReportSubmissions, [{ ...saved, organizationId: otherOrg }]],
+      [projects, [{ id: projectId, organizationId: otherOrg, name: 'Private project' }]],
+    ]));
+    const render = await prepareCustomPlaceholderValues(fake, org, {
+      eventType: sendBack, entityId, record: { ...saved, organizationId: otherOrg },
+    }, template);
+    expect(Object.values(render({ email: 'user@example.test' })).every(v => v === 'Not available')).toBe(true);
+  });
+
+  it('uses fallbacks for unassigned projects, invalid periods, empty dates and non-send-back state', async () => {
+    const { fake } = fixture(definitions);
+    const render = await prepareCustomPlaceholderValues(fake, org, {
+      eventType: sendBack, entityId, record: {
+        ...saved, projectId: null, submittedAt: null, period: '2026-13-01',
+        state: 'approved', reviewComments: 'Approval must not appear as send-back.',
+      },
+    }, template);
+    expect(Object.values(render({ email: 'user@example.test' })).every(v => v === 'Not available')).toBe(true);
   });
 });
 
