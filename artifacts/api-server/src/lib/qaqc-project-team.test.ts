@@ -16,7 +16,7 @@ beforeEach(() => {
   mocks.where.mockResolvedValue([]);
 });
 
-describe("Daily PDF project team roles", () => {
+describe("QA/QC project team roles for Daily PDFs and CSAT entry", () => {
   it("resolves all three fields, deduplicates users and comma-separates sorted names", async () => {
     mocks.where.mockResolvedValue([
       { roleName: "PM Role", userId: "2", fullName: "Zoe Manager" },
@@ -39,6 +39,23 @@ describe("Daily PDF project team roles", () => {
     mocks.where.mockResolvedValue([{ roleName: "shared role", userId: "1", fullName: "Assigned Person" }]);
     expect(await qaqcProjectTeam(organizationId, { projectManager: "Shared Role", documentController: "Shared Role" }))
       .toEqual({ pmName: "Assigned Person", peName: null, dcName: "Assigned Person" });
+  });
+  it("resolves CSAT master role labels without exposing users from other roles", async () => {
+    mocks.where.mockResolvedValue([
+      { roleName: "Project Manager", userId: "1", fullName: "Manager One" },
+      { roleName: "Project Manager", userId: "2", fullName: "Manager Two" },
+      { roleName: "QAQC Representative", userId: "3", fullName: "Engineer One" },
+      { roleName: "Document Controller", userId: "4", fullName: "Controller One" },
+      { roleName: "Other Role", userId: "5", fullName: "Other Person" },
+      { roleName: "Project Manager", userId: "6", fullName: " " },
+    ]);
+    expect(await qaqcProjectTeam(organizationId, {
+      projectManager: "Project Manager",
+      projectEngineer: "QAQC Representative",
+      documentController: "Document Controller",
+    })).toEqual({
+      pmName: "Manager One, Manager Two", peName: "Engineer One", dcName: "Controller One",
+    });
   });
   it("queries active, undeleted QA/QC roles, assignments and users in this organization only", async () => {
     await qaqcProjectTeam(organizationId, { projectManager: "QAQC Manager" });
