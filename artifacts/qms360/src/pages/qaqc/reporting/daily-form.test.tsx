@@ -14,13 +14,14 @@ function render(data: Obj = {}, baseline: Obj = {}, readOnly = false, fieldLocke
 }
 
 describe('Daily discipline submission layout', () => {
-  it('uses organization-formatted dates across every current column and labels prior balances Till yesterday', () => {
+  it('uses organization-formatted dates across every current column and labels prior balances Till Yesterday', () => {
     try {
       for (const [format, expected] of [['DD-MM-YYYY', '29-10-2026'], ['MM/DD/YYYY', '10/29/2026']] as const) {
         setDateFormatResolver(() => format);
         const html = render({}, {}, false, false, '2026-10-29');
         expect(html.match(new RegExp(`Till Current Date \\(${expected}\\)`, 'g'))).toHaveLength(14);
-        expect(html.match(/>Till yesterday</g)).toHaveLength(14);
+        expect(html.match(/>Till Yesterday</g)).toHaveLength(14);
+        expect(html).not.toContain('Till yesterday');
         expect(html).not.toContain('Yesterday (auto)');
         expect(html).toContain('Enter cumulative figures through the selected date');
       }
@@ -83,7 +84,7 @@ describe('Daily discipline submission layout', () => {
       expect(html).toContain(`aria-label="${d} ${cat === 'drawings' ? 'Drawings' : 'Submittals'}"`);
       for (const [, label] of DISC_STATUSES) expect(html).toContain(`aria-label="${d} ${cat} ${label} current"`);
     }
-    expect(html.match(/>Till yesterday</g)).toHaveLength(14);
+    expect(html.match(/>Till Yesterday</g)).toHaveLength(14);
     expect(html.match(/Total \(auto\)/g)).toHaveLength(10);
     for (const title of ['Approved status by Rivision', 'Document Types', 'Correspondence', 'Submission Review — Pending Days']) expect(html).toContain(title);
   });
@@ -142,7 +143,7 @@ describe('Daily discipline submission layout', () => {
       revisions: { drawings: [{ name: '0', value: 20 }], submittals: [{ name: 'A', value: 15 }] },
     }, { revisions: { drawings: [{ name: '0', value: 12 }], submittals: [{ name: 'A', value: 10 }] } });
     expect(html.indexOf('Approved status by Rivision')).toBeGreaterThan(html.indexOf('Document Types'));
-    for (const label of ['Document Type', 'Revision No.', 'Till yesterday', 'Till Current Date', '% of Overall Cum', 'Add Revision']) expect(html).toContain(label);
+    for (const label of ['Document Type', 'Revision No.', 'Till Yesterday', 'Till Current Date', '% of Overall Cum', 'Add Revision']) expect(html).toContain(label);
     expect(html.match(/<select /g)).toHaveLength(2);
     expect(html.match(/<option[^>]*value="drawings"/g)).toHaveLength(2);
     expect(html.match(/<option[^>]*value="submittals"/g)).toHaveLength(2);
