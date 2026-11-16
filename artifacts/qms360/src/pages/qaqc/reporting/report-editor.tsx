@@ -317,7 +317,7 @@ export function ReportEditor({ reportType, id, metricsEntry = false }: { reportT
           {canImport && <><Button variant="outline" size="sm" onClick={() => run(async () => { try { saveFile(await downloadQaqcSowTemplate({ reportType }), `${reportType}-template.xlsx`); } catch (e) { fail('Template download failed')(e); } })}><Download className="mr-2 size-4" />Template</Button>
           <Label className="inline-flex cursor-pointer items-center gap-2 rounded-md border bg-card px-3 py-1.5 text-sm"><Upload className="size-4" />{importer.isPending ? 'Validating...' : 'Import workbook'}<input type="file" accept=".xlsx" className="hidden" onChange={importFile} /></Label>
           </>}
-          {reportType !== 'csat' && <Button variant="outline" size="sm" onClick={() => setData(d => {
+          {reportType === 'monthly' && <Button variant="outline" size="sm" onClick={() => setData(d => {
             const cleared = zeroFill(reportType, d);
             const allowed = reportType === 'monthly' ? monthlySectionPayload(cleared, editableSections ?? []) : cleared;
             Object.keys(allowed).forEach(key => dirtyFields.current.add(key));
