@@ -10,6 +10,12 @@ Email Rule create/edit must allow administrators to save a subject and body temp
 
 Custom placeholder creation is administrator-only and workspace-specific. A Lessons Learned placeholder must not be offered in Audit, QA/QC, or Document governance rules, even if its source is shared system context.
 
+Persisted email recipient role selections must remain visible and explicitly removable when their names no longer exist in active role options. Never silently discard or automatically replace them.
+
+**Why:** Testing confirmed that legacy CC roles can remain in the editor state and outgoing payload while no visible checkbox is selected. The resulting role-validation failure is an editor defect as well as stale configuration, not proof that the administrator selected an invalid visible option.
+
+**How to apply:** When maintaining role selectors, compare persisted selections with available options and surface unavailable roles for explicit removal. Preserve recipient boundaries and require an administrator decision rather than silently changing an email audience.
+
 **Why:** The user explicitly required workspace isolation for wizard-created placeholders.
 
 **How to apply:** Carry workspace scope into any future registry and template editor integration. Keep Document governance separate at the user-facing scope even though its current events are recorded under QA/QC.
