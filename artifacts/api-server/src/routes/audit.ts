@@ -83,6 +83,7 @@ import { normalizeProjectProgress, projectProgressVariance } from "@workspace/fi
 import { requireFindingPriorityAction } from "@workspace/field-controls";
 import { auditIsComplete, buildConsolidatedAuditReport } from "../lib/audit-consolidated-report";
 import { AUDIT_PPTX_MIME, renderConsolidatedAuditPptx } from "../lib/audit-consolidated-pptx";
+import { auditPptxReportLayout } from "../lib/audit-pptx-report-layout";
 import { findingCreationDates } from "../lib/audit-photo-finding-metadata";
 import { renderConsolidatedAuditPdf } from "../lib/audit-consolidated-pdf";
 import { auditReportDetailsErrors, type AuditReportDetailsData } from "@workspace/field-controls";
@@ -4723,7 +4724,9 @@ async function consolidatedReport(orgId: string, id: string, pptxWorkbookMapping
     names: new Map(nameRows.map(u => [u.id, [u.name, u.designation].filter(Boolean).join(" / ")])),
     roleNames: new Map(roleRows.map(r => [r.id, r.name])),
   });
-  return { audit, mappedAudit, plan, findings, cars, sections, evidence };
+  return { audit, mappedAudit, plan, findings, cars, sections, evidence,
+    pptxLayout: auditPptxReportLayout({ schedule: schedule ? scheduleMeta(schedule) : null,
+      plan: mappedPlan, projectId: audit.projectId }) };
 }
 router.get("/audits/:id/report", asyncHandler(async (req, res) => {
   const { audit, plan, findings, cars, sections } = await consolidatedReport(actor(req).organizationId, String(req.params.id));
@@ -4819,7 +4822,8 @@ export async function auditExecutionEmailReport(orgId: string, id: string, forma
       throw new HttpError(502, `Could not load photograph "${photo.fileName}". Please retry the PowerPoint download.`);
     }
   }
-  const bytes = await renderConsolidatedAuditPptx({ sections: report.sections, photos: images, signoffSignatures, skipPriorityActions: true });
+  const bytes = await renderConsolidatedAuditPptx({ sections: report.sections, photos: images, signoffSignatures,
+    skipPriorityActions: true, reportLayout: report.pptxLayout });
   return bytes;
 }
 router.get("/audits/:id/report/pdf", asyncHandler(async (req, res) => {
