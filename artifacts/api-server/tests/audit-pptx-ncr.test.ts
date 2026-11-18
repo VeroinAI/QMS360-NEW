@@ -24,6 +24,7 @@ const fixture = () => ({
     description: `Saved finding ${i}`, auditFinding: i === 0 ? "Major NC" : i === 1 ? "Moderate NC" : "Minor NC",
     evidenceIds: i === 0 ? ["uploaded"] : i === 3 ? ["unavailable"] : [],
     notes: "General notes are not uploaded evidence", clause: "8.5",
+    actionTakerId: i === 0 ? "action-taker" : i === 1 ? "unresolved-user" : undefined,
   })) },
   legacyFindings: [
     { id: "linked-legacy", classification: "Major NC", description: "Must not duplicate" },
@@ -37,7 +38,7 @@ const fixture = () => ({
     { id: "unrelated", fileName: "Unrelated attachment.pdf", mimeType: "application/pdf" },
   ],
   cars: [{ findingId: "nc-0", carNumber: "CAR-NOT-NCR" }],
-  names: new Map<string, string>(), roleNames: new Map<string, string>(),
+  names: new Map<string, string>([["action-taker", "Alex Example"]]), roleNames: new Map<string, string>(),
 });
 
 describe("NCR PowerPoint references and uploaded evidence", () => {
@@ -56,9 +57,11 @@ describe("NCR PowerPoint references and uploaded evidence", () => {
       ...Array(10).fill("-"), "Historical record.pdf", "-",
     ]);
     expect(rows[0]).toEqual([
-      "AF-CTR-MIN-26-0001", formatDate("2026-10-26"), "Construction\nSaved finding 0", "Inspection record.pdf", "Construction", "Major",
+      "AF-CTR-MIN-26-0001", formatDate("2026-10-26"), "Construction\nSaved finding 0", "Inspection record.pdf", "Construction", "Alex Example", "Major",
     ]);
-    expect(rows[1]![5]).toBe("Moderate");
+    expect(rows[1]![5]).toBe("-");
+    expect(rows[1]![6]).toBe("Moderate");
+    expect(rows[2]![5]).toBe("-");
     expect(rows[1]![1]).toBe("-");
     expect(rows[2]![1]).toBe("-");
     expect(rows[14]!.slice(0, 3)).toEqual(["LEGACY-NCR-001", formatDate("2026-10-02"), "-\nHistorical finding"]);
@@ -70,7 +73,7 @@ describe("NCR PowerPoint references and uploaded evidence", () => {
     expect(JSON.stringify(input)).toBe(before);
   });
 
-  it("retains all six columns, complete long text and original branding across continuation pages", async () => {
+  it("retains all seven columns, complete long text and original branding across continuation pages", async () => {
     const input = fixture();
     input.audit.checklist[4]!.description = "Long saved NCR description. ".repeat(18);
     const sections = buildConsolidatedAuditReport({ ...input, pptxWorkbookMappings: true });
@@ -87,6 +90,7 @@ describe("NCR PowerPoint references and uploaded evidence", () => {
     const rows = slides.flatMap(doc => Array.from(doc.getElementsByTagNameNS(A, "tr")).slice(2))
       .map(row => Array.from(row.getElementsByTagNameNS(A, "tc")).map(cell =>
         Array.from(cell.getElementsByTagNameNS(A, "t")).map(t => t.textContent).join("")));
+    expect(rows[0]![5]).toBe("Alex Example");
     for (const item of input.audit.checklist) {
       const row = rows.find(row => row[2]!.includes(item.description.slice(0, 20)))!;
       expect(row).toBeTruthy();
@@ -107,15 +111,16 @@ describe("NCR PowerPoint references and uploaded evidence", () => {
       const cellText = (row: typeof renderedRows[number]) => Array.from(row.getElementsByTagNameNS(A, "tc"))
         .map(cell => Array.from(cell.getElementsByTagNameNS(A, "t")).map(t => t.textContent).join(""));
       expect(cellText(renderedRows[0]!)).toEqual(NCR_HEADERS);
-      renderedRows.forEach(row => expect(row.getElementsByTagNameNS(A, "tc").length).toBe(6));
+      expect(renderedRows[1]!.getElementsByTagNameNS(A, "tc")[0]!.getAttribute("gridSpan")).toBe("7");
+      renderedRows.forEach(row => expect(row.getElementsByTagNameNS(A, "tc").length).toBe(7));
       for (const row of renderedRows.slice(2)) {
         const cells = Array.from(row.getElementsByTagNameNS(A, "tc"));
         expect(cells[1]!.getElementsByTagNameNS(A, "p").length).toBe(1);
-        expect(cells[5]!.getElementsByTagNameNS(A, "p").length).toBe(1);
+        expect(cells[6]!.getElementsByTagNameNS(A, "p").length).toBe(1);
       }
       const widths = (source: typeof doc) => Array.from(source.getElementsByTagNameNS(A, "gridCol"))
         .map(col => Number(col.getAttribute("w")));
-      expect(widths(doc)).toHaveLength(6);
+      expect(widths(doc)).toHaveLength(7);
       expect(widths(doc).reduce((a,b) => a+b, 0)).toBe(widths(template).reduce((a,b) => a+b, 0));
       expect(doc.getElementsByTagNameNS(A, "tblPr")[0]!.toString()).toBe(template.getElementsByTagNameNS(A, "tblPr")[0]!.toString());
       expect(renderedRows.reduce((sum,row) => sum + Number(row.getAttribute("h")), 0))

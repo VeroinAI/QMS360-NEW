@@ -4690,6 +4690,10 @@ async function consolidatedReport(orgId: string, id: string, pptxWorkbookMapping
   }
   const userIds = [...new Set([
     ...(pptxWorkbookMappings && schedule?.ownerId ? [schedule.ownerId] : []),
+    ...(pptxWorkbookMappings ? [
+      ...mappedAudit.checklist.map((item: AnyRow) => item.actionTakerId),
+      ...findings.map(row => (row.evidence as AnyRow)?.actionTakerId),
+    ] : []),
     mappedPlan?.leadAuditorId, ...(mappedPlan?.teamMemberIds ?? []), ...(mappedPlan?.processOwnerIds ?? []),
     ...(mappedPlan?.activities ?? []).flatMap(row => row.auditeeIds ?? [row.auditeeId]),
     ...(auditMeta(audit).openingMeeting?.attendees ?? []), ...(auditMeta(audit).closingMeeting?.attendees ?? []), ...cars.map(c => c.ownerId),
@@ -4702,6 +4706,7 @@ async function consolidatedReport(orgId: string, id: string, pptxWorkbookMapping
   const sections = buildConsolidatedAuditReport({
     pptxWorkbookMappings,
     ...(pptxWorkbookMappings ? {
+      pptxActionTakerNames: new Map(nameRows.map(user => [user.id, user.name])),
       pptxProcessOwnerNames: (await auditUsersWithMarker(orgId, "product_process_owner")).map(user => user.fullName),
       generatedAt: new Date(),
     } : {}),
@@ -4714,6 +4719,7 @@ async function consolidatedReport(orgId: string, id: string, pptxWorkbookMapping
         pptxCarFindingNumber: (row.evidence as AnyRow)?.findingNumber,
         pptxNcrFindingNumber: (row.evidence as AnyRow)?.findingNumber,
         pptxNcrFindingDate: (row.evidence as AnyRow)?.findingDate,
+        actionTakerId: (row.evidence as AnyRow)?.actionTakerId,
       } : {}),
     })),
     cars: cars.map(car => {

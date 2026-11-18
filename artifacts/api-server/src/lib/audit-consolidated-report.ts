@@ -21,6 +21,7 @@ export function buildConsolidatedAuditReport(input: {
   roleNames: Map<string, string>; timeZone?: string;
   pptxWorkbookMappings?: boolean;
   pptxProcessOwnerNames?: string[];
+  pptxActionTakerNames?: Map<string, string>;
   generatedAt?: Date;
 }): ReportSectionData[] {
   const { audit, plan, project, names, roleNames, evidence, legacyFindings, cars } = input;
@@ -201,7 +202,7 @@ export function buildConsolidatedAuditReport(input: {
         evidence.find(e => e.id === id)?.fileName?.trim() || `File unavailable (${id})`);
       return [...references, row.notes?.trim()].filter(Boolean).join("\n") || "-";
     };
-    s.tables.push({ title, columns: ncrPptx ? ["Ref", "Date", "Finding", "Objective evidence", "Audit Area", "Grade"]
+    s.tables.push({ title, columns: ncrPptx ? ["Ref", "Date", "Finding", "Objective evidence", "Audit Area", "Pending With", "Grade"]
       : ["Ref", "Audit area", "Finding", "Objective evidence", "Requirement", "Grade"],
       // Never substitute an internal/client reference or a CAR number for an issued finding number.
       rows: items.map(row => [input.pptxWorkbookMappings ? value((row.findingNumber || (ncrPptx ? row.pptxNcrFindingNumber : undefined))?.trim()) : row.reference,
@@ -209,7 +210,9 @@ export function buildConsolidatedAuditReport(input: {
           ? date(row.legacy ? row.pptxNcrFindingDate : row.findingDate) : "-") : row.area,
         value(input.pptxWorkbookMappings && !row.legacy ? row.description : row.description ?? row.question ?? row.title),
         objectiveEvidence(row),
-        value(input.pptxWorkbookMappings ? row.area : row.clause), row.grade]) });
+        value(input.pptxWorkbookMappings ? row.area : row.clause),
+        ...(ncrPptx ? [value((input.pptxActionTakerNames ?? names).get(row.actionTakerId))] : []),
+        row.grade]) });
   };
   register("non-conformities", "Non-conformity register", findings.filter(row => row.grade !== "OFI"));
   register("ofi", "Opportunities for improvement", findings.filter(row => row.grade === "OFI"));
