@@ -2205,7 +2205,8 @@ async function normalizeAuditPlan(req: Request, data: AnyRow, schedule: AnyRow) 
     activityRemarks: activities[0].remarks,
     activityAuditeeId: activities[0].auditeeId,
     auditTitle: scheduleData.title,
-    qaqcScope: scheduleData.qaqcScope,
+    // Schedule scope is an initial default; retain this Plan's prepared scope.
+    qaqcScope: data.qaqcScope,
     auditTypes: scheduleData.auditTypes,
     auditLanguage: PLAN_LANGUAGE,
     qaqcReference: scheduleData.qaqcReference,

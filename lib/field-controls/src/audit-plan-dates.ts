@@ -99,6 +99,7 @@ export function auditPlanReplayMatches(incoming: Record<string, unknown>, saved:
   const projection = (plan: Record<string, unknown>) => ({
     id: plan.id,
     scheduleId: plan.scheduleId,
+    qaqcScope: plan.qaqcScope ?? "",
     selections: ["auditMethods", "auditCriteria"].map(key =>
       [...(Array.isArray(plan[key]) ? plan[key] as string[] : [])].sort()),
     dates: ["startDateTime", "endDateTime", "openingMeetingDateTime", "closingMeetingDateTime"].map(key => plan[key] ?? ""),
