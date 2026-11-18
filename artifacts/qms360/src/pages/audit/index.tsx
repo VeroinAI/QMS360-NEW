@@ -13,6 +13,7 @@ import { appendChecklistEvidence, uploadChecklistEvidence, type PendingChecklist
 import { CarRegister, CarResponseDialog, CarReviewDialog } from "./car-register";
 import { CarApprovalDetails } from "./car-approval-details";
 import { PlanDateTimeField } from "./plan-date-time-field";
+import { ResendForAuditDialog } from "./resend-for-audit-dialog";
 import { PlanSelection } from "./plan-selection";
 import { AuditPlanAuditMethodsItem, AuditPlanAuditCriteriaItem } from "@workspace/api-client-react";
 import { MeetingHeldAt } from "./meeting-held-at";
@@ -1997,6 +1998,7 @@ function SendForAuditDialog({ plan, open, onOpenChange, onSent }: {
 
 function Plans() {
   const permissions = useAuditCapabilities();
+  const [resendPlan, setResendPlan] = useState<AuditPlan>();
   const [queuedPlans, setQueuedPlans] = useState<QueuedAuditPlan[]>([]);
   const [correcting, setCorrecting] = useState<QueuedAuditPlan>();
   useEffect(() => {
@@ -2034,10 +2036,18 @@ function Plans() {
       : !filtered.length ? <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground" data-testid="text-plans-empty">{rows.length ? <>No audit plans match the current search and filters. <Button variant="link" size="sm" onClick={() => { changeFilters(EMPTY_PLAN_FILTERS); setSearch(""); }}>Clear filters</Button></> : "No audit plans yet."}</div>
       : <PlanRegisterTable rows={paged.rows} typeLabels={register.typeLabels}
           renderTitle={({ plan }) => <Link className="font-medium underline-offset-4 hover:underline" data-testid={`link-plan-${plan.id}`} href={`/audit/plans/${plan.id}`}>{plan.auditTitle}</Link>}
-          renderActions={({ plan }) => <><AuditPlanDownload id={plan.id}/><Button size="sm" variant="outline" asChild><Link href={`/audit/plans/${plan.id}`}>{plan.status === "Draft" && permissions.can("plans", "create_edit") ? <Pencil className="mr-2 size-4"/> : <Eye className="mr-2 size-4"/>}{plan.status === "Draft" && permissions.can("plans", "create_edit") ? "Edit" : "View"}</Link></Button>{plan.status === "Draft" && <Button disabled={!permissions.can("plans", "submit")} size="sm" onClick={() => setSendPlan(plan)}><Send className="mr-2 size-4"/>Send for Audit</Button>}<Button size="sm" variant="outline" disabled={!permissions.can("plans", "submit") || !permissions.canRead("audits") || plan.status === "Draft" || openAudit.isPending} title={plan.status === "Draft" ? "Send this plan for audit first" : "Open Audit Execution"} onClick={() => openAudit.mutate({ id: plan.id, data: { roleIds: [] } }, { onSuccess: audit => navigate(`/audit/audits/${audit.id}`), onError: error => toast({ title: "Unable to open Audit Execution", description: errorText(error), variant: "destructive" }) })}><ClipboardCheck className="mr-2 size-4"/>Audit</Button><Button aria-label="Delete plan" disabled={!permissions.can("plans", "delete")} size="icon" variant="ghost" onClick={() => window.confirm("Soft-delete this plan?") && remove.mutate({ id: plan.id }, { onSuccess: () => refresh("Plan deleted") })}><Trash2 className="size-4"/></Button></>}/>}
+          renderActions={({ plan, approvalStatus }) => <>
+            <AuditPlanDownload id={plan.id}/>
+            <Button size="sm" variant="outline" asChild><Link href={`/audit/plans/${plan.id}`}>{plan.status === "Draft" && permissions.can("plans", "create_edit") ? <Pencil className="mr-2 size-4"/> : <Eye className="mr-2 size-4"/>}{plan.status === "Draft" && permissions.can("plans", "create_edit") ? "Edit" : "View"}</Link></Button>
+            {plan.status === "Draft" && <Button disabled={!permissions.can("plans", "submit")} size="sm" onClick={() => setSendPlan(plan)}><Send className="mr-2 size-4"/>Send for Audit</Button>}
+            {plan.status === "Shared" && approvalStatus.value === "Approved" && <Button disabled={!permissions.can("plans", "submit")} size="sm" onClick={()=>setResendPlan(plan)}><Send className="mr-2 size-4"/>Resend for Audit</Button>}
+            <Button size="sm" variant="outline" disabled={!permissions.can("plans", "submit") || !permissions.canRead("audits") || plan.status === "Draft" || openAudit.isPending} title={plan.status === "Draft" ? "Send this plan for audit first" : "Open Audit Execution"} onClick={() => openAudit.mutate({ id: plan.id, data: { roleIds: [] } }, { onSuccess: audit => navigate(`/audit/audits/${audit.id}`), onError: error => toast({ title: "Unable to open Audit Execution", description: errorText(error), variant: "destructive" }) })}><ClipboardCheck className="mr-2 size-4"/>Audit</Button>
+            <Button aria-label="Delete plan" disabled={!permissions.can("plans", "delete")} size="icon" variant="ghost" onClick={() => window.confirm("Soft-delete this plan?") && remove.mutate({ id: plan.id }, { onSuccess: () => refresh("Plan deleted") })}><Trash2 className="size-4"/></Button>
+          </>}/>}
     {!!queuedPlans.length && <Card><CardHeader><CardTitle>Plans saved on this device</CardTitle><CardDescription>Correct rejected plans here, then save to retry synchronization. A correction to an already saved plan must be reviewed and applied to its editable draft.</CardDescription></CardHeader><CardContent className="space-y-3">{queuedPlans.map(item => <div key={item.id} className="rounded border p-3"><p className="font-medium">{item.plan.auditTitle}</p><p className="text-sm text-destructive">{item.lastError ?? "Awaiting synchronization"}</p><div className="mt-2 flex flex-wrap gap-2">{item.savedPlanConflict && <Button variant="outline" asChild><Link href={`/audit/plans/${item.id}`}>Compare saved plan</Link></Button>}<Button variant="outline" onClick={() => setCorrecting(item)}>{item.savedPlanConflict ? "Review and apply to saved draft" : "Correct queued plan"}</Button></div></div>)}</CardContent></Card>}
     <Dialog open={!!correcting} onOpenChange={isOpen => !isOpen && setCorrecting(undefined)}><DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto"><DialogHeader><DialogTitle>{correcting?.savedPlanConflict ? "Review correction to saved draft" : "Correct queued Audit Plan"}</DialogTitle>{correcting?.savedPlanConflict && <p className="text-sm text-muted-foreground">Saving applies these corrections to the existing draft. If it is no longer editable, your correction stays on this device with an error.</p>}</DialogHeader>{correcting && <PlanForm key={correcting.id} initial={correcting.plan} queued queuedOperation={correcting.savedPlanConflict ? "update" : correcting.operation ?? "create"} schedules={scheduleItems ?? []} onClose={() => setCorrecting(undefined)}/>}</DialogContent></Dialog>
     <SendForAuditDialog plan={sendPlan} open={!!sendPlan} onOpenChange={isOpen => !isOpen && setSendPlan(undefined)} onSent={() => refresh("Audit sent to Audit Execution")} />
+    <ResendForAuditDialog plan={resendPlan} open={!!resendPlan} onOpenChange={isOpen=>!isOpen&&setResendPlan(undefined)} onSent={()=>refresh("Audit Plan email queued")}/>
     {filtered.length > 0 && <Pager page={paged.page} total={filtered.length} onPage={setPage}/>}</div>;
 }
 

@@ -16,3 +16,9 @@ The Plan register's **Plan Status** and **Approval Status** are independent: Pla
 **Why:** The user requested both columns and filters as a landing-page change, not a new approval process.
 
 **How to apply:** Identify Approval Status as the Audit Schedule approval state in the UI. Never infer approval from Shared, Active or Completed plan status, and never default unavailable linked approval data to Approved.
+
+Already-shared plans whose linked schedule is approved may be manually resent to additional recipients. This is separate from the initial handoff: the resend dialog accepts To, CC, Subject, multiline Message and additional Audit circulation roles.
+
+**Why:** The user requested a way to circulate an approved, shared plan to new recipients without creating another execution or changing its approval.
+
+**How to apply:** Exclude the plan's originally selected roles and roles already used in resends from new selections. Require valid explicit email addresses and resolve additional roles within the Audit scope. Send one combined queued message with the existing Audit Plan PDF, preserving To/CC separation and To-over-CC deduplication. A manual resend uses the explicitly entered audience and content, not an additional generic rule dispatch; preserve ordinary first-send rules and workflow state.

@@ -2429,6 +2429,52 @@ export interface LessonsRoleAssignment {
   scopeIds: string[];
 }
 
+export interface AuditPlanResendRole {
+  id: string;
+  name: string;
+  alreadySelected: boolean;
+}
+
+export interface AuditPlanResendOptions {
+  roles: AuditPlanResendRole[];
+  subject: string;
+}
+
+export interface AuditPlanResendInput {
+  /**
+     * @minLength 36
+     * @maxLength 36
+     */
+  requestId: string;
+  /**
+     * @maxItems 100
+     * @items.maxLength 320
+     */
+  toEmails: string[];
+  /**
+     * @maxItems 100
+     * @items.maxLength 320
+     */
+  ccEmails: string[];
+  /** @maxItems 100 */
+  roleIds: string[];
+  /**
+     * @minLength 1
+     * @maxLength 250
+     */
+  subject: string;
+  /**
+     * @minLength 1
+     * @maxLength 10000
+     */
+  message: string;
+}
+
+export interface AuditPlanResendResult {
+  queued: boolean;
+  alreadyQueued: boolean;
+}
+
 export interface SendAuditPlanForExecutionInput {
   /** Legacy input, ignored. Recipients are derived from saved Audit Plan Circulation. */
   roleIds?: string[];

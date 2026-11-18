@@ -9568,6 +9568,58 @@ export const SendAuditPlanForExecutionResponse = zod.object({
 })
 
 
+export const GetAuditPlanResendOptionsParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const GetAuditPlanResendOptionsResponse = zod.object({
+  "roles": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "alreadySelected": zod.boolean()
+})),
+  "subject": zod.string()
+})
+
+
+export const ResendAuditPlanParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const resendAuditPlanBodyRequestIdMin = 36;
+export const resendAuditPlanBodyRequestIdMax = 36;
+
+export const resendAuditPlanBodyToEmailsItemMax = 320;
+
+export const resendAuditPlanBodyToEmailsMax = 100;
+
+export const resendAuditPlanBodyCcEmailsItemMax = 320;
+
+export const resendAuditPlanBodyCcEmailsMax = 100;
+
+export const resendAuditPlanBodyRoleIdsMax = 100;
+
+export const resendAuditPlanBodySubjectMax = 250;
+
+export const resendAuditPlanBodyMessageMax = 10000;
+
+
+
+export const ResendAuditPlanBody = zod.object({
+  "requestId": zod.string().min(resendAuditPlanBodyRequestIdMin).max(resendAuditPlanBodyRequestIdMax),
+  "toEmails": zod.array(zod.string().max(resendAuditPlanBodyToEmailsItemMax)).max(resendAuditPlanBodyToEmailsMax),
+  "ccEmails": zod.array(zod.string().max(resendAuditPlanBodyCcEmailsItemMax)).max(resendAuditPlanBodyCcEmailsMax),
+  "roleIds": zod.array(zod.string()).max(resendAuditPlanBodyRoleIdsMax),
+  "subject": zod.string().min(1).max(resendAuditPlanBodySubjectMax),
+  "message": zod.string().min(1).max(resendAuditPlanBodyMessageMax)
+})
+
+export const ResendAuditPlanResponse = zod.object({
+  "queued": zod.boolean(),
+  "alreadyQueued": zod.boolean()
+})
+
+
 /**
  * @summary List audits
  */
