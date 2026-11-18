@@ -23,6 +23,11 @@ vi.mock("../src/lib/auth", async original => ({
   ...await original<typeof import("../src/lib/auth")>(),
   getUserContext: (id: string) => state.context!(id),
 }));
+// This fixture isolates identity/project setup; date-format storage is outside
+// its temporary schema and must not query the real organization's settings.
+vi.mock("../src/lib/date-format", () => ({
+  withOrganizationDateFormat: async (_organizationId: string, run: () => unknown) => run(),
+}));
 import { pool } from "@workspace/db";
 import { verifyToken } from "../src/lib/auth";
 import { requireAuth } from "../src/middlewares/auth";
@@ -248,7 +253,11 @@ describe("Drona automatic setup with real PostgreSQL and HTTP login", () => {
     await addProject("71", "501", "First project");
     await addProject("72", "502", "Second project");
     await query("INSERT INTO shared.projects(organization_id,code,name) VALUES ($1,'502','Different project')", [org]);
-    expect((await login()).status).toBe(409);
+    const rejected = await login();
+    expect(rejected.status).toBe(409);
+    expect(rejected.body.error).toContain('"Second project"');
+    expect(rejected.body.error).toContain("Drona project ID: 72");
+    expect(rejected.body.error).toContain("project name differs");
     expect(await count("users")).toBe(0);
     expect(await count("projects")).toBe(1);
     expect(await count("drona_user_links")).toBe(0);
@@ -264,7 +273,9 @@ describe("Drona automatic setup with real PostgreSQL and HTTP login", () => {
   it("requires administrator review for a name-only legacy project match", async () => {
     await addProject("71", null);
     await query("INSERT INTO shared.projects(organization_id,code,name) VALUES ($1,'LEGACY','Synthetic assigned project')", [org]);
-    expect((await login()).status).toBe(409);
+    const rejected = await login();
+    expect(rejected.status).toBe(409);
+    expect(rejected.body.error).toContain("project code differs");
     expect(await count("users")).toBe(0);
   });
   it("creates a stable technical project code when the source has no project code", async () => {

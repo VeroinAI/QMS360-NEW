@@ -80,4 +80,11 @@ describe("Drona Add User HTTP authorization", () => {
     expect(unavailable.status).toBe(503);
     expect(JSON.stringify(await unavailable.json())).not.toContain("sensitive SQL detail");
   });
+  it("returns actionable project conflicts unchanged to the administrator", async () => {
+    const message = 'Cannot link Drona project "Example project" (code: P-501; Drona project ID: 71): the QMS project name differs from the Drona project name. Administrator review is required. No changes from this operation were saved.';
+    add.mockRejectedValueOnce(new DronaAccessError(409, message));
+    const response = await post("", { email: "person@example.test", externalUserId: "41" });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: message });
+  });
 });

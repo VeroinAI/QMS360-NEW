@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import { db } from "@workspace/db";
 import { DronaAccessError } from "./errors";
 import { dronaId } from "./ids";
+import { dronaProjectConflict, projectMatchConflict, type QmsProjectCandidate } from "./project-conflict";
 
 export type DronaIdentity = { id: string; organizationId: string; externalUserId: string };
 export type ProvisionExecutor = Pick<typeof db, "execute">;
@@ -127,49 +128,45 @@ async function provisionAssignedProjects(tx: ProvisionExecutor, identity: DronaI
     linked_project_id: string | null; remembered_id: string | null;
   }>) {
     const externalId = dronaId(row.external_id);
+    const name = row.project_name?.trim() ?? "";
+    const sourceCode = row.project_code?.trim();
+    const code = sourceCode || `DRONA-${target.environment}-${externalId}`;
+    const projectContext = { externalId, name, code };
     if (row.linked_project_id) {
       if (row.remembered_id && row.remembered_id !== row.linked_project_id) {
-        throw new DronaAccessError(409, "QMS project link conflicts with retained history; administrator review is required");
+        throw dronaProjectConflict(projectContext, "the current QMS project link conflicts with retained link history");
       }
       if (!row.remembered_id) await rememberDronaLink(tx, target, "project", externalId, row.linked_project_id);
       continue;
     }
     if (row.remembered_id) continue; // Removed project links remain denied, not recreated.
-    const name = row.project_name?.trim();
-    if (!name) throw new DronaAccessError(409, "Drona project details are incomplete; administrator review is required");
-    const sourceCode = row.project_code?.trim();
-    const code = sourceCode || `DRONA-${target.environment}-${externalId}`;
+    if (!name) throw dronaProjectConflict(projectContext, "the Drona project name is missing");
     const found = await tx.execute(sql`SELECT id, name, code, source, external_id, deleted_at, status
       FROM shared.projects WHERE organization_id = ${target.organizationId}::uuid
         AND (lower(btrim(code)) = lower(${code})
           OR (${!sourceCode} AND lower(btrim(name)) = lower(${name}))) LIMIT 2 FOR UPDATE`);
-    type Project = { id: string; name: string; code: string; source: string; external_id: string | null; status: string; deleted_at: unknown };
-    let project = found.rows[0] as Project | undefined;
-    if (found.rows.length > 1 || (project && (project.deleted_at || project.status !== "active"
-      || project.code.trim().toLowerCase() !== code.toLowerCase()
-      || project.name.trim().toLowerCase() !== name.toLowerCase()
-      || (project.source === "drona" && project.external_id && project.external_id !== externalId)))) {
-      throw new DronaAccessError(409, "QMS project match is ambiguous or unavailable; administrator review is required");
-    }
+    let project = found.rows[0] as QmsProjectCandidate | undefined;
+    const conflict = projectMatchConflict(projectContext, found.rows as QmsProjectCandidate[]);
+    if (conflict) throw conflict;
     if (project) {
       // Numeric IDs alone do not establish identity across environments.
       const other = await tx.execute(sql`SELECT environment_key FROM shared.drona_project_links
         WHERE organization_id = ${target.organizationId}::uuid AND project_id = ${project.id}::uuid
           AND (environment_key <> ${target.environment} OR external_project_id <> ${externalId}::bigint)`);
-      if (other.rows.length) throw new DronaAccessError(409, "QMS project is already linked differently; administrator review is required");
+      if (other.rows.length) throw dronaProjectConflict(projectContext, "the matching QMS project is already linked to a different Drona project or environment");
     } else {
       const created = await tx.execute(sql`INSERT INTO shared.projects (organization_id, code, name, source, external_id)
         VALUES (${target.organizationId}::uuid, ${code}, ${name}, 'drona', ${externalId})
         ON CONFLICT DO NOTHING RETURNING id`);
-      project = created.rows[0] as Project | undefined;
-      if (!project) throw new DronaAccessError(409, "QMS project details conflict; administrator review is required");
+      project = created.rows[0] as QmsProjectCandidate | undefined;
+      if (!project) throw dronaProjectConflict(projectContext, "project creation conflicted with an existing QMS record");
     }
     await rememberDronaLink(tx, target, "project", externalId, project.id);
     const link = await tx.execute(sql`INSERT INTO shared.drona_project_links
       (environment_key, organization_id, external_project_id, project_id, review_reference, reviewed_by)
       VALUES (${target.environment}, ${target.organizationId}::uuid, ${externalId}::bigint, ${project.id}::uuid,
         'automatic:email-exception', ${identity.id}::uuid) ON CONFLICT DO NOTHING RETURNING project_id`);
-    if (link.rows.length !== 1) throw new DronaAccessError(409, "QMS project link conflicts; administrator review is required");
+    if (link.rows.length !== 1) throw dronaProjectConflict(projectContext, "the project link could not be created because a conflicting link exists");
   }
 }
 
