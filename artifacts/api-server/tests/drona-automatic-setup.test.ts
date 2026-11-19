@@ -156,18 +156,31 @@ describe("Drona administrator project setup", () => {
   });
   const add = () => addDronaAdminUser({ email, externalUserId: sourceUser, organizationId: org, actorId });
 
-  it("links only QMS360 assignments even when a different module has a same-name conflict", async () => {
+  it("ignores a Drona code used by an unrelated project and reaches only QMS360 assignments", async () => {
     await addProject("71", "501", "Shared project name", ["Other", " qms360 "]);
     await addProject("72", null, "Shared project name", ["Other"]);
     await addProject("73", "503", "Other module only", ["Other"]);
     await query(`INSERT INTO shared.projects(organization_id,code,name,source,external_id)
-      VALUES ($1,'501','Shared project name','drona','71')`, [org]);
+      VALUES ($1,'501','Unrelated project','drona','999')`, [org]);
 
     await expect(add()).resolves.toMatchObject({ email, alreadyPresent: false });
-    expect((await query("SELECT external_project_id::text AS id FROM shared.drona_project_links")).rows)
-      .toEqual([{ id: "71" }]);
-    expect(await count("projects")).toBe(1);
+    expect((await query(`SELECT external_project_id::text AS id, p.code
+      FROM shared.drona_project_links l JOIN shared.projects p ON p.id = l.project_id`)).rows)
+      .toEqual([{ id: "71", code: `DRONA-${target.environment}-71` }]);
+    expect(await count("projects")).toBe(2);
     expect(await count("application_access")).toBe(0);
+  });
+
+  it("uses the saved project ID link without comparing or rewriting the existing code", async () => {
+    await addProject("71", "501", "Drona project name", ["QMS360"]);
+    const project = (await query(`INSERT INTO shared.projects(organization_id,code,name)
+      VALUES ($1,'LOCAL-CODE','Existing QMS project name') RETURNING id`, [org])).rows[0].id;
+    await query(`INSERT INTO shared.drona_project_links
+      (environment_key,organization_id,external_project_id,project_id,review_reference,reviewed_by)
+      VALUES ($1,$2,71,$3,'fixture:reviewed',$4)`, [target.environment, org, project, actorId]);
+
+    await expect(add()).resolves.toMatchObject({ email });
+    expect((await query("SELECT id, code FROM shared.projects")).rows).toEqual([{ id: project, code: "LOCAL-CODE" }]);
   });
 
   it("still rejects and rolls back an actual QMS360 project conflict", async () => {
@@ -180,6 +193,16 @@ describe("Drona administrator project setup", () => {
     expect(await count("users")).toBe(1); // Only the existing administrator remains.
     expect(await count("drona_project_links")).toBe(0);
     expect(await count("drona_provisioning_history")).toBe(0);
+  });
+
+  it("does not assume that a stored source ID without a saved link is a verified match", async () => {
+    await addProject("71", "501", "Renamed Drona project", ["QMS360"]);
+    await query(`INSERT INTO shared.projects(organization_id,code,name,source,external_id)
+      VALUES ($1,'LOCAL-CODE','Old project name','drona','71')`, [org]);
+
+    await expect(add()).rejects.toMatchObject({ status: 409, message: expect.stringContaining("reviewed link") });
+    expect(await count("drona_project_links")).toBe(0);
+    expect(await count("projects")).toBe(1);
   });
 });
 

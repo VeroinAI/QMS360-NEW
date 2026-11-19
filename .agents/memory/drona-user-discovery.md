@@ -66,3 +66,15 @@ QMS360 assignment.
 **How to apply:** Use the same assignment-level filter for discovery and
 onboarding. Keep conflict, environment, and revocation checks for the QMS360
 projects that remain; do not change login or live session membership policy.
+
+Do not use the Drona Project Code to match or validate projects during
+administrator Add User or Excel onboarding. Leave existing Project Code
+fields and values intact.
+
+**Why:** The user confirmed that Drona's code can refer to another project
+and is not reliable for QMS360 onboarding.
+
+**How to apply:** Reuse only the saved environment- and organization-specific
+link for an existing project. If an unlinked record might be a duplicate,
+require explicit review rather than inferring identity from code, name, or an
+unscoped numeric ID. Use a QMS technical code for newly created records.

@@ -16,9 +16,12 @@ export type QmsProjectCandidate = {
   deleted_at: unknown;
 };
 
-export function dronaProjectConflict(project: DronaProjectContext, reason: string) {
+export function dronaProjectConflict(
+  project: Omit<DronaProjectContext, "code"> & { code?: string }, reason: string,
+) {
+  const code = project.code ? `code: ${project.code}; ` : "";
   return new DronaAccessError(409,
-    `Cannot link Drona project "${project.name}" (code: ${project.code}; Drona project ID: ${project.externalId}): ${reason}. Administrator review is required. No changes from this operation were saved.`);
+    `Cannot link Drona project "${project.name}" (${code}Drona project ID: ${project.externalId}): ${reason}. Administrator review is required. No changes from this operation were saved.`);
 }
 
 /** Explain the existing fail-closed checks without changing project eligibility. */
