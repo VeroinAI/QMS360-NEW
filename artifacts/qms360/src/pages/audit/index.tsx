@@ -64,6 +64,7 @@ import {
   listAuditProgrammes,
   listPlatformProjects,
   useListAuditEvidence,
+  getListAuditEvidenceQueryKey,
   useListAuditPlanNotificationRoles,
   useListAuditPlans,
   useListAuditMyActions,
@@ -2103,10 +2104,12 @@ function MeetingEditor({ auditId, kind, value, openingAttendees }: { auditId: st
   </CardContent></Card>;
 }
 
-function Checklist({ auditId, initial }: { auditId: string; initial: ChecklistItem[] }) {
+function Checklist({ auditId, initial = [], goodPracticeOnly = false, locked = false }: {
+  auditId: string; initial?: ChecklistItem[]; goodPracticeOnly?: boolean; locked?: boolean;
+}) {
   const permissions = useAuditCapabilities();
-  const readOnly = !permissions.can("audits", "create_edit");
-  const empty = () => ({ clause: "", auditArea: "", question: "", description: "", auditFinding: "", riskLevel: "", evidenceIds: [] as string[], files: [] as PendingChecklistEvidence[] });
+  const readOnly = locked || !permissions.can("audits", "create_edit");
+  const empty = () => ({ clause: "", auditArea: "", question: "", description: "", auditFinding: goodPracticeOnly ? "Good Practices" : "", riskLevel: "", evidenceIds: [] as string[], files: [] as PendingChecklistEvidence[] });
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<ChecklistItem | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ChecklistItem | null>(null);
@@ -2120,7 +2123,10 @@ function Checklist({ auditId, initial }: { auditId: string; initial: ChecklistIt
   const qc = useQueryClient();
   const { toast } = useToast();
   const areas = useLov("Audit Area");
-  const evidence = useListAuditEvidence({ recordType: "audit", recordId: auditId, page: 1, limit: 200 });
+  const evidenceParams = { recordType: "audit", recordId: auditId, page: 1, limit: 200 };
+  const evidence = useListAuditEvidence(evidenceParams, {
+    query: { queryKey: getListAuditEvidenceQueryKey(evidenceParams), enabled: !goodPracticeOnly },
+  });
   const addItem = useCreateAuditChecklistItem();
   const editItem = useEditAuditChecklistItem();
   const deleteItem = useDeleteAuditChecklistItem();
@@ -2182,6 +2188,7 @@ function Checklist({ auditId, initial }: { auditId: string; initial: ChecklistIt
     }
   };
   const save = async () => {
+    if (readOnly || saving) return;
     if (!draft.clause.trim() || !draft.auditArea || !draft.question.trim()) {
       toast({ title: "Clause, Audit Area and Audit Question are required", variant: "destructive" });
       return;
@@ -2209,7 +2216,7 @@ function Checklist({ auditId, initial }: { auditId: string; initial: ChecklistIt
       const data = {
         clause: draft.clause.trim(), auditArea: draft.auditArea, question: draft.question.trim(),
         riskLevel: draft.riskLevel as "Low" | "Medium" | "High",
-        description: draft.description.trim(), auditFinding: checklistFindings.find(value => value === draft.auditFinding),
+        description: draft.description.trim(), auditFinding: goodPracticeOnly ? "Good Practices" as const : checklistFindings.find(value => value === draft.auditFinding),
         evidenceIds: [...new Set([...draft.evidenceIds, ...fileIds])],
       };
       const saved = editing
@@ -2243,14 +2250,19 @@ function Checklist({ auditId, initial }: { auditId: string; initial: ChecklistIt
       },
     });
   };
-  return <Card>
+  const openNew = () => { setEditing(null); setDraft(empty()); setOpen(true); };
+  return <>
+    {goodPracticeOnly ? <Button type="button" size="sm" onClick={openNew} disabled={readOnly}
+      title={locked ? "This audit report is locked for approval." : readOnly ? "You do not have permission to add checklist items." : undefined}>
+      <Plus className="mr-2 size-4"/>New Good Practice
+    </Button> : <Card>
     <CardHeader className="flex-row flex-wrap items-center justify-between gap-3">
       <div><CardTitle>Checklist</CardTitle><CardDescription>Clause-level audit questions and findings</CardDescription></div>
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" disabled={!permissions.canExport("audits") || downloading || areas.isLoading || !!areas.error || !areas.options.length} onClick={() => void download()}><Download className="mr-2 size-4"/>{downloading ? "Preparing…" : "Download Template"}</Button>
         <Button variant="outline" disabled={readOnly || importing || areas.isLoading || !!areas.error || !areas.options.length} onClick={() => uploadInput.current?.click()}><Upload className="mr-2 size-4"/>{importing ? "Importing…" : "Upload Excel"}</Button>
         <input ref={uploadInput} className="hidden" type="file" accept=".xlsx" onChange={event => { const file = event.target.files?.[0]; if (file) void importFile(file); }}/>
-        <Button onClick={() => { setEditing(null); setDraft(empty()); setOpen(true); }}><Plus className="mr-2 size-4"/>New Item</Button>
+        <Button onClick={openNew} disabled={readOnly}><Plus className="mr-2 size-4"/>New Item</Button>
       </div>
     </CardHeader>
     <CardContent>
@@ -2292,15 +2304,16 @@ function Checklist({ auditId, initial }: { auditId: string; initial: ChecklistIt
         </DialogFooter>
       </DialogContent>
     </Dialog>
+    </Card>}
     <Dialog open={open} onOpenChange={value => { if (!value && !saving) reset(); else if (value) setOpen(true); }}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
-        <DialogHeader><DialogTitle>{editing ? "Edit Checklist Item" : "New Checklist Item"}</DialogTitle><DialogDescription>{editing ? "Update this question and its evidence." : "Add a question and optionally attach evidence. Nothing is saved until you select Save."}</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>{goodPracticeOnly ? "New Good Practice" : editing ? "Edit Checklist Item" : "New Checklist Item"}</DialogTitle><DialogDescription>{goodPracticeOnly ? "This item will be saved in the Checklist with Audit Findings set to Good Practices." : editing ? "Update this question and its evidence." : "Add a question and optionally attach evidence. Nothing is saved until you select Save."}</DialogDescription></DialogHeader>
         <div className="space-y-4">
           <div><Label htmlFor="checklist-clause">Clause *</Label><Input id="checklist-clause" value={draft.clause} onChange={event => update("clause", event.target.value)} placeholder="Enter audit clause"/></div>
           <div><Label>Audit Area *</Label><Select value={draft.auditArea} onValueChange={value => update("auditArea", value)} disabled={areas.isLoading || !!areas.error}><SelectTrigger><SelectValue placeholder="Select Audit Area"/></SelectTrigger><SelectContent>{areas.options.map(area => <SelectItem key={area.value} value={area.value}>{area.label}</SelectItem>)}</SelectContent></Select>{areas.error && <p className="mt-1 text-sm text-destructive">Unable to load Audit Area master data. <button type="button" className="underline" onClick={() => areas.refetch()}>Retry</button></p>}{!areas.isLoading && !areas.error && !areas.options.length && <p className="mt-1 text-sm text-muted-foreground">No active Audit Area values are configured in master data.</p>}</div>
           <div><Label htmlFor="checklist-question">Audit Question *</Label><Input id="checklist-question" value={draft.question} onChange={event => update("question", event.target.value)} placeholder="Enter the audit question"/></div>
           <div><Label htmlFor="checklist-description">Description</Label><Textarea id="checklist-description" rows={4} value={draft.description} onChange={event => update("description", event.target.value)} placeholder="Description or findings"/></div>
-          <div><Label>Audit Findings</Label><Select value={draft.auditFinding} onValueChange={value => update("auditFinding", value)}><SelectTrigger><SelectValue placeholder="Select a finding (optional)"/></SelectTrigger><SelectContent>{findings.map(value => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent></Select>{draft.auditFinding && <button type="button" className="mt-1 text-xs text-muted-foreground underline" onClick={() => update("auditFinding", "")}>Clear selection</button>}</div>
+          <div><Label>Audit Findings</Label>{goodPracticeOnly ? <p className="mt-1 text-sm">Good Practices</p> : <><Select value={draft.auditFinding} onValueChange={value => update("auditFinding", value)}><SelectTrigger><SelectValue placeholder="Select a finding (optional)"/></SelectTrigger><SelectContent>{findings.map(value => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent></Select>{draft.auditFinding && <button type="button" className="mt-1 text-xs text-muted-foreground underline" onClick={() => update("auditFinding", "")}>Clear selection</button>}</>}</div>
           <div><Label htmlFor="checklist-risk-level">Risk Level *</Label><Select value={draft.riskLevel || undefined} onValueChange={value => update("riskLevel", value)}><SelectTrigger id="checklist-risk-level" data-testid="select-checklist-risk-level" aria-required="true"><SelectValue placeholder="Select risk level"/></SelectTrigger><SelectContent>{["Low", "Medium", "High"].map(value => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent></Select></div>
           <div className="space-y-2">
             <Label htmlFor="checklist-evidence">Evidence (optional — attach to this item)</Label>
@@ -2319,7 +2332,7 @@ function Checklist({ auditId, initial }: { auditId: string; initial: ChecklistIt
                 setDraft(current => ({ ...current, files: appendChecklistEvidence(current.files, files) }));
                 event.target.value = "";
               }}/>
-            <p className="text-xs text-muted-foreground">Select multiple files at once, or choose more files to add to your selection. Files, including Excel files, will be stored as evidence when you save this item. To import Checklist rows instead, use Upload Excel above.</p>
+            <p className="text-xs text-muted-foreground">Select multiple files at once, or choose more files to add to your selection. Files, including Excel files, will be stored as evidence when you save this item.{!goodPracticeOnly && " To import Checklist rows instead, use Upload Excel above."}</p>
             {draft.files.length > 0 && <p className="text-sm font-medium">Selected files ({draft.files.length})</p>}
             {draft.files.map(({ file, clientReference }) => <div key={clientReference} className="flex items-center justify-between gap-2 text-sm">
               <span className="min-w-0 break-all">{file.name}</span>
@@ -2331,19 +2344,23 @@ function Checklist({ auditId, initial }: { auditId: string; initial: ChecklistIt
             <p className="text-xs text-muted-foreground">Removing an attached file takes effect when you save changes. Cancel keeps the existing attachments. The stored file itself is not deleted.</p>
           </div>
         </div>
-        <DialogFooter><Button variant="outline" disabled={saving} onClick={reset}>Cancel</Button><Button disabled={saving || areas.isLoading || !!areas.error} onClick={save}>{saving ? "Saving…" : editing ? "Save Changes" : "Save"}</Button></DialogFooter>
+        <DialogFooter><Button variant="outline" disabled={saving} onClick={reset}>Cancel</Button><Button disabled={readOnly || saving || areas.isLoading || !!areas.error} onClick={save}>{saving ? "Saving…" : editing ? "Save Changes" : "Save"}</Button></DialogFooter>
       </DialogContent>
     </Dialog>
-  </Card>;
+  </>;
 }
 
 function AuditWorkspace() {
   const {id=""}=useParams<{id:string}>(); const query=useGetAudit(id);
   if(query.isLoading||query.error||!query.data)return <div className="space-y-4"><Button variant="ghost" asChild><Link href="/audit/audits"><ArrowLeft className="mr-2 size-4"/>Audits</Link></Button><State loading={query.isLoading} error={query.error} empty={!query.data}/></div>;
   const audit=query.data;
+  const reportLocked = audit.reportApproval?.status === "Pending approval" || audit.reportApproval?.status === "Approved";
   return <div className="space-y-5"><Button variant="ghost" asChild><Link href="/audit/audits"><ArrowLeft className="mr-2 size-4"/>All audits</Link></Button><PageHeader title={audit.title} description={`Execution workspace · ${audit.status}`} action={<div className="flex flex-wrap gap-2"><MarkCompleteButton audit={audit}/><ReportButton audit={audit}/><AttendanceRegisterButton auditId={audit.id}/></div>}/><Tabs defaultValue="overview"><TabsList className="h-auto flex-wrap"><TabsTrigger value="overview">Overview</TabsTrigger><TabsTrigger value="checklist">Checklist</TabsTrigger><TabsTrigger value="opening">Opening meeting</TabsTrigger><TabsTrigger value="findings">Findings</TabsTrigger><TabsTrigger value="evidence">Additional Documents</TabsTrigger><TabsTrigger value="closing">Closing meeting</TabsTrigger><TabsTrigger value="report-details">Report details</TabsTrigger></TabsList>
     <TabsContent value="overview"><Card><CardHeader><CardTitle>Audit overview</CardTitle></CardHeader><CardContent className="grid gap-4 sm:grid-cols-3"><div><Label>Status</Label><div><Badge>{audit.status}</Badge></div></div><AuditOverviewReferences audit={audit}/><div><Label>Started</Label><p>{date(audit.startedAt)}</p></div><div><Label>Completed</Label><p>{date(audit.closedAt)}</p></div><div><Label>Checklist</Label><p>{audit.checklist?.length??0} items</p></div></CardContent></Card></TabsContent>
-    <TabsContent value="checklist"><Checklist auditId={id} initial={(audit.checklist??[]).filter(item => item.source !== "finding")}/></TabsContent><TabsContent value="opening"><MeetingEditor auditId={id} kind="opening" value={audit.openingMeeting}/></TabsContent><TabsContent value="findings"><FindingsGrid auditId={id} items={audit.checklist??[]} auditTitle={audit.title} registerRows={audit.findingRegister} awaitingSubmission={!audit.reportApproval || ["Not submitted", "Sent back"].includes(audit.reportApproval.status)}/></TabsContent><TabsContent value="evidence"><div className="space-y-4"><AdditionalDocumentSections auditId={id} documents={audit.additionalDocuments} checklist={audit.checklist ?? []}/><AuditAttachments auditId={id}/></div></TabsContent><TabsContent value="closing"><MeetingEditor auditId={id} kind="closing" value={audit.closingMeeting} openingAttendees={audit.openingMeeting?.attendees}/></TabsContent><TabsContent value="report-details"><AuditReportDetailsEditor audit={audit}/></TabsContent></Tabs></div>;
+    <TabsContent value="checklist"><Checklist auditId={id} initial={(audit.checklist??[]).filter(item => item.source !== "finding")}/></TabsContent><TabsContent value="opening"><MeetingEditor auditId={id} kind="opening" value={audit.openingMeeting}/></TabsContent><TabsContent value="findings"><FindingsGrid auditId={id} items={audit.checklist??[]} auditTitle={audit.title} registerRows={audit.findingRegister} awaitingSubmission={!audit.reportApproval || ["Not submitted", "Sent back"].includes(audit.reportApproval.status)}/></TabsContent>
+    <TabsContent value="evidence"><div className="space-y-4"><AdditionalDocumentSections auditId={id} documents={audit.additionalDocuments} checklist={audit.checklist ?? []}
+      addGoodPractice={<Checklist auditId={id} goodPracticeOnly locked={reportLocked}/>}/><AuditAttachments auditId={id}/></div></TabsContent>
+    <TabsContent value="closing"><MeetingEditor auditId={id} kind="closing" value={audit.closingMeeting} openingAttendees={audit.openingMeeting?.attendees}/></TabsContent><TabsContent value="report-details"><AuditReportDetailsEditor audit={audit}/></TabsContent></Tabs></div>;
 }
 
 function CarEditor({car,onClose}:{car:CorrectiveActionReport;onClose:()=>void}) {

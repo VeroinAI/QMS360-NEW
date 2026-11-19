@@ -40,7 +40,7 @@ export function ChecklistGoodPractices({ auditId, checklist }: { auditId: string
     }
   };
   return <div className="space-y-3">
-    <p className="text-sm text-muted-foreground">Shows checklist items marked Good Practices. To make changes, edit the item in the Checklist tab.</p>
+    <p className="text-sm text-muted-foreground">New entries are saved to the Checklist. To update an existing entry, edit it in the Checklist tab.</p>
     {hasEvidence && evidence.isError && <div className="flex items-center gap-2 text-sm text-destructive">
       Could not load checklist evidence. <Button type="button" variant="outline" size="sm" onClick={() => void evidence.refetch()}>Retry</Button>
     </div>}

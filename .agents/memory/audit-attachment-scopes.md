@@ -9,8 +9,9 @@ New Checklist and standalone Attachment uploads should have distinct categories.
 
 **How to apply:** Preserve access to older standalone audit files while hiding Checklist-linked files in the Attachment tile; keep the unscoped evidence list available for Checklist and other document consumers.
 
-The Conforming and Good Practices tile is a read-only view of Checklist items
-whose Audit Findings value is “Good Practices”.
+The Conforming and Good Practices tile displays Checklist items whose Audit
+Findings value is “Good Practices”. Its add button creates a Checklist item
+with that value, not a separate Additional Documents record.
 
 **Why:** The user requested the Checklist as the source, not a second manual
 entry form.

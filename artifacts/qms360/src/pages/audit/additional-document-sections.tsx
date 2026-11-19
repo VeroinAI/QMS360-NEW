@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useAuditCapabilities } from "@/lib/use-audit-capabilities";
 import { useQueryClient } from "@tanstack/react-query";
 import { Download, Plus, Trash2, Upload } from "lucide-react";
@@ -259,7 +259,9 @@ function StatusRows({ auditId, section, saved, savedRemarks, onUpdated }: {
   </div>;
 }
 
-export function AdditionalDocumentSections({ auditId, documents, checklist }: { auditId: string; documents?: AuditAdditionalDocuments; checklist: ChecklistItem[] }) {
+export function AdditionalDocumentSections({ auditId, documents, checklist, addGoodPractice }: {
+  auditId: string; documents?: AuditAdditionalDocuments; checklist: ChecklistItem[]; addGoodPractice: ReactNode;
+}) {
   const qc = useQueryClient();
   const onUpdated = (audit: Audit) => {
     qc.setQueryData(getGetAuditQueryKey(auditId), audit);
@@ -284,7 +286,10 @@ export function AdditionalDocumentSections({ auditId, documents, checklist }: { 
     </AccordionItem>
     <AccordionItem value="good-practices" className="rounded-lg border bg-card px-5 shadow-sm">
       <AccordionTrigger className="py-5 text-base hover:no-underline">Conforming and Good Practices</AccordionTrigger>
-      <AccordionContent className="border-t pt-4"><ChecklistGoodPractices auditId={auditId} checklist={checklist}/></AccordionContent>
+      <AccordionContent className="space-y-3 border-t pt-4">
+        <div className="flex justify-end">{addGoodPractice}</div>
+        <ChecklistGoodPractices auditId={auditId} checklist={checklist}/>
+      </AccordionContent>
     </AccordionItem>
   </Accordion>;
 }
