@@ -40,10 +40,12 @@ its branding and tables. Use “To be mapped” only when no mapping exists.
 Fields with a mapping but no value display a dash, including project-only
 values on a department Process Audit.
 
-**Why:** The register records attendance rather than planned participation or
-profile signature availability.
+**Why:** The register records saved attendance rather than planned
+participation. The user explicitly requested User Profile images in both
+signature columns, with an empty cell if no image was uploaded.
 
 **How to apply:** Use the saved Opening and Closing Meeting attendees, deduplicate
 by identity, and use team membership to group recorded participants. Do not
-treat a scheduled participant as present or copy a stored profile signature
-into the register as evidence of signing.
+treat a scheduled participant as present. Embed the current private profile
+signature only for a recorded attendee matched by user ID, never by name.
+The exported profile image does not establish when attendance was signed.

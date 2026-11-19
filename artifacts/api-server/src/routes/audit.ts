@@ -4759,7 +4759,7 @@ router.get("/audits/:id/attendance-register.docx", asyncHandler(async (req, res)
     audit.auditPlanId ? db.select().from(auditPlans).where(and(active(auditPlans, org), eq(auditPlans.id, audit.auditPlanId))) : [],
     audit.projectId ? db.select({ name: projects.name, customFields: projects.customFields }).from(projects)
       .where(and(active(projects, org), eq(projects.id, audit.projectId))) : [],
-    userIds.length ? db.select({ id: users.id, name: users.fullName, designation: users.designation }).from(users)
+    userIds.length ? db.select({ id: users.id, name: users.fullName, designation: users.designation, signaturePath: users.signaturePath }).from(users)
       .where(and(eq(users.organizationId, org), inArray(users.id, userIds))) : [],
   ]);
   const [schedule] = plan?.auditScheduleId ? await db.select().from(auditSchedules)
@@ -4768,6 +4768,16 @@ router.get("/audits/:id/attendance-register.docx", asyncHandler(async (req, res)
   const scheduleData = schedule && !isProgramme(schedule) ? scheduleMeta(schedule) : {};
   const departments = !audit.projectId && scheduleData.departmentProject ? await roleDepartments(org) : [];
   const department = departments.find(item => item.id === auditDepartmentId(scheduleData.departmentProject, departments));
+  const people = new Map<string, { name: string; designation: string | null; signature?: Uint8Array }>();
+  for (const person of persons) {
+    try {
+      people.set(person.id.toLowerCase(), {
+        name: person.name, designation: person.designation, signature: await readAuditPlanSignature(person.signaturePath),
+      });
+    } catch {
+      throw new HttpError(502, "An attendee’s profile signature could not be loaded. Please retry the attendance register download.");
+    }
+  }
   const bytes = await renderAuditAttendanceRegister({
     title: meta.title || planData.auditTitle, auditTypes: scheduleData.auditTypes?.length ? scheduleData.auditTypes : planData.auditTypes,
     auditNumber: scheduleData.auditNumber,
@@ -4776,7 +4786,7 @@ router.get("/audits/:id/attendance-register.docx", asyncHandler(async (req, res)
     location: scheduleData.location, project, department,
     attendees, auditTeamIds: [planData.leadAuditorId, ...(plan?.teamMemberIds ?? []), ...(scheduleData.teamLeadIds ?? [])]
       .filter((person): person is string => !!person),
-    people: new Map(persons.map(person => [person.id.toLowerCase(), person])),
+    people,
   });
   res.setHeader("Content-Type", ATTENDANCE_REGISTER_MIME);
   res.setHeader("Cache-Control", "private, no-store");

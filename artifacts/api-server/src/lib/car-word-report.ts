@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { DOMParser, XMLSerializer, type Element } from "@xmldom/xmldom";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import type { CarWordReportData } from "./car-word-report-data";
-import { carSignatureWriter } from "./car-word-signatures";
+import { wordSignatureWriter } from "./car-word-signatures";
 
 export const CAR_WORD_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 export const CAR_UNMAPPED = "To be mapped";
@@ -90,7 +90,7 @@ export async function renderCarWordReport(data: CarWordReportData): Promise<Buff
     const text = doc.createElementNS(W, "w:t"); text.textContent = value; run.appendChild(text);
     p.appendChild(run); target.appendChild(p);
   };
-  const signatures = carSignatureWriter(files, root);
+  const signatures = wordSignatureWriter(files, root);
   for (const [target, signature] of [
     [cell(1, 10, 0), data.originatorSignature],
     [cell(1, 10, 2), data.recipientSignature],

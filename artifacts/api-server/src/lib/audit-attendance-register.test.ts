@@ -1,6 +1,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { DOMParser } from "@xmldom/xmldom";
 import { strFromU8, unzipSync } from "fflate";
+import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 import { attendanceIdentities, renderAuditAttendanceRegister } from "./audit-attendance-register";
 
@@ -40,10 +41,10 @@ describe("Audit Attendance Register Word export", () => {
     expect(details?.[3]?.[1]).toBe("Example Project");
     expect(details?.[5]).toEqual(["CN-1", "Example contractor", "Site office"]);
     expect(details?.[7]?.slice(-2)).toEqual(["-", "-"]);
-    expect(attendance?.[3]).toEqual(["1", "Audit Team 1", "Quality Engineer", "To be mapped"]);
+    expect(attendance?.[3]).toEqual(["1", "Audit Team 1", "Quality Engineer", ""]);
     expect(attendance?.[6]?.[1]).toBe("Audit Team 4");
     expect(attendance?.[7]).toEqual(["Auditees"]);
-    expect(attendance?.[8]).toEqual(["1", "-", "-", "To be mapped"]);
+    expect(attendance?.[8]).toEqual(["1", "-", "-", ""]);
     expect(attendance?.[9]?.[1]).toBe("Legacy attendee");
     expect(attendance?.at(-1)?.[1]).toBe("Auditee 15");
     expect(attendance?.flat()).not.toContain(ids[4]);
@@ -60,7 +61,7 @@ describe("Audit Attendance Register Word export", () => {
     expect(details?.[3]?.[1]).toBe("Operations");
     expect(details?.[5]).toEqual(["OPS", "-", "-"]);
     expect(details?.[7]).toEqual(["-", "-", "-", "-", "-"]);
-    expect(attendance?.[3]).toEqual(["-", "-", "-", "To be mapped"]);
+    expect(attendance?.[3]).toEqual(["-", "-", "-", ""]);
     expect(attendance?.flat()).not.toContain("Scheduled only");
   });
 
@@ -71,6 +72,34 @@ describe("Audit Attendance Register Word export", () => {
     });
     const [details, attendance] = readTables(unzipSync(bytes)["word/document.xml"]!);
     expect(details?.[2]?.[2]).toMatch(/\d – -$/);
-    expect(attendance?.[3]).toEqual(["1", "Recorded auditor", "-", "To be mapped"]);
+    expect(attendance?.[3]).toEqual(["1", "Recorded auditor", "-", ""]);
+  });
+
+  it("embeds each profile image in the correct signature cell without copying it into overflow rows", async () => {
+    const signature = (background: string) => sharp({ create: { width: 120, height: 25, channels: 3, background } }).png().toBuffer();
+    const [auditor, auditee] = await Promise.all([signature("#28225f"), signature("#421059")]);
+    const bytes = await renderAuditAttendanceRegister({
+      attendees: [...ids, "Legacy attendee"], auditTeamIds: ids.slice(0, 4),
+      people: new Map(ids.map((id, i) =>
+        [id, { name: `Person ${i}`, signature: i === 2 ? auditor : i === 4 ? auditee : undefined }])),
+    });
+    if (process.env.QMS_ATTENDANCE_SIGNATURE_FIXTURE) await writeFile(process.env.QMS_ATTENDANCE_SIGNATURE_FIXTURE, bytes);
+    const files = unzipSync(bytes);
+    const doc = new DOMParser().parseFromString(strFromU8(files["word/document.xml"]!), "application/xml");
+    const attendance = Array.from(doc.getElementsByTagNameNS(W, "tbl")[1]!.getElementsByTagNameNS(W, "tr"));
+    const cell = (row: number) => attendance[row]!.getElementsByTagNameNS(W, "tc")[3]!;
+    const relationships = new DOMParser().parseFromString(strFromU8(files["word/_rels/document.xml.rels"]!), "application/xml");
+    const relation = (id: string) => Array.from(relationships.getElementsByTagName("Relationship"))
+      .find(node => node.getAttribute("Id") === id)?.getAttribute("Target");
+    const embed = (row: number) => cell(row).getElementsByTagName("a:blip")[0]?.getAttribute("r:embed");
+    expect(embed(5)).toBe("attendanceSignature1");
+    expect(embed(8)).toBe("attendanceSignature2");
+    for (const [row, expected] of [[5, auditor], [8, auditee]] as const) {
+      const png = files[`word/${relation(embed(row)!)}`]!;
+      expect(await sharp(png).raw().toBuffer()).toEqual(await sharp(expected).raw().toBuffer());
+    }
+    expect(embed(6)).toBeUndefined(); // Overflow auditor must not inherit the preceding signature.
+    expect(embed(9)).toBeUndefined(); // Legacy name-only attendee cannot be matched safely.
+    for (const row of [3, 4, 5, 6, 8, 9]) expect(cell(row).textContent?.trim()).toBe("");
   });
 });

@@ -2,9 +2,9 @@ import { readFile } from "node:fs/promises";
 import { DOMParser, XMLSerializer, type Element } from "@xmldom/xmldom";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { formatDate, parseSpreadsheetDate } from "@workspace/spreadsheet-dates";
+import { wordSignatureWriter } from "./car-word-signatures";
 
 export const ATTENDANCE_REGISTER_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
-const UNMAPPED = "To be mapped";
 const MISSING = "-";
 const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -21,7 +21,7 @@ export function attendanceIdentities(...meetings: unknown[]): string[] {
 }
 
 export const isAttendanceUserId = (id: string) => uuid.test(id);
-type Person = { name?: string | null; designation?: string | null };
+type Person = { name?: string | null; designation?: string | null; signature?: Uint8Array };
 type RegisterInput = {
   title?: string | null; auditTypes?: string[]; auditNumber?: string;
   start?: string | Date | null; end?: string | Date | null; location?: string | null;
@@ -100,21 +100,26 @@ export async function renderAuditAttendanceRegister(input: RegisterInput): Promi
   const [auditors, auditees] = [true, false].map(isAuditor => input.attendees
     .filter(id => team.has(id.toLowerCase()) === isAuditor)
     .map(id => uuid.test(id) ? input.people.get(id.toLowerCase()) ?? {} : { name: id }));
-  const fillGroup = (people: Person[], slots: Element[], nextSection: Element | null) => {
-    (people.length ? people : [{}]).forEach((person, index) => {
+  const signatures = wordSignatureWriter(files, doc.documentElement!, "attendance");
+  const fillGroup = async (people: Person[], slots: Element[], nextSection: Element | null) => {
+    const blankRow = slots.at(-1)!.cloneNode(true) as Element;
+    for (const [index, person] of (people.length ? people : [{}]).entries()) {
       let row = slots[index];
       if (!row) {
-        row = slots.at(-1)!.cloneNode(true) as Element;
+        row = blankRow.cloneNode(true) as Element;
         tables[1]!.insertBefore(row, nextSection);
       }
       const cells = children(row, "tc");
-      // A user profile signature is not evidence that a person signed this meeting.
-      [people.length ? index + 1 : "", person.name, person.designation, UNMAPPED]
+      [people.length ? index + 1 : "", person.name, person.designation]
         .forEach((text, column) => setText(cells[column], text));
-    });
+      if (person.signature && !await signatures.insert(cells[3]!, person.signature)) {
+        throw new Error("Unable to embed an attendance profile signature");
+      }
+    }
   };
-  fillGroup(auditors!, attendance.slice(3, 6), attendance[6]!);
-  fillGroup(auditees!, attendance.slice(7), null);
+  await fillGroup(auditors!, attendance.slice(3, 6), attendance[6]!);
+  await fillGroup(auditees!, attendance.slice(7), null);
+  signatures.finish();
   files["word/document.xml"] = strToU8(new XMLSerializer().serializeToString(doc));
   return Buffer.from(zipSync(files));
 }
