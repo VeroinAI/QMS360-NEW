@@ -8,3 +8,13 @@ New Checklist and standalone Attachment uploads should have distinct categories.
 **Why:** The legacy evidence list mixed every audit file; filtering only by category cannot distinguish historical Checklist documents from standalone uploads.
 
 **How to apply:** Preserve access to older standalone audit files while hiding Checklist-linked files in the Attachment tile; keep the unscoped evidence list available for Checklist and other document consumers.
+
+The Conforming and Good Practices tile is a read-only view of Checklist items
+whose Audit Findings value is “Good Practices”.
+
+**Why:** The user requested the Checklist as the source, not a second manual
+entry form.
+
+**How to apply:** Use checklist Clause, Audit Area, Description and linked
+Evidence. Do not delete previously saved manual entries or change report
+mappings when modifying this tile alone.

@@ -10,14 +10,14 @@ import {
   useReplaceAuditOrganizationChart,
   useUpdateAuditDocumentStatus,
 } from "@workspace/api-client-react";
-import type { Audit, AuditAdditionalDocuments, AuditDocumentStatusRow } from "@workspace/api-client-react";
+import type { Audit, AuditAdditionalDocuments, AuditDocumentStatusRow, ChecklistItem } from "@workspace/api-client-react";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
-import { GoodPracticesEditor } from "./good-practices-editor";
+import { ChecklistGoodPractices } from "./checklist-good-practices";
 import { OverallProjectProgress } from "./overall-project-progress";
 
 const designLabels = [
@@ -259,7 +259,7 @@ function StatusRows({ auditId, section, saved, savedRemarks, onUpdated }: {
   </div>;
 }
 
-export function AdditionalDocumentSections({ auditId, documents }: { auditId: string; documents?: AuditAdditionalDocuments }) {
+export function AdditionalDocumentSections({ auditId, documents, checklist }: { auditId: string; documents?: AuditAdditionalDocuments; checklist: ChecklistItem[] }) {
   const qc = useQueryClient();
   const onUpdated = (audit: Audit) => {
     qc.setQueryData(getGetAuditQueryKey(auditId), audit);
@@ -284,7 +284,7 @@ export function AdditionalDocumentSections({ auditId, documents }: { auditId: st
     </AccordionItem>
     <AccordionItem value="good-practices" className="rounded-lg border bg-card px-5 shadow-sm">
       <AccordionTrigger className="py-5 text-base hover:no-underline">Conforming and Good Practices</AccordionTrigger>
-      <AccordionContent className="border-t pt-4"><GoodPracticesEditor auditId={auditId} saved={documents?.goodPractices} onUpdated={onUpdated}/></AccordionContent>
+      <AccordionContent className="border-t pt-4"><ChecklistGoodPractices auditId={auditId} checklist={checklist}/></AccordionContent>
     </AccordionItem>
   </Accordion>;
 }
