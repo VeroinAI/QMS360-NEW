@@ -1,6 +1,7 @@
 import { formatDate, formatDateInTimeZone, formatPresentationData } from "@workspace/spreadsheet-dates";
 import { buildAuditReportTable, reportKeys, type ReportKey } from "../lib/audit-report-tables";
 import { auditExecutionSummaries } from "../lib/audit-execution-summary";
+import { auditPlanProjectManager } from "../lib/audit-plan-project-manager";
 import { auditFindingRegisterRows } from "../lib/audit-finding-register";
 import { roleDepartments, validateRoleDepartments } from "../lib/role-departments";
 import { participantAssignmentMatches, processTeamAssignmentMatches, type ParticipantContext } from "../lib/audit-participant-scope";
@@ -71,6 +72,7 @@ import { auditApprovalAttachmentEnabled, auditApprovalEmailEnabled, auditSchedul
 import { renderAuditScheduleApprovalPdf, type AuditScheduleApprovalPdfInput } from "../lib/audit-schedule-approval-pdf";
 import { removeEmailPdfAttachment, storeEmailPdfAttachment } from "../lib/email-attachments";
 import { auditPlanReportData } from "../lib/audit-plan-report-data";
+import { loadResendPlan, resendRoleOptions, resendSharedAuditPlan } from "../lib/audit-plan-resend";
 import { auditAreaLabelsQuery, auditPlanActivityLabelsQuery } from "../lib/audit-plan-activity-labels";
 import { renderAuditPlanPdf } from "../lib/audit-plan-pdf";
 import { readAuditPlanSignature } from "../lib/audit-plan-signatures";
@@ -81,6 +83,7 @@ import { normalizeProjectProgress, projectProgressVariance } from "@workspace/fi
 import { requireFindingPriorityAction } from "@workspace/field-controls";
 import { auditIsComplete, buildConsolidatedAuditReport } from "../lib/audit-consolidated-report";
 import { AUDIT_PPTX_MIME, renderConsolidatedAuditPptx } from "../lib/audit-consolidated-pptx";
+import { auditPptxReportLayout } from "../lib/audit-pptx-report-layout";
 import { findingCreationDates } from "../lib/audit-photo-finding-metadata";
 import { renderConsolidatedAuditPdf } from "../lib/audit-consolidated-pdf";
 import { auditReportDetailsErrors, type AuditReportDetailsData } from "@workspace/field-controls";
@@ -2202,7 +2205,8 @@ async function normalizeAuditPlan(req: Request, data: AnyRow, schedule: AnyRow) 
     activityRemarks: activities[0].remarks,
     activityAuditeeId: activities[0].auditeeId,
     auditTitle: scheduleData.title,
-    qaqcScope: scheduleData.qaqcScope,
+    // Schedule scope is an initial default; retain this Plan's prepared scope.
+    qaqcScope: data.qaqcScope,
     auditTypes: scheduleData.auditTypes,
     auditLanguage: PLAN_LANGUAGE,
     qaqcReference: scheduleData.qaqcReference,
@@ -2500,7 +2504,8 @@ export async function auditPlanEmailPdf(orgId: string, id: string, timeZone = "U
   ]);
   const data = auditPlanReportData(plan, meta, schedule ? scheduleMeta(schedule) : {}, project,
     new Map(people.map(p => [p.id, p.name])), new Map(roles.map(r => [r.id, r.name])), timeZone, creatorId,
-    new Map(activityMasters.map(activity => [activity.value, activity.label])));
+    new Map(activityMasters.map(activity => [activity.value, activity.label])),
+    await auditPlanProjectManager(orgId, project?.id, (project?.customFields as AnyRow | undefined)?.qmsAdditionalData?.projectManager));
   const signaturePaths = new Map(people.map(person => [person.id, person.signaturePath]));
   const signatureCache = new Map<string, Promise<Uint8Array | undefined>>();
   const signature = (id: string | undefined) => {
@@ -2677,6 +2682,25 @@ async function nestedMeetingValues(database: Pick<typeof db, "select">, req: Req
   }
   values.status = JSON.stringify(meta);
 }
+router.get("/plans/:id/resend-options", requirePermission("audit", "plans", "full"), asyncHandler(async (req, res) => {
+  const plan = await loadResendPlan(actor(req).organizationId, String(req.params.id));
+  await assertAuditProject(req, plan.projectId, plan.id);
+  res.json({
+    roles:await resendRoleOptions(actor(req).organizationId, plan),
+    subject:`Audit Plan: ${planMeta(plan).auditTitle ?? plan.scope ?? "Audit Plan"}`,
+  });
+}));
+router.post("/plans/:id/resend", requirePermission("audit", "plans", "full"), asyncHandler(async (req, res) => {
+  const data = body<Api.AuditPlanResendInput>(Api.ResendAuditPlanBody, req);
+  const plan = await loadResendPlan(actor(req).organizationId, String(req.params.id));
+  await assertAuditProject(req, plan.projectId, plan.id);
+  const departmentId = await planDepartmentId(req, plan.id);
+  const result = await resendSharedAuditPlan({
+    organizationId:actor(req).organizationId, actorId:actor(req).id, planId:plan.id, data,
+    context:{projectIds:plan.projectId?[plan.projectId]:[],process:!!departmentId,departmentId},
+  });
+  res.status(202).json(result);
+}));
 router.post("/plans/:id/send-for-audit", asyncHandler(async (req, res) => {
   body<AnyRow>(Api.SendAuditPlanForExecutionBody, req);
   const planId = String(req.params.id);
@@ -4667,6 +4691,10 @@ async function consolidatedReport(orgId: string, id: string, pptxWorkbookMapping
   }
   const userIds = [...new Set([
     ...(pptxWorkbookMappings && schedule?.ownerId ? [schedule.ownerId] : []),
+    ...(pptxWorkbookMappings ? [
+      ...mappedAudit.checklist.map((item: AnyRow) => item.actionTakerId),
+      ...findings.map(row => (row.evidence as AnyRow)?.actionTakerId),
+    ] : []),
     mappedPlan?.leadAuditorId, ...(mappedPlan?.teamMemberIds ?? []), ...(mappedPlan?.processOwnerIds ?? []),
     ...(mappedPlan?.activities ?? []).flatMap(row => row.auditeeIds ?? [row.auditeeId]),
     ...(auditMeta(audit).openingMeeting?.attendees ?? []), ...(auditMeta(audit).closingMeeting?.attendees ?? []), ...cars.map(c => c.ownerId),
@@ -4679,6 +4707,7 @@ async function consolidatedReport(orgId: string, id: string, pptxWorkbookMapping
   const sections = buildConsolidatedAuditReport({
     pptxWorkbookMappings,
     ...(pptxWorkbookMappings ? {
+      pptxActionTakerNames: new Map(nameRows.map(user => [user.id, user.name])),
       pptxProcessOwnerNames: (await auditUsersWithMarker(orgId, "product_process_owner")).map(user => user.fullName),
       generatedAt: new Date(),
     } : {}),
@@ -4691,6 +4720,7 @@ async function consolidatedReport(orgId: string, id: string, pptxWorkbookMapping
         pptxCarFindingNumber: (row.evidence as AnyRow)?.findingNumber,
         pptxNcrFindingNumber: (row.evidence as AnyRow)?.findingNumber,
         pptxNcrFindingDate: (row.evidence as AnyRow)?.findingDate,
+        actionTakerId: (row.evidence as AnyRow)?.actionTakerId,
       } : {}),
     })),
     cars: cars.map(car => {
@@ -4701,7 +4731,9 @@ async function consolidatedReport(orgId: string, id: string, pptxWorkbookMapping
     names: new Map(nameRows.map(u => [u.id, [u.name, u.designation].filter(Boolean).join(" / ")])),
     roleNames: new Map(roleRows.map(r => [r.id, r.name])),
   });
-  return { audit, mappedAudit, plan, findings, cars, sections, evidence };
+  return { audit, mappedAudit, plan, findings, cars, sections, evidence,
+    pptxLayout: auditPptxReportLayout({ schedule: schedule ? scheduleMeta(schedule) : null,
+      plan: mappedPlan, projectId: audit.projectId }) };
 }
 router.get("/audits/:id/report", asyncHandler(async (req, res) => {
   const { audit, plan, findings, cars, sections } = await consolidatedReport(actor(req).organizationId, String(req.params.id));
@@ -4797,7 +4829,8 @@ export async function auditExecutionEmailReport(orgId: string, id: string, forma
       throw new HttpError(502, `Could not load photograph "${photo.fileName}". Please retry the PowerPoint download.`);
     }
   }
-  const bytes = await renderConsolidatedAuditPptx({ sections: report.sections, photos: images, signoffSignatures, skipPriorityActions: true });
+  const bytes = await renderConsolidatedAuditPptx({ sections: report.sections, photos: images, signoffSignatures,
+    skipPriorityActions: true, reportLayout: report.pptxLayout });
   return bytes;
 }
 router.get("/audits/:id/report/pdf", asyncHandler(async (req, res) => {

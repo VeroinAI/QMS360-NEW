@@ -42,6 +42,8 @@ import type {
   AuditChecklistImportItem,
   AuditChecklistItemInput,
   AuditDocumentStatusInput,
+  AuditDronaImportInput,
+  AuditDronaImportResult,
   AuditFinding,
   AuditFindingActionTakerInput,
   AuditFindingBody,
@@ -64,6 +66,9 @@ import type {
   AuditPlanNumberingSettings,
   AuditPlanOptions,
   AuditPlanPageResponse,
+  AuditPlanResendInput,
+  AuditPlanResendOptions,
+  AuditPlanResendResult,
   AuditPlanUserOption,
   AuditProgramme,
   AuditProgrammeBody,
@@ -3316,6 +3321,219 @@ export const useAddDronaUser = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getAddDronaUserMutationOptions(options));
+    }
+
+export const getImportAuditDronaUsersUrl = () => {
+
+
+
+
+  return `/api/audit/admin/users/drona-import`
+}
+
+/**
+ * @summary Atomically import Audit users and additive single-scope role assignments
+ */
+export const importAuditDronaUsers = async (auditDronaImportInput: AuditDronaImportInput, options?: Parameters<typeof customFetch>[1]): Promise<AuditDronaImportResult> => {
+
+  return customFetch<AuditDronaImportResult>(getImportAuditDronaUsersUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(auditDronaImportInput)
+  }
+);}
+
+
+
+
+
+export const getImportAuditDronaUsersMutationOptions = <TError = ErrorType<void | AuditDronaImportResult>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof importAuditDronaUsers>>, TError,{data: BodyType<AuditDronaImportInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof importAuditDronaUsers>>, TError,{data: BodyType<AuditDronaImportInput>}, TContext> => {
+
+const mutationKey = ['importAuditDronaUsers'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof importAuditDronaUsers>>, {data: BodyType<AuditDronaImportInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  importAuditDronaUsers(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ImportAuditDronaUsersMutationResult = NonNullable<Awaited<ReturnType<typeof importAuditDronaUsers>>>
+    export type ImportAuditDronaUsersMutationBody = BodyType<AuditDronaImportInput>
+    export type ImportAuditDronaUsersMutationError = ErrorType<void | AuditDronaImportResult>
+
+    /**
+ * @summary Atomically import Audit users and additive single-scope role assignments
+ */
+export const useImportAuditDronaUsers = <TError = ErrorType<void | AuditDronaImportResult>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof importAuditDronaUsers>>, TError,{data: BodyType<AuditDronaImportInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof importAuditDronaUsers>>,
+        TError,
+        {data: BodyType<AuditDronaImportInput>},
+        TContext
+      > => {
+      return useMutation(getImportAuditDronaUsersMutationOptions(options));
+    }
+
+export const getImportLessonsDronaUsersUrl = () => {
+
+
+
+
+  return `/api/lessons/admin/users/drona-import`
+}
+
+/**
+ * @summary Atomically import Lessons users and additive single-scope role assignments
+ */
+export const importLessonsDronaUsers = async (auditDronaImportInput: AuditDronaImportInput, options?: Parameters<typeof customFetch>[1]): Promise<AuditDronaImportResult> => {
+
+  return customFetch<AuditDronaImportResult>(getImportLessonsDronaUsersUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(auditDronaImportInput)
+  }
+);}
+
+
+
+
+
+export const getImportLessonsDronaUsersMutationOptions = <TError = ErrorType<void | AuditDronaImportResult>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof importLessonsDronaUsers>>, TError,{data: BodyType<AuditDronaImportInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof importLessonsDronaUsers>>, TError,{data: BodyType<AuditDronaImportInput>}, TContext> => {
+
+const mutationKey = ['importLessonsDronaUsers'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof importLessonsDronaUsers>>, {data: BodyType<AuditDronaImportInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  importLessonsDronaUsers(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ImportLessonsDronaUsersMutationResult = NonNullable<Awaited<ReturnType<typeof importLessonsDronaUsers>>>
+    export type ImportLessonsDronaUsersMutationBody = BodyType<AuditDronaImportInput>
+    export type ImportLessonsDronaUsersMutationError = ErrorType<void | AuditDronaImportResult>
+
+    /**
+ * @summary Atomically import Lessons users and additive single-scope role assignments
+ */
+export const useImportLessonsDronaUsers = <TError = ErrorType<void | AuditDronaImportResult>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof importLessonsDronaUsers>>, TError,{data: BodyType<AuditDronaImportInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof importLessonsDronaUsers>>,
+        TError,
+        {data: BodyType<AuditDronaImportInput>},
+        TContext
+      > => {
+      return useMutation(getImportLessonsDronaUsersMutationOptions(options));
+    }
+
+export const getImportQaqcDronaUsersUrl = () => {
+
+
+
+
+  return `/api/qaqc/admin/users/drona-import`
+}
+
+/**
+ * @summary Atomically import QA/QC users and additive single-scope role assignments
+ */
+export const importQaqcDronaUsers = async (auditDronaImportInput: AuditDronaImportInput, options?: Parameters<typeof customFetch>[1]): Promise<AuditDronaImportResult> => {
+
+  return customFetch<AuditDronaImportResult>(getImportQaqcDronaUsersUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(auditDronaImportInput)
+  }
+);}
+
+
+
+
+
+export const getImportQaqcDronaUsersMutationOptions = <TError = ErrorType<void | AuditDronaImportResult>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof importQaqcDronaUsers>>, TError,{data: BodyType<AuditDronaImportInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof importQaqcDronaUsers>>, TError,{data: BodyType<AuditDronaImportInput>}, TContext> => {
+
+const mutationKey = ['importQaqcDronaUsers'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof importQaqcDronaUsers>>, {data: BodyType<AuditDronaImportInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  importQaqcDronaUsers(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ImportQaqcDronaUsersMutationResult = NonNullable<Awaited<ReturnType<typeof importQaqcDronaUsers>>>
+    export type ImportQaqcDronaUsersMutationBody = BodyType<AuditDronaImportInput>
+    export type ImportQaqcDronaUsersMutationError = ErrorType<void | AuditDronaImportResult>
+
+    /**
+ * @summary Atomically import QA/QC users and additive single-scope role assignments
+ */
+export const useImportQaqcDronaUsers = <TError = ErrorType<void | AuditDronaImportResult>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof importQaqcDronaUsers>>, TError,{data: BodyType<AuditDronaImportInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof importQaqcDronaUsers>>,
+        TError,
+        {data: BodyType<AuditDronaImportInput>},
+        TContext
+      > => {
+      return useMutation(getImportQaqcDronaUsersMutationOptions(options));
     }
 
 export const getSetUserTemporaryPasswordUrl = (userId: string,) => {
@@ -22683,6 +22901,143 @@ export const useSendAuditPlanForExecution = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getSendAuditPlanForExecutionMutationOptions(options));
+    }
+
+export const getGetAuditPlanResendOptionsUrl = (id: string,) => {
+
+
+
+
+  return `/api/audit/plans/${id}/resend-options`
+}
+
+export const getAuditPlanResendOptions = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<AuditPlanResendOptions> => {
+
+  return customFetch<AuditPlanResendOptions>(getGetAuditPlanResendOptionsUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAuditPlanResendOptionsQueryKey = (id: string,) => {
+    return [
+    `/api/audit/plans/${id}/resend-options`
+    ] as const;
+    }
+
+
+export const getGetAuditPlanResendOptionsQueryOptions = <TData = Awaited<ReturnType<typeof getAuditPlanResendOptions>>, TError = ErrorType<unknown>>(id: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAuditPlanResendOptions>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAuditPlanResendOptionsQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAuditPlanResendOptions>>> = ({ signal }) => getAuditPlanResendOptions(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAuditPlanResendOptions>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetAuditPlanResendOptionsQueryResult = NonNullable<Awaited<ReturnType<typeof getAuditPlanResendOptions>>>
+export type GetAuditPlanResendOptionsQueryError = ErrorType<unknown>
+
+
+
+export function useGetAuditPlanResendOptions<TData = Awaited<ReturnType<typeof getAuditPlanResendOptions>>, TError = ErrorType<unknown>>(
+ id: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAuditPlanResendOptions>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetAuditPlanResendOptionsQueryOptions(id,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getResendAuditPlanUrl = (id: string,) => {
+
+
+
+
+  return `/api/audit/plans/${id}/resend`
+}
+
+export const resendAuditPlan = async (id: string,
+    auditPlanResendInput: AuditPlanResendInput, options?: Parameters<typeof customFetch>[1]): Promise<AuditPlanResendResult> => {
+
+  return customFetch<AuditPlanResendResult>(getResendAuditPlanUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(auditPlanResendInput)
+  }
+);}
+
+
+
+
+
+export const getResendAuditPlanMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resendAuditPlan>>, TError,{id: string;data: BodyType<AuditPlanResendInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof resendAuditPlan>>, TError,{id: string;data: BodyType<AuditPlanResendInput>}, TContext> => {
+
+const mutationKey = ['resendAuditPlan'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof resendAuditPlan>>, {id: string;data: BodyType<AuditPlanResendInput>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  resendAuditPlan(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ResendAuditPlanMutationResult = NonNullable<Awaited<ReturnType<typeof resendAuditPlan>>>
+    export type ResendAuditPlanMutationBody = BodyType<AuditPlanResendInput>
+    export type ResendAuditPlanMutationError = ErrorType<void>
+
+    export const useResendAuditPlan = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resendAuditPlan>>, TError,{id: string;data: BodyType<AuditPlanResendInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof resendAuditPlan>>,
+        TError,
+        {id: string;data: BodyType<AuditPlanResendInput>},
+        TContext
+      > => {
+      return useMutation(getResendAuditPlanMutationOptions(options));
     }
 
 export const getListAuditsUrl = (params?: ListAuditsParams,) => {

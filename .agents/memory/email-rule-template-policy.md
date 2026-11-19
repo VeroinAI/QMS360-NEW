@@ -10,6 +10,12 @@ Email Rule create/edit must allow administrators to save a subject and body temp
 
 Custom placeholder creation is administrator-only and workspace-specific. A Lessons Learned placeholder must not be offered in Audit, QA/QC, or Document governance rules, even if its source is shared system context.
 
+Persisted email recipient role selections must remain visible and explicitly removable when their names no longer exist in active role options. Never silently discard or automatically replace them.
+
+**Why:** Testing confirmed that legacy CC roles can remain in the editor state and outgoing payload while no visible checkbox is selected. The resulting role-validation failure is an editor defect as well as stale configuration, not proof that the administrator selected an invalid visible option.
+
+**How to apply:** When maintaining role selectors, compare persisted selections with available options and surface unavailable roles for explicit removal. Preserve recipient boundaries and require an administrator decision rather than silently changing an email audience.
+
 **Why:** The user explicitly required workspace isolation for wizard-created placeholders.
 
 **How to apply:** Carry workspace scope into any future registry and template editor integration. Keep Document governance separate at the user-facing scope even though its current events are recorded under QA/QC.
@@ -106,3 +112,15 @@ Every email path, including scheduled approved-report distribution, must explici
 **Why:** A business-reported email attachment contained a 28-page raw workflow/data listing while the download buttons produced the correct branded documents. Fixing only event-rule dispatch leaves scheduled distribution capable of producing the wrong format.
 
 **How to apply:** Verify real generated PDFs against the named download layouts, not only mocked renderer calls. Preserve raw-data exports for their existing explicit use, and preserve already-sent or frozen retry attachments rather than rewriting email history.
+
+Monthly Report custom placeholders cover Project Name, Submission Date, Reporting Period and Sent-Back Comments. Department Name is excluded until the business confirms its source; do not infer a report department from manpower rows or project labels.
+
+**Why:** The user approved these four sources after being told that Monthly Reports are project-based and the department source is undefined.
+
+**How to apply:** Keep sources specific to Monthly Reports, not legacy metric entries, Daily or CSAT. Sent-Back Comments belongs only to the Monthly Send Back event, never approval remarks. Expose sources for administrator creation/activation rather than silently activating definitions or changing saved Email Rules.
+
+Daily Report custom placeholders cover Project Name, Report Date, Created By and Sent-Back Comments under Document governance. Department Name remains excluded until its source is confirmed.
+
+**Why:** The user approved these four sources after the project-based report and undefined department source were explained.
+
+**How to apply:** Report Date means the selected report date, not creation/submission time. Created By means the original creator, not the current actor. Restrict comments to Daily Send Back, isolate Daily from Monthly/CSAT, and leave creation/activation and Email Rule edits to administrators.

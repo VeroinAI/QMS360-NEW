@@ -12,6 +12,7 @@ import { NCR_HEADERS, prepareNcrTable } from "./audit-pptx-ncr-layout";
 import { designProcurementPages, renderDesignProcurementPage } from "./audit-pptx-design-procurement-layout";
 import { renderConclusionSignoff } from "./audit-pptx-conclusion-layout";
 import { documentControlPages, renderDocumentControlPage } from "./audit-pptx-document-control-layout";
+import { applyProcessAuditPptxLayout, includeAuditPptxSlide, type AuditPptxReportLayout } from "./audit-pptx-report-layout";
 
 export const AUDIT_PPTX_MIME = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
 const A = "http://schemas.openxmlformats.org/drawingml/2006/main";
@@ -160,6 +161,7 @@ export async function renderConsolidatedAuditPptx(input: {
   sections: ReportSectionData[]; photos?: Map<string, Uint8Array>;
   signoffSignatures?: Map<string, Uint8Array[]>;
   skipPriorityActions?: boolean;
+  reportLayout?: AuditPptxReportLayout;
 }): Promise<Buffer> {
   const files = unzipSync(await template());
   const cover = input.sections.find(section => section.key === "cover");
@@ -203,6 +205,7 @@ export async function renderConsolidatedAuditPptx(input: {
   // Stable finding identities, never display references, determine pagination.
   const photos = photographicPages(section("photographs")?.photos ?? []);
   for (let slideNumber = 1; slideNumber <= 18; slideNumber++) {
+    if (input.reportLayout && !includeAuditPptxSlide(input.reportLayout, slideNumber)) continue;
     if (slideNumber === 16 && input.skipPriorityActions) continue;
     const path = `ppt/slides/slide${slideNumber}.xml`;
     // Capture pristine source parts before writing page zero back to files.
@@ -273,6 +276,8 @@ export async function renderConsolidatedAuditPptx(input: {
       if (ncr) prepareNcrTable(slideTables[0]!, setText);
       if (slideNumber === 8) removeProgressTotal(doc);
       for (const [id, text] of Object.entries(mapping?.shapes ?? {})) setShape(doc, Number(id), text);
+      if (input.reportLayout === "process") applyProcessAuditPptxLayout(doc, slideNumber,
+        mappedText(section("audit-overview")?.fields.find(field => field.label === "Audit title")?.value), setText);
       if (designProcurement) renderDesignProcurementPage(doc, designProcurement[page]!, setText);
       else if (summary) renderSummaryPage(slideTables[0]!, summary[page], setText);
       else if (ncr) renderOfiPage(doc, slideTables[0]!, ncr[page]!, setText, "No non-conformities recorded.");
@@ -385,6 +390,32 @@ export async function renderConsolidatedAuditPptx(input: {
     if (target === "slides/slide5.xml") setShape(doc, 6, String(i + 1));
     files[path] = xml(doc);
   });
+  if (input.reportLayout) {
+    // Do not leave omitted template slides (or their sample values) inside the
+    // downloadable package as orphaned slides, even though they are not visible.
+    const used = new Set(outputSlides.map(slide => slide.getAttributeNS(R, "id")));
+    const removed = new Set<string>();
+    for (const rel of elements(presentationRels, REL, "Relationship")) {
+      if (rel.getAttribute("Type") !== `${R}/slide` || used.has(rel.getAttribute("Id"))) continue;
+      const target = rel.getAttribute("Target")!;
+      const path = `ppt/${target}`;
+      const relPath = path.replace(/([^/]+)$/, "_rels/$1.rels");
+      if (files[relPath]) {
+        for (const note of elements(parse(files[relPath]!), REL, "Relationship")) {
+          if (note.getAttribute("Type") !== `${R}/notesSlide`) continue;
+          const name = note.getAttribute("Target")!.split("/").pop()!;
+          removed.add(`ppt/notesSlides/${name}`);
+          removed.add(`ppt/notesSlides/_rels/${name}.rels`);
+        }
+      }
+      removed.add(path); removed.add(relPath);
+      rel.parentNode!.removeChild(rel);
+    }
+    for (const path of removed) delete files[path];
+    for (const entry of elements(contentTypes, CT, "Override")) {
+      if (removed.has(entry.getAttribute("PartName")!.replace(/^\//, ""))) entry.parentNode!.removeChild(entry);
+    }
+  }
   files["ppt/presentation.xml"] = xml(presentation);
   files["ppt/_rels/presentation.xml.rels"] = xml(presentationRels);
   files["[Content_Types].xml"] = xml(contentTypes);

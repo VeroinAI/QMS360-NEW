@@ -2,6 +2,8 @@ import { sql } from "drizzle-orm";
 import { db } from "@workspace/db";
 import { DronaAccessError } from "./errors";
 import { dronaId } from "./ids";
+import { dronaProjectConflict, projectMatchConflict, type DronaProjectContext, type QmsProjectCandidate } from "./project-conflict";
+import { dronaQmsAssignment } from "./qms-assignment";
 
 export type DronaIdentity = { id: string; organizationId: string; externalUserId: string };
 export type ProvisionExecutor = Pick<typeof db, "execute">;
@@ -55,7 +57,7 @@ function requireActiveUser(user: QmsUser, email: string) {
 /** Execute inside a transaction. Exported for rollback-only database tests. */
 export async function provisionDronaIdentity(
   tx: ProvisionExecutor, email: string, target: ProvisionTarget,
-  review?: { actorId: string; reference: string },
+  review?: { actorId: string; reference: string; moduleValue?: string },
 ): Promise<DronaIdentity> {
   await lockTarget(tx, target);
   const normalized = email.trim().toLowerCase();
@@ -105,14 +107,17 @@ export async function provisionDronaIdentity(
   }
   await rememberDronaLink(tx, target, "user", externalUserId, user.id);
   const identity = { id: user.id, organizationId: target.organizationId, externalUserId };
-  await provisionAssignedProjects(tx, identity, target);
+  await provisionAssignedProjects(tx, identity, target, review?.moduleValue);
   return identity;
 }
 
 /** Only assigned, active source projects are eligible. Never grant QMS roles or app approvals. */
-async function provisionAssignedProjects(tx: ProvisionExecutor, identity: DronaIdentity, target: ProvisionTarget) {
+async function provisionAssignedProjects(
+  tx: ProvisionExecutor, identity: DronaIdentity, target: ProvisionTarget, moduleValue?: string,
+) {
+  const adminOnboarding = moduleValue !== undefined;
   const assigned = await tx.execute(sql`SELECT DISTINCT p.project_id::text AS external_id,
-      p.project_code::text AS project_code, p.project_name,
+      ${adminOnboarding ? sql`NULL::text` : sql`p.project_code::text`} AS project_code, p.project_name,
       l.project_id AS linked_project_id, h.internal_id AS remembered_id
     FROM public.user_role_mapping a JOIN public.project_mapping m ON m.project_map_id = a.project_map_id
     JOIN public.project_master p ON p.project_id = m.project_id
@@ -121,56 +126,85 @@ async function provisionAssignedProjects(tx: ProvisionExecutor, identity: DronaI
     LEFT JOIN shared.drona_provisioning_history h ON h.external_id = p.project_id AND h.kind = 'project'
       AND h.environment_key = ${target.environment} AND h.organization_id = ${target.organizationId}::uuid
     WHERE a.user_id = ${identity.externalUserId}::bigint AND a.is_active = true AND p.is_active = true
+      ${moduleValue !== undefined ? sql`AND ${dronaQmsAssignment(moduleValue)}` : sql``}
     ORDER BY external_id`);
+  if (moduleValue !== undefined && !assigned.rows.length) {
+    throw new DronaAccessError(403, "This user has no active QMS360 assignment on an active Drona project.");
+  }
   for (const row of assigned.rows as Array<{
     external_id: string; project_code: string | null; project_name: string;
     linked_project_id: string | null; remembered_id: string | null;
   }>) {
     const externalId = dronaId(row.external_id);
+    const name = row.project_name?.trim() ?? "";
+    const sourceCode = row.project_code?.trim();
+    const code = sourceCode || `DRONA-${target.environment}-${externalId}`;
+    const projectContext = adminOnboarding ? { externalId, name } : { externalId, name, code };
     if (row.linked_project_id) {
       if (row.remembered_id && row.remembered_id !== row.linked_project_id) {
-        throw new DronaAccessError(409, "QMS project link conflicts with retained history; administrator review is required");
+        throw dronaProjectConflict(projectContext, "the current QMS project link conflicts with retained link history");
       }
       if (!row.remembered_id) await rememberDronaLink(tx, target, "project", externalId, row.linked_project_id);
       continue;
     }
     if (row.remembered_id) continue; // Removed project links remain denied, not recreated.
-    const name = row.project_name?.trim();
-    if (!name) throw new DronaAccessError(409, "Drona project details are incomplete; administrator review is required");
-    const sourceCode = row.project_code?.trim();
-    const code = sourceCode || `DRONA-${target.environment}-${externalId}`;
-    const found = await tx.execute(sql`SELECT id, name, code, source, external_id, deleted_at, status
-      FROM shared.projects WHERE organization_id = ${target.organizationId}::uuid
-        AND (lower(btrim(code)) = lower(${code})
-          OR (${!sourceCode} AND lower(btrim(name)) = lower(${name}))) LIMIT 2 FOR UPDATE`);
-    type Project = { id: string; name: string; code: string; source: string; external_id: string | null; status: string; deleted_at: unknown };
-    let project = found.rows[0] as Project | undefined;
-    if (found.rows.length > 1 || (project && (project.deleted_at || project.status !== "active"
-      || project.code.trim().toLowerCase() !== code.toLowerCase()
-      || project.name.trim().toLowerCase() !== name.toLowerCase()
-      || (project.source === "drona" && project.external_id && project.external_id !== externalId)))) {
-      throw new DronaAccessError(409, "QMS project match is ambiguous or unavailable; administrator review is required");
-    }
-    if (project) {
-      // Numeric IDs alone do not establish identity across environments.
-      const other = await tx.execute(sql`SELECT environment_key FROM shared.drona_project_links
-        WHERE organization_id = ${target.organizationId}::uuid AND project_id = ${project.id}::uuid
-          AND (environment_key <> ${target.environment} OR external_project_id <> ${externalId}::bigint)`);
-      if (other.rows.length) throw new DronaAccessError(409, "QMS project is already linked differently; administrator review is required");
+    if (!name) throw dronaProjectConflict(projectContext, "the Drona project name is missing");
+    let projectId: string | undefined;
+    if (adminOnboarding) {
+      // Detect potential duplicates, but never use a name or an unscoped ID
+      // as proof that an existing QMS record represents this source project.
+      const existing = await tx.execute(sql`SELECT q.id FROM shared.projects q
+        WHERE q.organization_id = ${target.organizationId}::uuid
+          AND (lower(btrim(q.name)) = lower(${name})
+            OR (q.source = 'drona' AND q.external_id = ${externalId})
+            OR EXISTS (SELECT 1 FROM shared.drona_project_links l
+              WHERE l.organization_id = q.organization_id AND l.project_id = q.id
+                AND l.external_project_id = ${externalId}::bigint))
+        LIMIT 1 FOR UPDATE`);
+      if (existing.rows.length) {
+        throw dronaProjectConflict(projectContext,
+          "a QMS project may already exist; confirm the project identity and establish a reviewed link in this environment before retrying");
+      }
     } else {
+      projectId = await findLegacyProjectId(tx, target, { externalId, name, code }, !sourceCode);
+    }
+    if (!projectId) {
       const created = await tx.execute(sql`INSERT INTO shared.projects (organization_id, code, name, source, external_id)
         VALUES (${target.organizationId}::uuid, ${code}, ${name}, 'drona', ${externalId})
         ON CONFLICT DO NOTHING RETURNING id`);
-      project = created.rows[0] as Project | undefined;
-      if (!project) throw new DronaAccessError(409, "QMS project details conflict; administrator review is required");
+      projectId = (created.rows[0] as { id: string } | undefined)?.id;
+      if (!projectId) throw dronaProjectConflict(projectContext, "project creation conflicted with an existing QMS record");
     }
-    await rememberDronaLink(tx, target, "project", externalId, project.id);
+    await rememberDronaLink(tx, target, "project", externalId, projectId);
     const link = await tx.execute(sql`INSERT INTO shared.drona_project_links
       (environment_key, organization_id, external_project_id, project_id, review_reference, reviewed_by)
-      VALUES (${target.environment}, ${target.organizationId}::uuid, ${externalId}::bigint, ${project.id}::uuid,
+      VALUES (${target.environment}, ${target.organizationId}::uuid, ${externalId}::bigint, ${projectId}::uuid,
         'automatic:email-exception', ${identity.id}::uuid) ON CONFLICT DO NOTHING RETURNING project_id`);
-    if (link.rows.length !== 1) throw new DronaAccessError(409, "QMS project link conflicts; administrator review is required");
+    if (link.rows.length !== 1) throw dronaProjectConflict(projectContext, "the project link could not be created because a conflicting link exists");
   }
+}
+
+/** Keep established sign-in and session-refresh matching separate from administrator onboarding. */
+async function findLegacyProjectId(
+  tx: ProvisionExecutor, target: ProvisionTarget, context: DronaProjectContext, allowNameLookup: boolean,
+) {
+  const { externalId, code, name } = context;
+  const found = await tx.execute(sql`SELECT id, name, code, source, external_id, deleted_at, status
+    FROM shared.projects WHERE organization_id = ${target.organizationId}::uuid
+      AND (lower(btrim(code)) = lower(${code})
+        OR (${allowNameLookup} AND lower(btrim(name)) = lower(${name}))) LIMIT 2 FOR UPDATE`);
+  const candidates = found.rows as QmsProjectCandidate[];
+  const conflict = projectMatchConflict(context, candidates);
+  if (conflict) throw conflict;
+  const project = candidates[0];
+  if (!project) return undefined;
+  const other = await tx.execute(sql`SELECT environment_key FROM shared.drona_project_links
+    WHERE organization_id = ${target.organizationId}::uuid AND project_id = ${project.id}::uuid
+      AND (environment_key <> ${target.environment} OR external_project_id <> ${externalId}::bigint)`);
+  if (other.rows.length) {
+    throw dronaProjectConflict(context, "the matching QMS project is already linked to a different Drona project or environment");
+  }
+  return project.id;
 }
 
 export async function provisionDronaEmail(email: string): Promise<DronaIdentity> {

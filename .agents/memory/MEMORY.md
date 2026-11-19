@@ -131,3 +131,4 @@
 - [Consolidated QA/QC dashboards](qaqc-consolidated-dashboard-policy.md) — approved-only web totals, signed snapshot movement, final CSAT surveys and separate cross-app authorization.
 - [Recharts component boundaries](recharts-component-boundaries.md) — forward measured dimensions through wrappers; keep axes as direct chart children and test real bars, labels and finite coordinates.
 - [CSAT reference numbering](csat-reference-numbering-policy.md) — prefix + Contract / project no. + middle + sequence; continuous project counters; allocate on Create Draft and retain issued references.
+- [CSAT project team](csat-project-team-policy.md) — resolve Project Master roles through active QA/QC assignments for all three team fields, not legacy direct-user settings.

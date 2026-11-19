@@ -2,6 +2,7 @@ import { SearchableSelectionList } from '@/components/ui/selection-search';
 import type { EmailCcRecipient, EmailEventRule } from '@workspace/api-client-react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 export type CcDraft = {
@@ -45,12 +46,29 @@ export function ccRecipientFromDraft(cc: CcDraft): EmailCcRecipient | undefined 
     ...(['project_members','project_role'].includes(cc.mode)?{projectIds:[...new Set(cc.projectIds)]}:{}),
   };
 }
+export function unavailableCcRoles(selected: string[], roles: {name: string}[]): string[] {
+  const available = new Set(roles.map(role => role.name));
+  return [...new Set(selected)].filter(name => name.trim() && !available.has(name.trim()));
+}
+export function ccRoleSelectionError(
+  cc: CcDraft, roles: {name: string}[], loading = false, failed = false,
+): string | undefined {
+  if (cc.mode !== 'workspace_role') return;
+  if (loading) return 'Wait for CC roles to finish loading before saving.';
+  if (failed) return 'CC roles could not be loaded. Try again before saving, or select No CC.';
+  if (!cc.roleNames.some(name => name.trim())) return 'Select at least one CC workspace role, or choose No CC.';
+  const unavailable = unavailableCcRoles(cc.roleNames, roles);
+  if (unavailable.length) return `Remove unavailable CC roles before saving: ${unavailable.join(', ')}. Select replacement roles if needed, or choose No CC.`;
+  return undefined;
+}
 export function EmailRuleCcEditor({value,onChange,toMode,eventType,users,projects,roles,rolesLoading,rolesError}:{
   value:CcDraft;onChange:(patch:Partial<CcDraft>)=>void;toMode:EmailEventRule['recipientMode'];eventType:string;
   users:{id:string;fullName:string}[];projects:{id:string;name:string}[];roles:{id:string;name:string}[];
   rolesLoading?:boolean;rolesError?:string;
 }) {
   const error=ccModeError(value.mode,toMode,eventType);
+  const unavailable = unavailableCcRoles(value.roleNames, roles);
+  const roleError = ccRoleSelectionError(value, roles, rolesLoading, !!rolesError);
   return <section className="space-y-3 rounded-xl border p-4" aria-label="CC recipients">
     <div className="space-y-2">
       <Label>CC recipient mode (optional)</Label>
@@ -75,6 +93,16 @@ export function EmailRuleCcEditor({value,onChange,toMode,eventType,users,project
       <p className="text-xs text-muted-foreground">Active users assigned the selected roles in this event's application receive a copy, including approval or send-back comments.</p>
       {rolesLoading&&<p className="text-sm text-muted-foreground">Loading roles...</p>}
       {rolesError&&<p role="alert" className="text-sm text-destructive">{rolesError}</p>}
+      {!rolesLoading&&!rolesError&&unavailable.length>0&&<div className="space-y-2 rounded-md border border-destructive/50 bg-destructive/5 p-3" aria-label="Unavailable saved CC roles">
+        <p className="text-sm font-medium">Unavailable saved CC roles</p>
+        <p className="text-xs text-muted-foreground">These saved roles are no longer available in this application's active roles. They have not been removed automatically.</p>
+        {unavailable.map(name=><div key={name} className="flex items-center justify-between gap-3">
+          <span className="min-w-0 break-words text-sm">{name}</span>
+          <Button type="button" size="sm" variant="outline" aria-label={`Remove unavailable CC role ${name}`}
+            onClick={()=>onChange({roleNames:value.roleNames.filter(selected=>selected!==name)})}>Remove</Button>
+        </div>)}
+      </div>}
+      {!rolesLoading&&!rolesError&&roleError&&<p role="alert" className="text-sm text-destructive">{roleError}</p>}
       <SearchableSelectionList label="Search CC roles">{roles.map(role=><label key={role.id} className="flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm">
         <input type="checkbox" checked={value.roleNames.includes(role.name)} onChange={event=>onChange({roleNames:event.target.checked?[...new Set([...value.roleNames,role.name])]:value.roleNames.filter(name=>name!==role.name)})}/>{role.name}
       </label>)}</SearchableSelectionList>

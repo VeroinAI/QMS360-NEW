@@ -29,6 +29,7 @@ export function eventsForWorkspace(events: EventOption[], workspace: WorkspaceKe
 export type SourceDef = {
   key: string; workspace: WorkspaceKey; origin: 'record' | 'system'; entityLabel: string;
   fieldLabel: string; schemaRef: string; type: FieldType; description: string; eventEntities: string[] | 'all';
+  eventActions?: string[];
 };
 type Field = [key: string, label: string, type?: FieldType];
 function recordSources(workspace: WorkspaceKey, slug: string, label: string, table: string, entities: string[], fields: Field[]): SourceDef[] {
@@ -98,6 +99,20 @@ export const SOURCE_CATALOG: SourceDef[] = [
     ['due_date', 'Due date', 'date'], ['extension_due_date', 'Extension due date', 'date'],
   ]),
   ...systemSources('qaqc'),
+  {
+    key: 'monthly_report_project_name', workspace: 'qaqc', origin: 'record', entityLabel: 'Monthly Report',
+    fieldLabel: 'Project name', schemaRef: 'shared.projects.name', type: 'text', eventEntities: ['monthly_report'],
+    description: 'Actual name of the project linked to this Monthly Report, in the same organization.',
+  },
+  ...recordSources('qaqc', 'monthly_report', 'Monthly Report', 'app1_qaqc.qaqc_report_submissions', ['monthly_report'], [
+    ['submitted_at', 'Submission date', 'timestamp'], ['period', 'Reporting period'],
+  ]),
+  {
+    key: 'monthly_report_send_back_comments', workspace: 'qaqc', origin: 'record', entityLabel: 'Monthly Report',
+    fieldLabel: 'Sent-back comments', schemaRef: 'app1_qaqc.qaqc_report_submissions.review_comments',
+    type: 'text', eventEntities: ['monthly_report'], eventActions: ['send_back'],
+    description: 'Reviewer comments for the Monthly Report Send Back event only; never approval comments.',
+  },
   ...recordSources('qaqc', 'metric', 'Monthly metric entry', 'app1_qaqc.qaqc_metric_entries', ['metric'], [
     ['reference_number', 'Reference number'], ['category', 'Category'], ['reporting_period', 'Reporting period', 'date'],
     ['issued_count', 'Issued count', 'integer'], ['closed_count', 'Closed count', 'integer'],
@@ -115,6 +130,26 @@ export const SOURCE_CATALOG: SourceDef[] = [
     ['reporting_period', 'Reporting period', 'date'], ['narrative', 'Narrative'], ['workflow_state', 'Workflow state'],
   ]),
   ...systemSources('docgov'),
+  {
+    key: 'daily_report_project_name', workspace: 'docgov', origin: 'record', entityLabel: 'Daily Report',
+    fieldLabel: 'Project name', schemaRef: 'shared.projects.name', type: 'text', eventEntities: ['daily_report'],
+    description: 'Actual name of the project linked to this Daily Report, in the same organization.',
+  },
+  ...recordSources('docgov', 'daily_report', 'Daily Report', 'app1_qaqc.qaqc_report_submissions', ['daily_report'], [
+    ['period', 'Report date', 'date'],
+  ]),
+  {
+    key: 'daily_report_created_by', workspace: 'docgov', origin: 'record', entityLabel: 'Daily Report',
+    fieldLabel: 'Created by', schemaRef: 'app1_qaqc.qaqc_report_submissions.created_by_id',
+    type: 'text', eventEntities: ['daily_report'],
+    description: 'Full name of the original Daily Report creator, not the submitter or reviewer.',
+  },
+  {
+    key: 'daily_report_send_back_comments', workspace: 'docgov', origin: 'record', entityLabel: 'Daily Report',
+    fieldLabel: 'Sent-back comments', schemaRef: 'app1_qaqc.qaqc_report_submissions.review_comments',
+    type: 'text', eventEntities: ['daily_report'], eventActions: ['send_back'],
+    description: 'Reviewer comments for the Daily Report Send Back event only; never approval comments.',
+  },
   ...recordSources('docgov', 'document_log', 'Document governance log entry', 'app1_qaqc.document_governance_log_entries', ['document_governance'], [
     ['reporting_period', 'Reporting period', 'date'], ['entity', 'Document entity'], ['status_value', 'Status'],
     ['count', 'Count', 'integer'], ['average_review_days', 'Average review days', 'decimal'], ['pending_days', 'Pending days', 'integer'],
@@ -123,7 +158,11 @@ export const SOURCE_CATALOG: SourceDef[] = [
 export const sourcesForWorkspace = (ws: WorkspaceKey) => SOURCE_CATALOG.filter(s => s.workspace === ws);
 export const findSource = (ws: WorkspaceKey, key: string) => SOURCE_CATALOG.find(s => s.workspace === ws && s.key === key);
 export function eventsForSource(source: SourceDef, events: EventOption[]) {
-  return source.eventEntities === 'all' ? events : events.filter(e => (source.eventEntities as string[]).includes(parseEvent(e.value)?.entity ?? ''));
+  return events.filter(e => {
+    const event = parseEvent(e.value);
+    return (source.eventEntities === 'all' || source.eventEntities.includes(event?.entity ?? ''))
+      && (!source.eventActions || source.eventActions.includes(event?.action ?? ''));
+  });
 }
 export const generateToken = (ws: WorkspaceKey, source: SourceDef) => `${workspaceDef(ws).tokenPrefix}_${source.key}`.toLowerCase().replace(/[^a-z0-9_]/g, '_');
 export const formatToken = (name: string) => `{${name}}`;
@@ -140,6 +179,7 @@ export function formatsForType(type: FieldType): FormatKey[] {
   return ['plain'];
 }
 export function sampleValue(source: SourceDef, format: FormatKey) {
+  if (source.key === 'monthly_report_period') return 'September, 2026';
   if (source.origin === 'system') return ({ recipient_full_name: 'Sample Recipient', recipient_email: 'recipient@example.test', actor_full_name: 'Sample Actor', creator_full_name: 'Sample Creator', approver_full_name: 'Sample Approver', system_name: 'QMS360' } as Record<string, string>)[source.key] ?? 'Sample value';
   return ({ date_dmy: '14/03/2025', date_iso: '2025-03-14', date_long: '14 March 2025', datetime: '14/03/2025 09:30', decimal_0: '13', decimal_2: '12.75', number_grouped: '1,284' } as Record<string, string>)[format] ?? (source.type === 'integer' ? '1284' : `Sample ${source.fieldLabel.toLowerCase()}`);
 }

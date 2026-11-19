@@ -3,7 +3,7 @@ import { EmailRuleAttachmentEditor } from './email-rule-attachment-editor';
 import { NativeSelection } from '@/components/ui/native-selection';
 import { SearchableSelectionList } from '@/components/ui/selection-search';
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { EmailRuleCcEditor, initialCcDraft, ccRecipientFromDraft, ccModeError, recipientModeForDraft } from './email-rule-cc-editor';
+import { EmailRuleCcEditor, initialCcDraft, ccRecipientFromDraft, ccModeError, ccRoleSelectionError, recipientModeForDraft } from './email-rule-cc-editor';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   getListEmailRulesQueryKey,
@@ -330,9 +330,16 @@ function RuleEditor({ rule, onClose }: { rule: EmailEventRule | null, onClose: (
     { app: (hasRoleApplication ? eventApp : 'qaqc') as 'audit' | 'lessons' | 'qaqc' },
     { query: { enabled: hasRoleApplication, queryKey: ['email-rules-role-options', eventApp] } },
   );
+  const ccRolesError = ccRoleSelectionError(
+    draft.cc, roleOptionsQuery.data ?? [], roleOptionsQuery.isLoading, !!roleOptionsQuery.error,
+  );
 
   const save = () => {
     if (ccModeError(draft.cc.mode, recipientModeForDraft(draft.receiverMode), draft.eventType)) return;
+    if (ccRolesError) {
+      toast({ title: 'Review CC roles', description: ccRolesError, variant: 'destructive' });
+      return;
+    }
     const payload = {
       name: draft.name.trim(),
       enabled: draft.enabled,
@@ -607,7 +614,7 @@ function RuleEditor({ rule, onClose }: { rule: EmailEventRule | null, onClose: (
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button disabled={!draft.name.trim() || !draft.eventType || busy || !!ccModeError(draft.cc.mode, recipientModeForDraft(draft.receiverMode), draft.eventType)} onClick={save}>
+          <Button disabled={!draft.name.trim() || !draft.eventType || busy || !!ccRolesError || !!ccModeError(draft.cc.mode, recipientModeForDraft(draft.receiverMode), draft.eventType)} onClick={save}>
             <Save className="mr-2 h-4 w-4" />
             {draft.subjectTemplate.trim() || draft.bodyTemplate.trim() ? 'Save rule & template' : isNew ? 'Create rule' : 'Save changes'}
           </Button>

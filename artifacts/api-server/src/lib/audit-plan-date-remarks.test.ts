@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
 import { CreateAuditPlanBody, UpdateAuditPlanBody, GetAuditPlanResponse } from "@workspace/api-zod";
 import { auditPlanReplayMatches } from "@workspace/field-controls";
 
@@ -19,6 +20,25 @@ const remarks = {
 };
 
 describe("Audit Plan date remark contracts", () => {
+  it("retains a plan-specific scope through create, update, response and replay checks", () => {
+    const scope = "Prepared Plan scope\nAdditional inspection activities";
+    const created = CreateAuditPlanBody.parse({ ...sample, qaqcScope: scope });
+    const saved = JSON.parse(JSON.stringify(created));
+    expect(UpdateAuditPlanBody.parse(saved).qaqcScope).toBe(scope);
+    expect(GetAuditPlanResponse.parse(saved).qaqcScope).toBe(scope);
+    expect(auditPlanReplayMatches(created, { ...created, qaqcScope: "Schedule scope" })).toBe(false);
+  });
+  it("keeps Schedule scope as an editable default without overwriting it during save", () => {
+    const ui = readFileSync(new URL("../../../qms360/src/pages/audit/index.tsx", import.meta.url), "utf8");
+    const scopeField = ui.slice(ui.indexOf("<Label>6. QA/QC Scope"), ui.indexOf("<Label>7. Audit Type"));
+    expect(scopeField).toContain('disabled={disabled("qaqcScope")}');
+    expect(scopeField).toContain('onChange={event => set("qaqcScope", event.target.value)}');
+    expect(scopeField).not.toContain("readOnly");
+    expect(ui).toContain('qaqcScope: schedule.qaqcScope ?? ""');
+    const backend = readFileSync(new URL("../routes/audit.ts", import.meta.url), "utf8");
+    expect(backend).not.toContain("qaqcScope: scheduleData.qaqcScope");
+    expect(backend).toContain("qaqcScope: data.qaqcScope");
+  });
   it("retains all four independent remarks on create, update and response round trips", () => {
     const created = CreateAuditPlanBody.parse({ ...sample, ...remarks });
     const saved = JSON.parse(JSON.stringify(created));

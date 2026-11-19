@@ -3,13 +3,15 @@ import type { PgTable } from 'drizzle-orm/pg-core';
 import {
   db, lessonLearnedForms, auditSchedules, auditPlans, audits, auditFindings, correctiveActionReports,
   qaqcMetricEntries, materialInspectionEntries, qtbtEntries, customerSatisfactionEntries,
-  qualityAssessmentBriefs, documentGovernanceLogEntries, users,
+  qualityAssessmentBriefs, documentGovernanceLogEntries, users, projects, qaqcReportSubmissions,
   auditLogEntries, lessonsAuditLogEntries, auditAuditLogEntries,
 } from '@workspace/db';
 import { definitionMatchesEvent, findSource, unknownEmailTemplateFields, emailRuleBodyText, type FormatKey, type PlaceholderDefinition } from '@workspace/field-controls';
 import { listPlaceholderDefinitions, ruleReferencesPlaceholder } from './email-placeholder-registry';
 
 export const EMAIL_PLACEHOLDER_TABLES: Record<string, PgTable> = {
+  'shared.projects': projects,
+  'app1_qaqc.qaqc_report_submissions': qaqcReportSubmissions,
   'app2_lessons.lesson_learned_forms': lessonLearnedForms,
   'app3_audit.audit_schedules': auditSchedules, 'app3_audit.audit_plans': auditPlans,
   'app3_audit.audits': audits, 'app3_audit.audit_findings': auditFindings,
@@ -20,6 +22,8 @@ export const EMAIL_PLACEHOLDER_TABLES: Record<string, PgTable> = {
   'app1_qaqc.document_governance_log_entries': documentGovernanceLogEntries,
 };
 const ENTITY_TABLES: Record<string, PgTable> = {
+  'qaqc.monthly_report': qaqcReportSubmissions,
+  'qaqc.daily_report': qaqcReportSubmissions,
   'lessons.lesson_form': lessonLearnedForms,
   'audit.audit_programme': auditSchedules, 'audit.audit_schedule': auditSchedules,
   'audit.audit_plan': auditPlans, 'audit.audit': audits, 'audit.audit_finding': auditFindings,
@@ -78,6 +82,30 @@ export async function prepareCustomPlaceholderValues(database: typeof db, organi
     [record] = await database.select().from(table).where(and(eq(columns.id, event.entityId), eq(columns.organizationId, organizationId))).limit(1) as Record<string, any>[];
     record ??= {};
   }
+  // Monthly and Daily events share storage with CSAT, but never each other's values.
+  // Fill omitted snapshot fields only; explicit nulls must remain unavailable.
+  const reportType = event.eventType.startsWith('qaqc.monthly_report.') ? 'monthly'
+    : event.eventType.startsWith('qaqc.daily_report.') ? 'daily' : undefined;
+  const reportFields = reportType === 'daily'
+    ? ['reportType', 'projectId', 'createdById', 'period', 'reviewComments', 'state']
+    : ['reportType', 'projectId', 'submittedAt', 'period', 'reviewComments'];
+  if (reportType && trustedSnapshot && reportFields.some(key => record[key] === undefined)
+    && event.entityId && /^[0-9a-f-]{36}$/i.test(event.entityId)) {
+    const [saved] = await database.select().from(qaqcReportSubmissions).where(and(
+      eq(qaqcReportSubmissions.id, event.entityId), eq(qaqcReportSubmissions.organizationId, organizationId),
+      eq(qaqcReportSubmissions.reportType, reportType), isNull(qaqcReportSubmissions.deletedAt),
+    )).limit(1);
+    if (saved) record = { ...saved, ...record };
+  }
+  let reportProjectName: string | undefined;
+  if (reportType && record.reportType === reportType && typeof record.projectId === 'string'
+    && /^[0-9a-f-]{36}$/i.test(record.projectId)
+    && active.some(d => d.sourceKey === `${reportType}_report_project_name`)) {
+    const [project] = await database.select({ name: projects.name }).from(projects).where(and(
+      eq(projects.id, record.projectId), eq(projects.organizationId, organizationId), isNull(projects.deletedAt),
+    )).limit(1);
+    reportProjectName = project?.name;
+  }
   // Some events carry a partial record snapshot. Load the assignment only when
   // omitted; an explicit null means unassigned and must not use a later value.
   if (needsApprover && trustedSnapshot && record.approverId === undefined && event.entityId && /^[0-9a-f-]{36}$/i.test(event.entityId)) {
@@ -124,8 +152,31 @@ export async function prepareCustomPlaceholderValues(database: typeof db, organi
     active.some(d => d.sourceKey === 'creator_full_name') ? nameOf(creatorId) : undefined,
     needsApprover ? nameOf(record.approverId) : undefined,
   ]);
+  const dailyCreatorName = reportType === 'daily' && record.reportType === 'daily'
+    && active.some(d => d.sourceKey === 'daily_report_created_by')
+    ? await nameOf(record.createdById) : undefined;
   return (recipient: { name?: string | null; email: string }) => renderCustomPlaceholderValues(definitions, event.eventType, d => {
     const source = findSource(d.workspace, d.sourceKey)!;
+    if (source.key.startsWith('daily_report_')) {
+      if (reportType !== 'daily' || record.reportType !== 'daily') return undefined;
+      if (source.key === 'daily_report_project_name') return reportProjectName;
+      if (source.key === 'daily_report_created_by') return dailyCreatorName;
+      if (source.key === 'daily_report_send_back_comments')
+        return event.eventType === 'qaqc.daily_report.send_back' && record.state === 'sent_back' ? record.reviewComments : undefined;
+    }
+    if (source.key.startsWith('monthly_report_')) {
+      if (reportType !== 'monthly' || record.reportType !== 'monthly') return undefined;
+      if (source.key === 'monthly_report_project_name') return reportProjectName;
+      if (source.key === 'monthly_report_send_back_comments')
+        return event.eventType === 'qaqc.monthly_report.send_back' && record.state === 'sent_back' ? record.reviewComments : undefined;
+      if (source.key === 'monthly_report_period') {
+        const value = typeof record.period === 'string' ? record.period : '';
+        if (!/^\d{4}-\d{2}-01$/.test(value)) return undefined;
+        const date = new Date(`${value}T00:00:00Z`);
+        if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value) return undefined;
+        return new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(date).replace(/ (\d{4})$/, ', $1');
+      }
+    }
     if (source.origin === 'system') {
       return ({ recipient_full_name: recipient.name ?? recipient.email, recipient_email: recipient.email, actor_full_name: actorName, creator_full_name: creatorName, approver_full_name: approverName, system_name: 'QMS360' } as Record<string, unknown>)[source.key];
     }

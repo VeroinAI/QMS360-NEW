@@ -246,3 +246,31 @@ mtime_ms = 1792676532564
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:7a6ad7d9-a9e4-4447-9fd0-44c00478190b/f6044f13-297e-440b-91c9-794384bf064b/c27a6cc1-f2c2-44a6-a23d-d761f5c02482"
 storage_version_token = "1792676595300192"
 content_type = "text/html"
+
+[[outputs]]
+id = "2mpUVunpnX46KWF-nPU_8"
+uri = "file://generated-artifacts/audit-layout-samples/QMS360-Process-Audit-Layout-Sample.pptx"
+type = "slides"
+title = "Process Audit — Layout Sample (PPTX)"
+description = "12-slide file-only sample following your reference sequence. Audit details only; no project profile or project-status slides. Source report data retained for illustration."
+logical_id = "875dc92c-ff63-4c5b-bb96-849eeb4f9d9b"
+content_hash = "sha256:da6968e814bbc6cb7ecbdede88af50f0e610f03e83d9b1c1449b46a86c042498"
+size = 117375
+mtime_ms = 1794992276035
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:7a6ad7d9-a9e4-4447-9fd0-44c00478190b/875dc92c-ff63-4c5b-bb96-849eeb4f9d9b/bd8838ba-d942-40ae-ba32-872c97450c84"
+storage_version_token = "1794992331424074"
+content_type = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+
+[[outputs]]
+id = "tXYFPr4Bln_NRf9l6kM7a"
+uri = "file://generated-artifacts/audit-layout-samples/QMS360-Product-Project-Audit-Layout-Sample.pptx"
+type = "slides"
+title = "Product / Project Audit — Layout Sample (PPTX)"
+description = "14-slide file-only sample following your reference sequence, including Project Profile, Overall Project Progress, and Design & Procurement Status. No application changes."
+logical_id = "1e88ebe6-ad3d-4ae1-93b1-c9de8e9d8a5d"
+content_hash = "sha256:758775db4a8be91ff105755fe95f5be1b08f47312551f60c0d14d59032e21f8f"
+size = 127228
+mtime_ms = 1794992276199
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:7a6ad7d9-a9e4-4447-9fd0-44c00478190b/1e88ebe6-ad3d-4ae1-93b1-c9de8e9d8a5d/63fbaa67-d4c9-4ea6-b694-259ca9d0c2f9"
+storage_version_token = "1794992332896858"
+content_type = "application/vnd.openxmlformats-officedocument.presentationml.presentation"

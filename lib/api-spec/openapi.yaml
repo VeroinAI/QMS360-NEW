@@ -643,6 +643,45 @@ paths:
         "409": {description: Identity changed or link requires review}
         "422": {description: Invalid email or source identity}
         "503": {description: Drona source configuration or access unavailable}
+  /audit/admin/users/drona-import:
+    post:
+      operationId: importAuditDronaUsers
+      tags: [audit]
+      summary: Atomically import Audit users and additive single-scope role assignments
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/AuditDronaImportInput"}}}
+      responses:
+        "200": {description: Imported, content: {application/json: {schema: {$ref: "#/components/schemas/AuditDronaImportResult"}}}}
+        "422": {description: Nothing saved; all row errors, content: {application/json: {schema: {$ref: "#/components/schemas/AuditDronaImportResult"}}}}
+        "403": {description: Super Admin required}
+        "503": {description: Source or database unavailable; nothing saved}
+  /lessons/admin/users/drona-import:
+    post:
+      operationId: importLessonsDronaUsers
+      tags: [lessons]
+      summary: Atomically import Lessons users and additive single-scope role assignments
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/AuditDronaImportInput"}}}
+      responses:
+        "200": {description: Imported, content: {application/json: {schema: {$ref: "#/components/schemas/AuditDronaImportResult"}}}}
+        "422": {description: Nothing saved; all row errors, content: {application/json: {schema: {$ref: "#/components/schemas/AuditDronaImportResult"}}}}
+        "403": {description: Super Admin required}
+        "503": {description: Source or database unavailable; nothing saved}
+  /qaqc/admin/users/drona-import:
+    post:
+      operationId: importQaqcDronaUsers
+      tags: [qaqc]
+      summary: Atomically import QA/QC users and additive single-scope role assignments
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/AuditDronaImportInput"}}}
+      responses:
+        "200": {description: Imported, content: {application/json: {schema: {$ref: "#/components/schemas/AuditDronaImportResult"}}}}
+        "422": {description: Nothing saved; all row errors, content: {application/json: {schema: {$ref: "#/components/schemas/AuditDronaImportResult"}}}}
+        "403": {description: Super Admin required}
+        "503": {description: Source or database unavailable; nothing saved}
   /platform/users/{userId}/temporary-password:
     put:
       operationId: setUserTemporaryPassword
@@ -2003,6 +2042,36 @@ paths:
         "404": {description: Audit plan not found}
   /audit/plans/{id}/send-for-audit:
     post: {operationId: sendAuditPlanForExecution, tags: [audit], summary: Send an Audit Plan to Audit Execution and inform saved circulation roles, parameters: [{$ref: "#/components/parameters/Id"}], requestBody: {$ref: "#/components/requestBodies/SendAuditPlanForExecutionInput"}, responses: {"200": {description: Existing or newly created Audit Execution, content: {application/json: {schema: {$ref: "#/components/schemas/Audit"}}}}, "409": {description: Only draft or shared plans can be sent for audit}}}
+  /audit/plans/{id}/resend-options:
+    get:
+      operationId: getAuditPlanResendOptions
+      tags: [audit]
+      parameters: [{$ref: "#/components/parameters/Id"}]
+      responses:
+        "200":
+          description: Active circulation roles with previously selected roles disabled
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AuditPlanResendOptions"}
+  /audit/plans/{id}/resend:
+    post:
+      operationId: resendAuditPlan
+      tags: [audit]
+      parameters: [{$ref: "#/components/parameters/Id"}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AuditPlanResendInput"}
+      responses:
+        "202":
+          description: One combined email queued, or the same request already queued
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AuditPlanResendResult"}
+        "403": {description: Audit Plan send permission required}
+        "409": {description: Plan is not shared and approved or a role was already selected}
+        "422": {description: Invalid recipients or message}
   /audit/audits:
     get: {operationId: listAudits, tags: [audit], summary: List audits, parameters: [{$ref: "#/components/parameters/Page"}, {$ref: "#/components/parameters/Limit"}], responses: {"200": {$ref: "#/components/responses/AuditPage"}}}
     post: {operationId: createAudit, tags: [audit], summary: Create audit linked to plan, requestBody: {$ref: "#/components/requestBodies/Audit"}, responses: {"201": {description: Created}}}
@@ -2772,6 +2841,41 @@ components:
         projectId: {type: string}
         period: {type: string}
         fileBase64: {type: string}
+    AuditDronaImportRow:
+      type: object
+      required: [row, email, role, accessScope, departmentProject, designation]
+      properties:
+        row: {type: number, minimum: 2, maximum: 1001}
+        email: {type: string, maxLength: 320}
+        role: {type: string, maxLength: 500}
+        accessScope: {type: string, maxLength: 100}
+        departmentProject: {type: string, maxLength: 1000}
+        designation: {type: string, maxLength: 500}
+    AuditDronaImportInput:
+      type: object
+      required: [rows]
+      properties:
+        rows:
+          type: array
+          minItems: 1
+          maxItems: 1000
+          items: {$ref: "#/components/schemas/AuditDronaImportRow"}
+    AuditDronaImportError:
+      type: object
+      required: [row, message]
+      properties:
+        row: {type: number}
+        message: {type: string}
+    AuditDronaImportResult:
+      type: object
+      required: [imported, userCount, assignmentCount, errors]
+      properties:
+        imported: {type: boolean}
+        userCount: {type: number}
+        assignmentCount: {type: number}
+        errors:
+          type: array
+          items: {$ref: "#/components/schemas/AuditDronaImportError"}
     DronaUserSearch:
       type: object
       required: [email]
@@ -4106,6 +4210,37 @@ components:
       type: object
       required: [roleId, scopeType, scopeIds]
       properties: {roleId: {type: string}, scopeType: {type: string, enum: [organization, project, department]}, scopeIds: {type: array, items: {type: string}}}
+    AuditPlanResendRole:
+      type: object
+      required: [id, name, alreadySelected]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        alreadySelected: {type: boolean}
+    AuditPlanResendOptions:
+      type: object
+      required: [roles, subject]
+      properties:
+        roles:
+          type: array
+          items: {$ref: "#/components/schemas/AuditPlanResendRole"}
+        subject: {type: string}
+    AuditPlanResendInput:
+      type: object
+      required: [requestId, toEmails, ccEmails, roleIds, subject, message]
+      properties:
+        requestId: {type: string, minLength: 36, maxLength: 36}
+        toEmails: {type: array, maxItems: 100, items: {type: string, maxLength: 320}}
+        ccEmails: {type: array, maxItems: 100, items: {type: string, maxLength: 320}}
+        roleIds: {type: array, maxItems: 100, items: {type: string}}
+        subject: {type: string, minLength: 1, maxLength: 250}
+        message: {type: string, minLength: 1, maxLength: 10000}
+    AuditPlanResendResult:
+      type: object
+      required: [queued, alreadyQueued]
+      properties:
+        queued: {type: boolean}
+        alreadyQueued: {type: boolean}
     SendAuditPlanForExecutionInput:
       type: object
       properties:

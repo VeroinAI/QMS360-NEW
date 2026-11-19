@@ -140,6 +140,44 @@ export interface QaqcHistoricalWorkbookInput {
   fileBase64: string;
 }
 
+export interface AuditDronaImportRow {
+  /**
+     * @minimum 2
+     * @maximum 1001
+     */
+  row: number;
+  /** @maxLength 320 */
+  email: string;
+  /** @maxLength 500 */
+  role: string;
+  /** @maxLength 100 */
+  accessScope: string;
+  /** @maxLength 1000 */
+  departmentProject: string;
+  /** @maxLength 500 */
+  designation: string;
+}
+
+export interface AuditDronaImportInput {
+  /**
+     * @minItems 1
+     * @maxItems 1000
+     */
+  rows: AuditDronaImportRow[];
+}
+
+export interface AuditDronaImportError {
+  row: number;
+  message: string;
+}
+
+export interface AuditDronaImportResult {
+  imported: boolean;
+  userCount: number;
+  assignmentCount: number;
+  errors: AuditDronaImportError[];
+}
+
 export interface DronaUserSearch {
   /**
      * @minLength 3
@@ -2389,6 +2427,52 @@ export interface LessonsRoleAssignment {
   roleId: string;
   scopeType: LessonsRoleAssignmentScopeType;
   scopeIds: string[];
+}
+
+export interface AuditPlanResendRole {
+  id: string;
+  name: string;
+  alreadySelected: boolean;
+}
+
+export interface AuditPlanResendOptions {
+  roles: AuditPlanResendRole[];
+  subject: string;
+}
+
+export interface AuditPlanResendInput {
+  /**
+     * @minLength 36
+     * @maxLength 36
+     */
+  requestId: string;
+  /**
+     * @maxItems 100
+     * @items.maxLength 320
+     */
+  toEmails: string[];
+  /**
+     * @maxItems 100
+     * @items.maxLength 320
+     */
+  ccEmails: string[];
+  /** @maxItems 100 */
+  roleIds: string[];
+  /**
+     * @minLength 1
+     * @maxLength 250
+     */
+  subject: string;
+  /**
+     * @minLength 1
+     * @maxLength 10000
+     */
+  message: string;
+}
+
+export interface AuditPlanResendResult {
+  queued: boolean;
+  alreadyQueued: boolean;
 }
 
 export interface SendAuditPlanForExecutionInput {

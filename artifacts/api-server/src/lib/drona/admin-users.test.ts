@@ -110,7 +110,7 @@ describe("administrator Drona user discovery", () => {
     expect(queries[1]!.sql).not.toMatch(/\ba\.module\b/);
     expect(provision).toHaveBeenCalledWith({ execute }, "person@example.test",
       expect.objectContaining({ organizationId: org, environment: "qa" }),
-      { actorId: userId, reference: "admin:email-search" });
+      { actorId: userId, reference: "admin:email-search", moduleValue: "QMS360" });
     expect(audit).toHaveBeenCalledTimes(3);
     for (const call of audit.mock.calls) expect(call[3]).toEqual({ dispatch: false });
     expect(queries.every(query => !/INSERT|UPDATE|DELETE/i.test(query.sql))).toBe(true);

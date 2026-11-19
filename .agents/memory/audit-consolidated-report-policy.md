@@ -3,6 +3,26 @@ name: Audit consolidated report policy
 description: Completion, client template coverage, and truthful handling of missing report-only information.
 ---
 
+The user approved the separate Process and Product/Project PowerPoint layout
+samples. Process uses audit details only; Product/Project retains the project
+profile, Overall Project Progress, and Design and Procurement Status.
+Both follow: title, audit details, objective/scope/criteria/method, programme
+and participation, results, finding summary, the two project-status sections
+for Product/Project only, conforming areas, NCR, OFI, evidence, conclusion,
+and attachments. This supersedes older instructions to keep Document Control,
+the grading slide, or the CAR tracker in this consolidated PowerPoint.
+CAR workflows and separate CAR reports remain unchanged.
+
+**Why:** The user reviewed the two sample files and explicitly authorized
+implementation of their different report structures across downloads and email.
+
+**How to apply:** Select from the linked Schedule's standard audit type, with
+legacy Plan type/category fallback, not merely the presence of a project.
+Use one shared PowerPoint generation path for downloads and email attachments,
+retaining factual mappings, organization date formats and continuation pages.
+The 12/14 base-slide counts may increase for real overflow. Preserve separate
+PDF/JSON behavior; the approval was for the supplied PowerPoint samples.
+
 Consolidated Audit reports become available only after the Audit is Complete. Completing an Audit does not itself close CARs, require their closure, or freeze workspace editing. Existing Closed audits remain eligible.
 
 **Why:** The user requested a completion gate for reports, not a change to the separate corrective-action lifecycle.

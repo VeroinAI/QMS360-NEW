@@ -38,7 +38,7 @@ function record(value: unknown): RecordData {
 }
 export function auditPlanReportData(plan: RecordData, meta: RecordData, schedule: RecordData, project: RecordData | undefined,
   userNames: Map<string, string>, roleNames: Map<string, string>, timeZone: string, creatorId?: string,
-  activityLabels: ReadonlyMap<string, string> = new Map()): AuditPlanReportData {
+  activityLabels: ReadonlyMap<string, string> = new Map(), projectManagerName?: string): AuditPlanReportData {
   const name = (id: unknown) => typeof id === "string" ? mapped(userNames.get(id)) : NO_DATA;
   const names = (ids: unknown, source: Map<string, string>) => Array.isArray(ids) && ids.length
     ? ids.map(id => mapped(source.get(id))).join(", ") : NO_DATA;
@@ -93,12 +93,13 @@ export function auditPlanReportData(plan: RecordData, meta: RecordData, schedule
     project: [
       ["Project Name", mapped(project?.name)],
       ["Contract #", projectField("contractProjectNumber", ["contractNumber", "contractNo", "contract #"])],
-      ["Client", projectField("client", ["client", "clientName"])], ["Consultant", custom(fields, "consultant", "consultantName")],
+      ["Client", projectField("client", ["client", "clientName"])], ["Consultant", projectField("consultant", ["consultant", "consultantName"])],
       ["Main contractor", projectField("contractor", ["mainContractor", "mainContractorName"])],
-      ["Project Manager", custom(fields, "projectManager", "projectManagerName", "pmName")],
+      ["Project Manager", Object.prototype.hasOwnProperty.call(additional, "projectManager")
+        ? mapped(projectManagerName) : custom(fields, "projectManager", "projectManagerName", "pmName")],
       ["TCC", projectField("tcc", ["tcc", "tccDate"])], ["PAC", projectField("pac", ["pac", "pacDate"])],
-      ["FAC", projectField("fac", ["fac", "facDate"])], ["Contract Value", custom(fields, "contractValue")],
-      ["Contract Signed Date", projectField("contractSigned", ["contractSignedDate"], true)], ["PTS #", custom(fields, "ptsNumber", "ptsNo", "pts #")],
+      ["FAC", projectField("fac", ["fac", "facDate"])], ["Contract Value", projectField("contractValue", ["contractValue"])],
+      ["Contract Signed Date", projectField("contractSigned", ["contractSignedDate"], true)], ["PTS #", projectField("ptsNumber", ["ptsNumber", "ptsNo", "pts #"])],
     ],
     activities: datedActivities<RecordData>(activityRows, meta.activityDateTime).map((row: RecordData) => {
       const start = date(row.plannedStartDateTime, true), end = date(row.plannedEndDateTime, true);

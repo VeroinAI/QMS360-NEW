@@ -1208,6 +1208,132 @@ export const AddDronaUserResponse = zod.object({
 
 
 /**
+ * @summary Atomically import Audit users and additive single-scope role assignments
+ */
+export const importAuditDronaUsersBodyRowsItemRowMin = 2;
+export const importAuditDronaUsersBodyRowsItemRowMax = 1001;
+
+export const importAuditDronaUsersBodyRowsItemEmailMax = 320;
+
+export const importAuditDronaUsersBodyRowsItemRoleMax = 500;
+
+export const importAuditDronaUsersBodyRowsItemAccessScopeMax = 100;
+
+export const importAuditDronaUsersBodyRowsItemDepartmentProjectMax = 1000;
+
+export const importAuditDronaUsersBodyRowsItemDesignationMax = 500;
+
+export const importAuditDronaUsersBodyRowsMax = 1000;
+
+
+
+export const ImportAuditDronaUsersBody = zod.object({
+  "rows": zod.array(zod.object({
+  "row": zod.number().min(importAuditDronaUsersBodyRowsItemRowMin).max(importAuditDronaUsersBodyRowsItemRowMax),
+  "email": zod.string().max(importAuditDronaUsersBodyRowsItemEmailMax),
+  "role": zod.string().max(importAuditDronaUsersBodyRowsItemRoleMax),
+  "accessScope": zod.string().max(importAuditDronaUsersBodyRowsItemAccessScopeMax),
+  "departmentProject": zod.string().max(importAuditDronaUsersBodyRowsItemDepartmentProjectMax),
+  "designation": zod.string().max(importAuditDronaUsersBodyRowsItemDesignationMax)
+})).min(1).max(importAuditDronaUsersBodyRowsMax)
+})
+
+export const ImportAuditDronaUsersResponse = zod.object({
+  "imported": zod.boolean(),
+  "userCount": zod.number(),
+  "assignmentCount": zod.number(),
+  "errors": zod.array(zod.object({
+  "row": zod.number(),
+  "message": zod.string()
+}))
+})
+
+
+/**
+ * @summary Atomically import Lessons users and additive single-scope role assignments
+ */
+export const importLessonsDronaUsersBodyRowsItemRowMin = 2;
+export const importLessonsDronaUsersBodyRowsItemRowMax = 1001;
+
+export const importLessonsDronaUsersBodyRowsItemEmailMax = 320;
+
+export const importLessonsDronaUsersBodyRowsItemRoleMax = 500;
+
+export const importLessonsDronaUsersBodyRowsItemAccessScopeMax = 100;
+
+export const importLessonsDronaUsersBodyRowsItemDepartmentProjectMax = 1000;
+
+export const importLessonsDronaUsersBodyRowsItemDesignationMax = 500;
+
+export const importLessonsDronaUsersBodyRowsMax = 1000;
+
+
+
+export const ImportLessonsDronaUsersBody = zod.object({
+  "rows": zod.array(zod.object({
+  "row": zod.number().min(importLessonsDronaUsersBodyRowsItemRowMin).max(importLessonsDronaUsersBodyRowsItemRowMax),
+  "email": zod.string().max(importLessonsDronaUsersBodyRowsItemEmailMax),
+  "role": zod.string().max(importLessonsDronaUsersBodyRowsItemRoleMax),
+  "accessScope": zod.string().max(importLessonsDronaUsersBodyRowsItemAccessScopeMax),
+  "departmentProject": zod.string().max(importLessonsDronaUsersBodyRowsItemDepartmentProjectMax),
+  "designation": zod.string().max(importLessonsDronaUsersBodyRowsItemDesignationMax)
+})).min(1).max(importLessonsDronaUsersBodyRowsMax)
+})
+
+export const ImportLessonsDronaUsersResponse = zod.object({
+  "imported": zod.boolean(),
+  "userCount": zod.number(),
+  "assignmentCount": zod.number(),
+  "errors": zod.array(zod.object({
+  "row": zod.number(),
+  "message": zod.string()
+}))
+})
+
+
+/**
+ * @summary Atomically import QA/QC users and additive single-scope role assignments
+ */
+export const importQaqcDronaUsersBodyRowsItemRowMin = 2;
+export const importQaqcDronaUsersBodyRowsItemRowMax = 1001;
+
+export const importQaqcDronaUsersBodyRowsItemEmailMax = 320;
+
+export const importQaqcDronaUsersBodyRowsItemRoleMax = 500;
+
+export const importQaqcDronaUsersBodyRowsItemAccessScopeMax = 100;
+
+export const importQaqcDronaUsersBodyRowsItemDepartmentProjectMax = 1000;
+
+export const importQaqcDronaUsersBodyRowsItemDesignationMax = 500;
+
+export const importQaqcDronaUsersBodyRowsMax = 1000;
+
+
+
+export const ImportQaqcDronaUsersBody = zod.object({
+  "rows": zod.array(zod.object({
+  "row": zod.number().min(importQaqcDronaUsersBodyRowsItemRowMin).max(importQaqcDronaUsersBodyRowsItemRowMax),
+  "email": zod.string().max(importQaqcDronaUsersBodyRowsItemEmailMax),
+  "role": zod.string().max(importQaqcDronaUsersBodyRowsItemRoleMax),
+  "accessScope": zod.string().max(importQaqcDronaUsersBodyRowsItemAccessScopeMax),
+  "departmentProject": zod.string().max(importQaqcDronaUsersBodyRowsItemDepartmentProjectMax),
+  "designation": zod.string().max(importQaqcDronaUsersBodyRowsItemDesignationMax)
+})).min(1).max(importQaqcDronaUsersBodyRowsMax)
+})
+
+export const ImportQaqcDronaUsersResponse = zod.object({
+  "imported": zod.boolean(),
+  "userCount": zod.number(),
+  "assignmentCount": zod.number(),
+  "errors": zod.array(zod.object({
+  "row": zod.number(),
+  "message": zod.string()
+}))
+})
+
+
+/**
  * @summary Set or replace a user's sign-in password
  */
 export const SetUserTemporaryPasswordParams = zod.object({
@@ -9439,6 +9565,58 @@ export const SendAuditPlanForExecutionResponse = zod.object({
 }).optional(),
   "startedAt": zod.coerce.date().nullish(),
   "closedAt": zod.coerce.date().nullish()
+})
+
+
+export const GetAuditPlanResendOptionsParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const GetAuditPlanResendOptionsResponse = zod.object({
+  "roles": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "alreadySelected": zod.boolean()
+})),
+  "subject": zod.string()
+})
+
+
+export const ResendAuditPlanParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const resendAuditPlanBodyRequestIdMin = 36;
+export const resendAuditPlanBodyRequestIdMax = 36;
+
+export const resendAuditPlanBodyToEmailsItemMax = 320;
+
+export const resendAuditPlanBodyToEmailsMax = 100;
+
+export const resendAuditPlanBodyCcEmailsItemMax = 320;
+
+export const resendAuditPlanBodyCcEmailsMax = 100;
+
+export const resendAuditPlanBodyRoleIdsMax = 100;
+
+export const resendAuditPlanBodySubjectMax = 250;
+
+export const resendAuditPlanBodyMessageMax = 10000;
+
+
+
+export const ResendAuditPlanBody = zod.object({
+  "requestId": zod.string().min(resendAuditPlanBodyRequestIdMin).max(resendAuditPlanBodyRequestIdMax),
+  "toEmails": zod.array(zod.string().max(resendAuditPlanBodyToEmailsItemMax)).max(resendAuditPlanBodyToEmailsMax),
+  "ccEmails": zod.array(zod.string().max(resendAuditPlanBodyCcEmailsItemMax)).max(resendAuditPlanBodyCcEmailsMax),
+  "roleIds": zod.array(zod.string()).max(resendAuditPlanBodyRoleIdsMax),
+  "subject": zod.string().min(1).max(resendAuditPlanBodySubjectMax),
+  "message": zod.string().min(1).max(resendAuditPlanBodyMessageMax)
+})
+
+export const ResendAuditPlanResponse = zod.object({
+  "queued": zod.boolean(),
+  "alreadyQueued": zod.boolean()
 })
 
 

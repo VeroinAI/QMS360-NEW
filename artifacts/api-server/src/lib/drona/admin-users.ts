@@ -3,6 +3,7 @@ import { db } from "@workspace/db";
 import { DronaAccessError } from "./errors";
 import { dronaId } from "./ids";
 import { provisionDronaIdentity, provisionTarget, type ProvisionExecutor } from "./provisioning";
+import { dronaQmsAssignment } from "./qms-assignment";
 import { writeAuditLog } from "../workspace";
 
 function discoveryTarget(organizationId: string) {
@@ -36,7 +37,7 @@ export function normalizedDronaEmail(email: string) {
   return normalized;
 }
 
-async function candidate(tx: ProvisionExecutor, email: string, organizationId: string, lock = false) {
+export async function candidate(tx: ProvisionExecutor, email: string, organizationId: string, lock = false) {
   const target = discoveryTarget(organizationId);
   const normalized = normalizedDronaEmail(email);
   const source = await tx.execute(sql`
@@ -72,12 +73,7 @@ async function requireQmsAssignment(tx: ProvisionExecutor, externalUserId: strin
     JOIN public.project_master p ON p.project_id = m.project_id
     WHERE a.user_id = ${externalUserId}::bigint
       AND a.is_active = true AND p.is_active = true
-      AND EXISTS (
-          SELECT 1 FROM jsonb_array_elements_text(
-            CASE WHEN jsonb_typeof(to_jsonb(a.modules)) = 'array'
-              THEN to_jsonb(a.modules) ELSE '[]'::jsonb END
-          ) AS assigned(value) WHERE lower(btrim(assigned.value)) = lower(${moduleValue})
-      )
+      AND ${dronaQmsAssignment(moduleValue)}
     LIMIT 1
   `);
   if (!eligible.rows.length) {
@@ -104,7 +100,9 @@ export async function addDronaAdminUser(input: {
       throw new DronaAccessError(409, "The Drona identity changed. Search again before adding this user.");
     }
     const identity = await provisionDronaIdentity(tx, found.email, found.target, {
-      actorId: input.actorId, reference: "admin:email-search",
+      actorId: input.actorId, reference: "admin:email-search", 
+      // null when DRONA_REQUIRE_QMS_MODULE=false: no module-scoped project filter.
+      moduleValue: found.target.moduleValue ?? undefined,
     });
     for (const app of ["qaqc", "lessons", "audit"] as const) {
       await writeAuditLog(tx, app, {

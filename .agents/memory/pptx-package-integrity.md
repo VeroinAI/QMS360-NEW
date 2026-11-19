@@ -3,6 +3,15 @@ name: PowerPoint package integrity
 description: DrawingML child ordering and pristine template cloning for valid Audit Report exports.
 ---
 
+Preserve conventional default namespaces when serializing OOXML package
+relationship files and `[Content_Types].xml`, rather than generated `ns0` prefixes.
+
+**Why:** File-only Audit layout samples passed ZIP and XML parsing but LibreOffice
+refused to load them until package metadata used its conventional default namespaces.
+
+**How to apply:** After programmatic package edits, open/render the resulting file
+with an Office reader; XML well-formedness alone does not establish compatibility.
+
 Keep DrawingML paragraph properties in schema order: optional paragraph
 properties first, then text runs/fields/breaks, and optional end-paragraph
 properties last. A well-formed XML document is not necessarily valid PowerPoint

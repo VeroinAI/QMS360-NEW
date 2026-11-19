@@ -32,6 +32,7 @@ import { getDailyOpening, assertDailyOpeningDate } from "../lib/qaqc-daily-histo
 import { dailyDashboard, dayBefore } from "../lib/qaqc-consolidated-daily";
 import { monthlyDashboard } from "../lib/qaqc-consolidated-monthly";
 import { loadDashboardCrossModules } from "../lib/qaqc-dashboard-cross-modules";
+import { qaqcProjectTeam } from "../lib/qaqc-project-team";
 import {
   buildMonthlyAssessment, calculateReport, subtractReportSnapshot, validateReportData, DAILY_DOCUMENT_TYPES, DAILY_REJECTED_SUBMISSION_TYPES, type CsatReportComputed, type DailyReportComputed,
   type MonthlyReportComputed, type ReportType,
@@ -676,6 +677,10 @@ router.get("/context", reportPermission((req) => typeFor(req), "select"), asyncH
         selectedApproverIds.add(id);
     }
   }
+  // CSAT uses the role selections in Project Master, not legacy direct-user settings.
+  const csatTeam = type === "csat"
+    ? await qaqcProjectTeam(org(req), isObject(project.customFields.qmsAdditionalData) ? project.customFields.qmsAdditionalData : {})
+    : null;
   const result = {
     ...resultBase,
     editableSections: type === "monthly" ? await monthlySectionAccess(req, projectId) : undefined,
@@ -684,9 +689,11 @@ router.get("/context", reportPermission((req) => typeFor(req), "select"), asyncH
     masterData: { ...resultBase.masterData, auditPrefill: auditPrefill.filter((item) => !!item.auditDate) },
     projectDetails: {
       costCentre: project.customFields.costCentre ?? project.customFields.cost_centre ?? null,
-      pmName: allUsers.find((u) => u.id === userId(settings, "pmId"))?.fullName ?? null,
-      peName: allUsers.find((u) => u.id === userId(settings, "peId"))?.fullName ?? null,
-      dcName: allUsers.find((u) => u.id === userId(settings, "dcId"))?.fullName ?? null,
+      ...(csatTeam ?? {
+        pmName: allUsers.find((u) => u.id === userId(settings, "pmId"))?.fullName ?? null,
+        peName: allUsers.find((u) => u.id === userId(settings, "peId"))?.fullName ?? null,
+        dcName: allUsers.find((u) => u.id === userId(settings, "dcId"))?.fullName ?? null,
+      }),
     },
     baseline: { ...baseline, previousPeriod: type === "daily" && !dailyPreviousAvailable ? null : last?.period ?? null,
       ...(type === "daily" ? { dailyPreviousAvailable, lastSubmittedPeriod: latestDaily?.period ?? null,
