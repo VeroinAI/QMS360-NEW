@@ -234,6 +234,7 @@ export const emailEventRules = sharedSchema.table("email_event_rules", {
   createdByUserId: uuid("created_by_user_id").references(() => users.id),
   recipientMode: text("recipient_mode").notNull().default("all_users"),
   recipientConfig: jsonb("recipient_config").$type<{
+    reminderDays?: number;
     roleName?: string;
     roleNames?: string[];
     ccRoleNames?: string[];

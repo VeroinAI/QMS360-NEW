@@ -61,6 +61,7 @@
 - [Audit Team Lead marker](audit-team-lead-marker.md) — marker is not a general action grant; legacy pending CAR reviews retain the assigned Lead workflow.
 - [CAR approval policy](car-approval-policy.md) — explicit independent CAR roles; preserve legacy pending Lead reviews and close routed responses only after final acceptance.
 - [Audit Program Manager marker](audit-program-manager-marker.md) — permits only post-approval Team Lead changes on scoped Audit Schedules, not general edit or approval.
+- [Missing Audit Plan reminders](audit-plan-reminder-policy.md) — exact tenant-local lead time, no linked plan even in draft, scoped programme leads, at most once per planned start date.
 - [Audit Schedule data-entry scope](audit-schedule-data-entry-scope.md) — legacy Audit “Create / edit” grants are schedule-only; do not turn them into global Audit write rights.
 - [Audit module access](audit-module-access.md) — module grants are additive; narrow global grants explicitly and preserve Programme creation, approval levels and assignment scope.
 - [Application settings navigation](application-settings-navigation.md) — each application's Settings pages retain that application's sidebar, including Audit.

@@ -570,6 +570,7 @@ export const EmailEventRuleRecipientMode = {
   project_role: 'project_role',
   linked_approver: 'linked_approver',
   linked_creator: 'linked_creator',
+  audit_reminder_participants: 'audit_reminder_participants',
 } as const;
 
 export type EmailCcRecipientMode = typeof EmailCcRecipientMode[keyof typeof EmailCcRecipientMode];
@@ -656,6 +657,12 @@ export const EmailRecipientConfigReportAttachmentsItem = {
 export type EmailRecipientConfigBodyRichText = { [key: string]: unknown } | null;
 
 export interface EmailRecipientConfig {
+  /**
+     * Calendar days before the individual audit's planned start
+     * @minimum 1
+     * @maximum 365
+     */
+  reminderDays?: number;
   ccRecipient?: EmailCcRecipient;
   roleName?: string;
   roleNames?: string[];
@@ -720,6 +727,7 @@ export const EmailEventRuleInputRecipientMode = {
   project_role: 'project_role',
   linked_approver: 'linked_approver',
   linked_creator: 'linked_creator',
+  audit_reminder_participants: 'audit_reminder_participants',
 } as const;
 
 export interface EmailEventRuleInput {

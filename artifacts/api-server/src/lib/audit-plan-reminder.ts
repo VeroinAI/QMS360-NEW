@@ -1,0 +1,186 @@
+import { and, asc, eq, inArray, isNull, notExists, sql } from "drizzle-orm";
+import {
+  auditAuditLogEntries, auditPermissions, auditPlans, auditSchedules, auditUserWorkspaceRoles,
+  auditWorkspaceRolePermissions, auditWorkspaceRoles, db, emailEventRules, organizations, organizationSettings, projects, users,
+} from "@workspace/db";
+import {
+  AUDIT_PLAN_REMINDER_ACTION, AUDIT_PLAN_REMINDER_DAYS, AUDIT_PLAN_REMINDER_EVENT, plannedDate, validAuditPlanReminderDays,
+} from "@workspace/field-controls";
+import { auditDepartmentId } from "./audit-department-scope";
+import { auditeeAssignmentMatches, type ParticipantContext } from "./audit-participant-scope";
+import { enqueueEmail } from "./email-queue";
+import { logger } from "./logger";
+import { roleDepartments } from "./role-departments";
+
+type Schedule = typeof auditSchedules.$inferSelect;
+type ScheduleDetails = {
+  programme?: boolean; parentId?: string; plannedStartDate?: string; plannedEndDate?: string;
+  feasibilityDecision?: string; teamLeadIds?: string[]; qaqcReference?: string; auditNumber?: string;
+  departmentProject?: string;
+};
+type Rule = typeof emailEventRules.$inferSelect;
+const PROGRAM_MANAGER = "audit_program_manager";
+const TEAM_LEAD = "audit_team_lead";
+const PARTICIPANTS = "audit_reminder_participants";
+const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+
+function details(status: string): ScheduleDetails {
+  try { return JSON.parse(status) ?? {}; } catch { return {}; }
+}
+
+/** Calendar arithmetic uses the tenant's local day, not elapsed 24-hour periods. */
+export function auditReminderDueDate(now: Date, timeZone: string, days: number): string | null {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23",
+  }).formatToParts(now);
+  const get = (name: string) => parts.find(part => part.type === name)!.value;
+  if (Number(get("hour")) < 9) return null;
+  const date = new Date(`${get("year")}-${get("month")}-${get("day")}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+export function auditPlanReminderEligible(row: Pick<Schedule, "status" | "workflowState" | "deletedAt">, due: string, hasPlan: boolean) {
+  const meta = details(row.status);
+  return !hasPlan && !row.deletedAt && row.workflowState === "approved" && !meta.programme
+    && !!meta.parentId && meta.feasibilityDecision !== "cancelled" && plannedDate(meta.plannedStartDate) === due;
+}
+
+type ScopedRecipient = Parameters<typeof auditeeAssignmentMatches>[0] & { id: string; email: string; name: string; permission: string };
+export function auditPlanReminderRecipients(rows: ScopedRecipient[], context: ParticipantContext, programmeLeadIds: readonly string[]) {
+  const leads = new Set(programmeLeadIds);
+  const scoped = rows.filter(row => auditeeAssignmentMatches(row, context) && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(row.email?.trim() ?? ""));
+  const managers = scoped.filter(row => row.permission === PROGRAM_MANAGER);
+  const teamLeads = scoped.filter(row => row.permission === TEAM_LEAD && leads.has(row.id));
+  return !managers.length || !teamLeads.length ? [] : [...new Map([...managers, ...teamLeads]
+    .map(user => [user.email.trim().toLowerCase(), { email: user.email.trim(), name: user.name }])).values()];
+}
+
+async function sendReminder(rule: Rule, scheduleId: string, due: string, days: number, departments: Awaited<ReturnType<typeof roleDepartments>>) {
+  const org = rule.organizationId;
+  await db.transaction(async tx => {
+    // Same lock as Audit Plan creation: recheck absence under the lock before queueing.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${org}), hashtext(${scheduleId}))`);
+    const [schedule] = await tx.select().from(auditSchedules).where(and(
+      eq(auditSchedules.id, scheduleId), eq(auditSchedules.organizationId, org),
+    )).for("update");
+    if (!schedule || !auditPlanReminderEligible(schedule, due, false)) return;
+    const [plan] = await tx.select({ id: auditPlans.id }).from(auditPlans).where(and(
+      eq(auditPlans.organizationId, org), eq(auditPlans.auditScheduleId, scheduleId), isNull(auditPlans.deletedAt),
+    )).limit(1);
+    if (plan) return;
+
+    const [prior] = await tx.select({ id: auditAuditLogEntries.id }).from(auditAuditLogEntries).where(and(
+      eq(auditAuditLogEntries.organizationId, org), eq(auditAuditLogEntries.entityType, "audit_schedule"),
+      eq(auditAuditLogEntries.entityId, scheduleId), eq(auditAuditLogEntries.action, AUDIT_PLAN_REMINDER_ACTION),
+      sql`${auditAuditLogEntries.after}->>'plannedStartDate' = ${due}`,
+    )).limit(1);
+    if (prior) return;
+
+    const [current] = await tx.select().from(emailEventRules).where(and(
+      eq(emailEventRules.id, rule.id), eq(emailEventRules.organizationId, org),
+      eq(emailEventRules.eventType, AUDIT_PLAN_REMINDER_EVENT), isNull(emailEventRules.deletedAt),
+    )).limit(1);
+    if (!current?.enabled || current.recipientMode !== PARTICIPANTS || (current.recipientConfig?.reminderDays ?? AUDIT_PLAN_REMINDER_DAYS) !== days) return;
+    const meta = details(schedule.status);
+    if (!meta.parentId || !UUID.test(meta.parentId)) return;
+    const [parent] = await tx.select().from(auditSchedules).where(and(
+      eq(auditSchedules.id, meta.parentId), eq(auditSchedules.organizationId, org), isNull(auditSchedules.deletedAt),
+    )).limit(1);
+    const programme = parent && details(parent.status);
+    if (!programme?.programme || !Array.isArray(programme.teamLeadIds)) return;
+    const departmentId = !schedule.projectId ? auditDepartmentId(meta.departmentProject, departments) : null;
+    const context: ParticipantContext = { projectIds: schedule.projectId ? [schedule.projectId] : [],
+      process: !schedule.projectId, departmentId };
+    const members = await tx.select({ id: users.id, email: users.email, name: users.fullName, permission: auditPermissions.key,
+      projectIds: auditUserWorkspaceRoles.projectIds, departmentIds: auditUserWorkspaceRoles.departmentIds,
+      businessUnitIds: auditUserWorkspaceRoles.businessUnitIds }).from(auditUserWorkspaceRoles)
+      .innerJoin(auditWorkspaceRoles, and(eq(auditWorkspaceRoles.id, auditUserWorkspaceRoles.workspaceRoleId),
+        eq(auditWorkspaceRoles.organizationId, org), eq(auditWorkspaceRoles.status, "active"), isNull(auditWorkspaceRoles.deletedAt)))
+      .innerJoin(auditWorkspaceRolePermissions, and(eq(auditWorkspaceRolePermissions.workspaceRoleId, auditWorkspaceRoles.id),
+        eq(auditWorkspaceRolePermissions.organizationId, org), isNull(auditWorkspaceRolePermissions.deletedAt)))
+      .innerJoin(auditPermissions, and(eq(auditPermissions.id, auditWorkspaceRolePermissions.permissionId),
+        eq(auditPermissions.organizationId, org), inArray(auditPermissions.key, [PROGRAM_MANAGER, TEAM_LEAD]), isNull(auditPermissions.deletedAt)))
+      .innerJoin(users, and(eq(users.id, auditUserWorkspaceRoles.userId), eq(users.organizationId, org),
+        eq(users.accessStatus, "active"), isNull(users.deletedAt)))
+      .where(and(eq(auditUserWorkspaceRoles.organizationId, org),
+        eq(auditUserWorkspaceRoles.status, "active"), isNull(auditUserWorkspaceRoles.deletedAt)));
+    const recipients = auditPlanReminderRecipients(members, context, programme.teamLeadIds);
+    if (!recipients.length) {
+      logger.warn({ organizationId: org, scheduleId }, "Missing Audit Plan reminder has no eligible Program Manager or Team Lead");
+      return;
+    }
+
+    const [project] = schedule.projectId ? await tx.select({ name: projects.name }).from(projects).where(and(
+      eq(projects.id, schedule.projectId), eq(projects.organizationId, org), isNull(projects.deletedAt),
+    )).limit(1) : [];
+    const source = project?.name ?? departments.find(department => department.id === departmentId)?.name;
+    const reference = meta.qaqcReference || meta.auditNumber;
+    const subject = `Audit Plan not created: ${schedule.title.replace(/[\r\n]+/g, " ")}`;
+    const text = [
+      "An Audit Plan has not been created for the approved audit below.",
+      `Audit: ${schedule.title}`, reference && `Audit reference: ${reference}`, source && `Project / Department: ${source}`,
+      `Planned start: ${due}`, meta.plannedEndDate && `Planned end: ${meta.plannedEndDate}`,
+      "Please create the Audit Plan in QMS360 → QMS Audit → Plans.",
+    ].filter(Boolean).join("\n");
+    const { queued } = await enqueueEmail(tx as unknown as typeof db, {
+      organizationId: org, recipientIds: [], recipients, subject, text,
+      ruleTemplate: current.recipientConfig,
+      templateValues: { system_name: "QMS360", audit_name: schedule.title, audit_schedule_name: schedule.title,
+        record_name: schedule.title, record_reference: reference, audit_start_date: due, audit_end_date: meta.plannedEndDate },
+      placeholderEvent: { eventType: AUDIT_PLAN_REMINDER_EVENT, entityId: scheduleId,
+        record: { ...schedule, title: schedule.title, auditScheduleId: scheduleId } },
+      context: { kind: "email_event_rule", app: "audit", eventType: AUDIT_PLAN_REMINDER_EVENT, entityId: scheduleId, ruleId: current.id },
+    });
+    if (queued) await tx.insert(auditAuditLogEntries).values({
+      organizationId: org, action: AUDIT_PLAN_REMINDER_ACTION, entityType: "audit_schedule",
+      entityId: scheduleId, after: { plannedStartDate: due, ruleId: current.id, queuedRecipients: queued },
+    });
+  });
+}
+
+let running = false;
+export async function runAuditPlanReminders(now = new Date(), organizationId?: string) {
+  if (running) return;
+  running = true;
+  try {
+    const rows = await db.select({ rule: emailEventRules, timeZone: sql<string>`coalesce(${organizationSettings.timezone}, ${organizations.timezone})` })
+      .from(emailEventRules).innerJoin(organizations, and(eq(organizations.id, emailEventRules.organizationId), isNull(organizations.deletedAt)))
+      .leftJoin(organizationSettings, and(eq(organizationSettings.organizationId, emailEventRules.organizationId), isNull(organizationSettings.deletedAt)))
+      .where(and(eq(emailEventRules.eventType, AUDIT_PLAN_REMINDER_EVENT), isNull(emailEventRules.deletedAt),
+        isNull(emailEventRules.createdByUserId), eq(emailEventRules.recipientMode, PARTICIPANTS),
+        organizationId ? eq(emailEventRules.organizationId, organizationId) : undefined))
+      .orderBy(asc(emailEventRules.priority), asc(emailEventRules.createdAt), asc(emailEventRules.id));
+    const seen = new Set<string>();
+    for (const { rule, timeZone } of rows) {
+      const org = rule.organizationId;
+      if (seen.has(org)) continue;
+      seen.add(org);
+      const days = rule.recipientConfig?.reminderDays ?? AUDIT_PLAN_REMINDER_DAYS;
+      if (!rule.enabled || !validAuditPlanReminderDays(days)) continue;
+      try {
+        const due = auditReminderDueDate(now, timeZone, days);
+        if (!due) continue;
+        const candidates = await db.select().from(auditSchedules).where(and(
+          eq(auditSchedules.organizationId, org), eq(auditSchedules.workflowState, "approved"), isNull(auditSchedules.deletedAt),
+          // Legacy rows can contain non-JSON status. Prefilter as text, then verify the parsed date.
+          sql`${auditSchedules.status} like ${`%${due}%`}`,
+          notExists(db.select({ id: auditPlans.id }).from(auditPlans).where(and(
+            eq(auditPlans.organizationId, org), eq(auditPlans.auditScheduleId, auditSchedules.id), isNull(auditPlans.deletedAt),
+          ))),
+        ));
+        const eligible = candidates.filter(row => auditPlanReminderEligible(row, due, false));
+        if (!eligible.length) continue;
+        const departments = eligible.some(row => !row.projectId) ? await roleDepartments(org) : [];
+        for (const schedule of eligible) {
+          await sendReminder(rule, schedule.id, due, days, departments).catch(error =>
+            logger.error({ error, organizationId: org, scheduleId: schedule.id }, "Missing Audit Plan reminder failed"));
+        }
+      } catch (error) {
+        logger.error({ error, organizationId: org }, "Could not evaluate missing Audit Plan reminders");
+      }
+    }
+  } finally {
+    running = false;
+  }
+}

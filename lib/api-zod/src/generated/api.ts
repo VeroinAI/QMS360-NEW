@@ -16037,6 +16037,8 @@ export const MarkAuditNotificationReadResponse = zod.void()
 
 
 export const listEmailRulesResponseEventTypeRegExp = new RegExp('^[a-z0-9_-]+\\.[a-z0-9_-]+\\.[a-z0-9_-]+$');
+export const listEmailRulesResponseRecipientConfigReminderDaysMax = 365;
+
 export const listEmailRulesResponseRecipientConfigCcRecipientUserIdRegExp = new RegExp('^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$');
 export const listEmailRulesResponseRecipientConfigCcRecipientNameMax = 200;
 
@@ -16071,8 +16073,9 @@ export const ListEmailRulesResponseItem = zod.object({
   "priority": zod.number(),
   "eventType": zod.string().regex(listEmailRulesResponseEventTypeRegExp),
   "createdByUserId": zod.string().nullish(),
-  "recipientMode": zod.enum(['all_users', 'internal_user', 'external_email', 'workspace_role', 'project_members', 'project_role', 'linked_approver', 'linked_creator']),
+  "recipientMode": zod.enum(['all_users', 'internal_user', 'external_email', 'workspace_role', 'project_members', 'project_role', 'linked_approver', 'linked_creator', 'audit_reminder_participants']),
   "recipientConfig": zod.object({
+  "reminderDays": zod.number().min(1).max(listEmailRulesResponseRecipientConfigReminderDaysMax).optional().describe('Calendar days before the individual audit\'s planned start'),
   "ccRecipient": zod.object({
   "mode": zod.enum(['all_users', 'internal_user', 'external_email', 'workspace_role', 'project_members', 'project_role', 'linked_approver', 'linked_creator']),
   "userId": zod.string().regex(listEmailRulesResponseRecipientConfigCcRecipientUserIdRegExp).optional(),
@@ -16104,6 +16107,8 @@ export const ListEmailRulesResponse = zod.array(ListEmailRulesResponseItem)
 export const createEmailRuleBodyPriorityMin = 0;
 
 export const createEmailRuleBodyEventTypeRegExp = new RegExp('^[a-z0-9_-]+\\.[a-z0-9_-]+\\.[a-z0-9_-]+$');
+export const createEmailRuleBodyRecipientConfigReminderDaysMax = 365;
+
 export const createEmailRuleBodyRecipientConfigCcRecipientUserIdRegExp = new RegExp('^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$');
 export const createEmailRuleBodyRecipientConfigCcRecipientNameMax = 200;
 
@@ -16136,8 +16141,9 @@ export const CreateEmailRuleBody = zod.object({
   "priority": zod.number().min(createEmailRuleBodyPriorityMin),
   "eventType": zod.string().regex(createEmailRuleBodyEventTypeRegExp),
   "createdByUserId": zod.string().nullish(),
-  "recipientMode": zod.enum(['all_users', 'internal_user', 'external_email', 'workspace_role', 'project_members', 'project_role', 'linked_approver', 'linked_creator']),
+  "recipientMode": zod.enum(['all_users', 'internal_user', 'external_email', 'workspace_role', 'project_members', 'project_role', 'linked_approver', 'linked_creator', 'audit_reminder_participants']),
   "recipientConfig": zod.object({
+  "reminderDays": zod.number().min(1).max(createEmailRuleBodyRecipientConfigReminderDaysMax).optional().describe('Calendar days before the individual audit\'s planned start'),
   "ccRecipient": zod.object({
   "mode": zod.enum(['all_users', 'internal_user', 'external_email', 'workspace_role', 'project_members', 'project_role', 'linked_approver', 'linked_creator']),
   "userId": zod.string().regex(createEmailRuleBodyRecipientConfigCcRecipientUserIdRegExp).optional(),
@@ -16164,6 +16170,8 @@ export const CreateEmailRuleBody = zod.object({
 })
 
 export const createEmailRuleResponseEventTypeRegExp = new RegExp('^[a-z0-9_-]+\\.[a-z0-9_-]+\\.[a-z0-9_-]+$');
+export const createEmailRuleResponseRecipientConfigReminderDaysMax = 365;
+
 export const createEmailRuleResponseRecipientConfigCcRecipientUserIdRegExp = new RegExp('^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$');
 export const createEmailRuleResponseRecipientConfigCcRecipientNameMax = 200;
 
@@ -16198,8 +16206,9 @@ export const CreateEmailRuleResponse = zod.object({
   "priority": zod.number(),
   "eventType": zod.string().regex(createEmailRuleResponseEventTypeRegExp),
   "createdByUserId": zod.string().nullish(),
-  "recipientMode": zod.enum(['all_users', 'internal_user', 'external_email', 'workspace_role', 'project_members', 'project_role', 'linked_approver', 'linked_creator']),
+  "recipientMode": zod.enum(['all_users', 'internal_user', 'external_email', 'workspace_role', 'project_members', 'project_role', 'linked_approver', 'linked_creator', 'audit_reminder_participants']),
   "recipientConfig": zod.object({
+  "reminderDays": zod.number().min(1).max(createEmailRuleResponseRecipientConfigReminderDaysMax).optional().describe('Calendar days before the individual audit\'s planned start'),
   "ccRecipient": zod.object({
   "mode": zod.enum(['all_users', 'internal_user', 'external_email', 'workspace_role', 'project_members', 'project_role', 'linked_approver', 'linked_creator']),
   "userId": zod.string().regex(createEmailRuleResponseRecipientConfigCcRecipientUserIdRegExp).optional(),
@@ -16234,6 +16243,8 @@ export const UpdateEmailRuleParams = zod.object({
 export const updateEmailRuleBodyPriorityMin = 0;
 
 export const updateEmailRuleBodyEventTypeRegExp = new RegExp('^[a-z0-9_-]+\\.[a-z0-9_-]+\\.[a-z0-9_-]+$');
+export const updateEmailRuleBodyRecipientConfigReminderDaysMax = 365;
+
 export const updateEmailRuleBodyRecipientConfigCcRecipientUserIdRegExp = new RegExp('^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$');
 export const updateEmailRuleBodyRecipientConfigCcRecipientNameMax = 200;
 
@@ -16266,8 +16277,9 @@ export const UpdateEmailRuleBody = zod.object({
   "priority": zod.number().min(updateEmailRuleBodyPriorityMin),
   "eventType": zod.string().regex(updateEmailRuleBodyEventTypeRegExp),
   "createdByUserId": zod.string().nullish(),
-  "recipientMode": zod.enum(['all_users', 'internal_user', 'external_email', 'workspace_role', 'project_members', 'project_role', 'linked_approver', 'linked_creator']),
+  "recipientMode": zod.enum(['all_users', 'internal_user', 'external_email', 'workspace_role', 'project_members', 'project_role', 'linked_approver', 'linked_creator', 'audit_reminder_participants']),
   "recipientConfig": zod.object({
+  "reminderDays": zod.number().min(1).max(updateEmailRuleBodyRecipientConfigReminderDaysMax).optional().describe('Calendar days before the individual audit\'s planned start'),
   "ccRecipient": zod.object({
   "mode": zod.enum(['all_users', 'internal_user', 'external_email', 'workspace_role', 'project_members', 'project_role', 'linked_approver', 'linked_creator']),
   "userId": zod.string().regex(updateEmailRuleBodyRecipientConfigCcRecipientUserIdRegExp).optional(),
@@ -16294,6 +16306,8 @@ export const UpdateEmailRuleBody = zod.object({
 })
 
 export const updateEmailRuleResponseEventTypeRegExp = new RegExp('^[a-z0-9_-]+\\.[a-z0-9_-]+\\.[a-z0-9_-]+$');
+export const updateEmailRuleResponseRecipientConfigReminderDaysMax = 365;
+
 export const updateEmailRuleResponseRecipientConfigCcRecipientUserIdRegExp = new RegExp('^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$');
 export const updateEmailRuleResponseRecipientConfigCcRecipientNameMax = 200;
 
@@ -16328,8 +16342,9 @@ export const UpdateEmailRuleResponse = zod.object({
   "priority": zod.number(),
   "eventType": zod.string().regex(updateEmailRuleResponseEventTypeRegExp),
   "createdByUserId": zod.string().nullish(),
-  "recipientMode": zod.enum(['all_users', 'internal_user', 'external_email', 'workspace_role', 'project_members', 'project_role', 'linked_approver', 'linked_creator']),
+  "recipientMode": zod.enum(['all_users', 'internal_user', 'external_email', 'workspace_role', 'project_members', 'project_role', 'linked_approver', 'linked_creator', 'audit_reminder_participants']),
   "recipientConfig": zod.object({
+  "reminderDays": zod.number().min(1).max(updateEmailRuleResponseRecipientConfigReminderDaysMax).optional().describe('Calendar days before the individual audit\'s planned start'),
   "ccRecipient": zod.object({
   "mode": zod.enum(['all_users', 'internal_user', 'external_email', 'workspace_role', 'project_members', 'project_role', 'linked_approver', 'linked_creator']),
   "userId": zod.string().regex(updateEmailRuleResponseRecipientConfigCcRecipientUserIdRegExp).optional(),
@@ -16368,6 +16383,8 @@ export const ReorderEmailRulesBody = zod.object({
 })
 
 export const reorderEmailRulesResponseEventTypeRegExp = new RegExp('^[a-z0-9_-]+\\.[a-z0-9_-]+\\.[a-z0-9_-]+$');
+export const reorderEmailRulesResponseRecipientConfigReminderDaysMax = 365;
+
 export const reorderEmailRulesResponseRecipientConfigCcRecipientUserIdRegExp = new RegExp('^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$');
 export const reorderEmailRulesResponseRecipientConfigCcRecipientNameMax = 200;
 
@@ -16402,8 +16419,9 @@ export const ReorderEmailRulesResponseItem = zod.object({
   "priority": zod.number(),
   "eventType": zod.string().regex(reorderEmailRulesResponseEventTypeRegExp),
   "createdByUserId": zod.string().nullish(),
-  "recipientMode": zod.enum(['all_users', 'internal_user', 'external_email', 'workspace_role', 'project_members', 'project_role', 'linked_approver', 'linked_creator']),
+  "recipientMode": zod.enum(['all_users', 'internal_user', 'external_email', 'workspace_role', 'project_members', 'project_role', 'linked_approver', 'linked_creator', 'audit_reminder_participants']),
   "recipientConfig": zod.object({
+  "reminderDays": zod.number().min(1).max(reorderEmailRulesResponseRecipientConfigReminderDaysMax).optional().describe('Calendar days before the individual audit\'s planned start'),
   "ccRecipient": zod.object({
   "mode": zod.enum(['all_users', 'internal_user', 'external_email', 'workspace_role', 'project_members', 'project_role', 'linked_approver', 'linked_creator']),
   "userId": zod.string().regex(reorderEmailRulesResponseRecipientConfigCcRecipientUserIdRegExp).optional(),
@@ -16631,6 +16649,8 @@ export const SimulateEmailRuleBody = zod.object({
 })
 
 export const simulateEmailRuleResponseRuleOneEventTypeRegExp = new RegExp('^[a-z0-9_-]+\\.[a-z0-9_-]+\\.[a-z0-9_-]+$');
+export const simulateEmailRuleResponseRuleOneRecipientConfigReminderDaysMax = 365;
+
 export const simulateEmailRuleResponseRuleOneRecipientConfigCcRecipientUserIdRegExp = new RegExp('^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$');
 export const simulateEmailRuleResponseRuleOneRecipientConfigCcRecipientNameMax = 200;
 
@@ -16667,8 +16687,9 @@ export const SimulateEmailRuleResponse = zod.object({
   "priority": zod.number(),
   "eventType": zod.string().regex(simulateEmailRuleResponseRuleOneEventTypeRegExp),
   "createdByUserId": zod.string().nullish(),
-  "recipientMode": zod.enum(['all_users', 'internal_user', 'external_email', 'workspace_role', 'project_members', 'project_role', 'linked_approver', 'linked_creator']),
+  "recipientMode": zod.enum(['all_users', 'internal_user', 'external_email', 'workspace_role', 'project_members', 'project_role', 'linked_approver', 'linked_creator', 'audit_reminder_participants']),
   "recipientConfig": zod.object({
+  "reminderDays": zod.number().min(1).max(simulateEmailRuleResponseRuleOneRecipientConfigReminderDaysMax).optional().describe('Calendar days before the individual audit\'s planned start'),
   "ccRecipient": zod.object({
   "mode": zod.enum(['all_users', 'internal_user', 'external_email', 'workspace_role', 'project_members', 'project_role', 'linked_approver', 'linked_creator']),
   "userId": zod.string().regex(simulateEmailRuleResponseRuleOneRecipientConfigCcRecipientUserIdRegExp).optional(),
