@@ -10976,6 +10976,16 @@ export const SaveAuditReportDetailsResponse = zod.object({
 
 
 /**
+ * @summary Download the Word attendance register for an individual audit
+ */
+export const DownloadAuditAttendanceRegisterParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const DownloadAuditAttendanceRegisterResponse = zod.unknown()
+
+
+/**
  * @summary Download completed Audit report using the original PowerPoint template
  */
 export const DownloadAuditReportPptxParams = zod.object({

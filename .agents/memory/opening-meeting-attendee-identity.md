@@ -34,3 +34,14 @@ Recorded empty attendance and absent attendance evidence are different.
 **How to apply:** Show “None” for a recorded empty difference, but a missing-data
 indicator when either meeting's attendance has not been recorded. Closing drafts
 can preview the difference only after attendance is present or being entered.
+
+The Audit Workspace attendance download uses the supplied Word form, including
+its branding and tables. Unmapped fields read exactly “To be mapped”.
+
+**Why:** The register records attendance rather than planned participation or
+profile signature availability.
+
+**How to apply:** Use the saved Opening and Closing Meeting attendees, deduplicate
+by identity, and use team membership to group recorded participants. Do not
+treat a scheduled participant as present or copy a stored profile signature
+into the register as evidence of signing.

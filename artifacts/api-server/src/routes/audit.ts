@@ -96,6 +96,7 @@ import { actionableFinding, carAuditContext, carContext, carJson, carRegister, c
 import { carWordReportData } from "../lib/car-word-report-data";
 import { carReviewers, submitCarApproval, canReviewCar, reviewCarApproval, eligibleCarReviewers, carApprovalSummary, type CarApprovalState } from "../lib/car-approval";
 import { CAR_WORD_MIME, renderCarWordReport } from "../lib/car-word-report";
+import { ATTENDANCE_REGISTER_MIME, attendanceIdentities, isAttendanceUserId, renderAuditAttendanceRegister } from "../lib/audit-attendance-register";
 
 import { captureCarSignature, checklistSignatureStatus } from "../lib/car-signature-evidence";
 
@@ -148,8 +149,11 @@ for (const [path, module] of auditModules) {
 }
 function auditExportGuard(module: string) {
   return asyncHandler(async (req, _res, next) => {
-    const isExport = req.method === "GET" && (
-      req.path.endsWith("/report.pdf") || req.path.endsWith("/report.docx") || req.path.endsWith("/report/pdf") || req.path.endsWith("/report/pptx") || (module === "plans" && /^\/[^/]+\/report\/?$/.test(req.path))
+    const isAttendance = module === "audits" && /^\/[^/]+\/attendance-register\.docx\/?$/i.test(req.path);
+    const isExport = (req.method === "HEAD" && isAttendance) || req.method === "GET" && (
+      req.path.endsWith("/report.pdf") || req.path.endsWith("/report.docx") || req.path.endsWith("/report/pdf") || req.path.endsWith("/report/pptx")
+      || isAttendance
+      || (module === "plans" && /^\/[^/]+\/report\/?$/.test(req.path))
       || String(req.query.format ?? "").toLowerCase() === "csv"
       || req.accepts(["json", "text/csv"]) === "text/csv"
     );
@@ -4742,6 +4746,42 @@ router.get("/audits/:id/report", asyncHandler(async (req, res) => {
     ...s.fields.map(f => ({ section: s.title, field: f.label, value: f.value })),
     ...s.tables.flatMap(t => t.rows.map(row => ({ section: s.title, field: t.title, value: t.columns.map((column, i) => `${column}: ${row[i] ?? ""}`).join(" | ") }))),
   ]))) res.json({ ...payload, sections });
+}));
+router.get("/audits/:id/attendance-register.docx", asyncHandler(async (req, res) => {
+  const id = String(req.params.id);
+  const org = actor(req).organizationId;
+  const [audit] = await db.select().from(audits).where(and(active(audits, org), eq(audits.id, id)));
+  if (!audit) throw new HttpError(404, "Audit not found");
+  const meta = auditMeta(audit);
+  const attendees = attendanceIdentities(meta.openingMeeting, meta.closingMeeting);
+  const userIds = attendees.filter(isAttendanceUserId);
+  const [[plan], [project], persons] = await Promise.all([
+    audit.auditPlanId ? db.select().from(auditPlans).where(and(active(auditPlans, org), eq(auditPlans.id, audit.auditPlanId))) : [],
+    audit.projectId ? db.select({ name: projects.name, customFields: projects.customFields }).from(projects)
+      .where(and(active(projects, org), eq(projects.id, audit.projectId))) : [],
+    userIds.length ? db.select({ id: users.id, name: users.fullName, designation: users.designation }).from(users)
+      .where(and(eq(users.organizationId, org), inArray(users.id, userIds))) : [],
+  ]);
+  const [schedule] = plan?.auditScheduleId ? await db.select().from(auditSchedules)
+    .where(and(active(auditSchedules, org), eq(auditSchedules.id, plan.auditScheduleId))) : [];
+  const planData = plan ? planMeta(plan) : {};
+  const scheduleData = schedule && !isProgramme(schedule) ? scheduleMeta(schedule) : {};
+  const departments = !audit.projectId && scheduleData.departmentProject ? await roleDepartments(org) : [];
+  const department = departments.find(item => item.id === auditDepartmentId(scheduleData.departmentProject, departments));
+  const bytes = await renderAuditAttendanceRegister({
+    title: meta.title || planData.auditTitle, auditTypes: scheduleData.auditTypes?.length ? scheduleData.auditTypes : planData.auditTypes,
+    auditNumber: scheduleData.auditNumber,
+    start: planData.startDateTime || scheduleData.plannedStartDate || plan?.auditDate,
+    end: planData.endDateTime || scheduleData.plannedEndDate || plan?.auditDate,
+    location: scheduleData.location, project, department,
+    attendees, auditTeamIds: [planData.leadAuditorId, ...(plan?.teamMemberIds ?? []), ...(scheduleData.teamLeadIds ?? [])]
+      .filter((person): person is string => !!person),
+    people: new Map(persons.map(person => [person.id.toLowerCase(), person])),
+  });
+  res.setHeader("Content-Type", ATTENDANCE_REGISTER_MIME);
+  res.setHeader("Cache-Control", "private, no-store");
+  res.setHeader("Content-Disposition", `attachment; filename="audit-attendance-register-${audit.id}.docx"`);
+  res.send(bytes);
 }));
 router.get("/audits/:id/report/pptx", asyncHandler(async (req, res) => {
   const bytes = await auditExecutionEmailReport(actor(req).organizationId, String(req.params.id), "pptx");

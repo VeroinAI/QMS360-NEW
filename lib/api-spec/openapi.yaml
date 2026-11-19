@@ -2115,6 +2115,16 @@ paths:
       responses:
         "200": {description: Updated audit, content: {application/json: {schema: {$ref: "#/components/schemas/Audit"}}}}
         "422": {description: Invalid report details}
+  /audit/audits/{id}/attendance-register.docx:
+    get:
+      operationId: downloadAuditAttendanceRegister
+      tags: [audit]
+      summary: Download the Word attendance register for an individual audit
+      parameters: [{$ref: "#/components/parameters/Id"}]
+      responses:
+        "200": {description: Word attendance register, content: {application/vnd.openxmlformats-officedocument.wordprocessingml.document: {schema: {type: string, format: binary}}}}
+        "403": {description: Audit read and export permission required}
+        "404": {description: Audit not found}
   /audit/audits/{id}/report/pptx:
     get:
       operationId: downloadAuditReportPptx

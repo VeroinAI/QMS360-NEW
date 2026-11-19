@@ -23707,6 +23707,83 @@ export const useSaveAuditReportDetails = <TError = ErrorType<void>,
       return useMutation(getSaveAuditReportDetailsMutationOptions(options));
     }
 
+export const getDownloadAuditAttendanceRegisterUrl = (id: string,) => {
+
+
+
+
+  return `/api/audit/audits/${id}/attendance-register.docx`
+}
+
+/**
+ * @summary Download the Word attendance register for an individual audit
+ */
+export const downloadAuditAttendanceRegister = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<Blob> => {
+
+  return customFetch<Blob>(getDownloadAuditAttendanceRegisterUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getDownloadAuditAttendanceRegisterQueryKey = (id: string,) => {
+    return [
+    `/api/audit/audits/${id}/attendance-register.docx`
+    ] as const;
+    }
+
+
+export const getDownloadAuditAttendanceRegisterQueryOptions = <TData = Awaited<ReturnType<typeof downloadAuditAttendanceRegister>>, TError = ErrorType<void>>(id: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof downloadAuditAttendanceRegister>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getDownloadAuditAttendanceRegisterQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof downloadAuditAttendanceRegister>>> = ({ signal }) => downloadAuditAttendanceRegister(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof downloadAuditAttendanceRegister>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type DownloadAuditAttendanceRegisterQueryResult = NonNullable<Awaited<ReturnType<typeof downloadAuditAttendanceRegister>>>
+export type DownloadAuditAttendanceRegisterQueryError = ErrorType<void>
+
+
+/**
+ * @summary Download the Word attendance register for an individual audit
+ */
+
+export function useDownloadAuditAttendanceRegister<TData = Awaited<ReturnType<typeof downloadAuditAttendanceRegister>>, TError = ErrorType<void>>(
+ id: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof downloadAuditAttendanceRegister>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getDownloadAuditAttendanceRegisterQueryOptions(id,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
 export const getDownloadAuditReportPptxUrl = (id: string,) => {
 
 
