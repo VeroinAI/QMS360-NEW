@@ -3,9 +3,9 @@ name: Audit schedule register policy
 description: Individual-audit register semantics and preservation of annual programme management.
 ---
 
-The Schedules landing register represents individual child audits, while annual programme management must remain available separately. A register redesign is not a change to the programme approval model or permission grants.
+The user asked to remove the cross-programme Audit Register tab from the Schedules landing page. The landing page opens Annual programmes directly; keep individual child audits inside each programme.
 
-**Why:** The requested Audit Type, Audit Category, Project/Department and Location columns describe individual audits, not the annual parent programmes that previously occupied the landing page.
+**Why:** The removal applies to the landing-page tab, not to the child audit lists or programme workflows.
 
 **How to apply:** Preserve programme creation, navigation and existing approval/actions when changing the register. Apply register filters across all authorized results before paginating; filtering only the currently loaded page omits valid matches.
 

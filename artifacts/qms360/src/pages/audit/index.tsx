@@ -22,7 +22,7 @@ import { buildExecutionRow, EMPTY_EXECUTION_FILTERS, filterExecutionRows, hasMis
 import { ExecutionRegisterFilters, ExecutionRegisterTable, useExecutionRegister } from "./execution-register-view";
 import { PlanRegisterFilters, PlanRegisterTable, usePlanRegister } from "./plan-register-view";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, Redirect, Route, Switch, useLocation, useParams, useSearch } from "wouter";
+import { Link, Redirect, Route, Switch, useLocation, useParams } from "wouter";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   useGetAuditPlanNumberPreview,
@@ -1213,37 +1213,6 @@ function Programmes() {
         {item.id !== "legacy" && <Button size="icon" variant="ghost" aria-label={`Delete ${item.title}`} title={item.workflowState === "Approved" ? "Approved audit schedules cannot be deleted" : item.childCount > 0 ? "Audit schedules with child audits cannot be deleted" : "Delete audit schedule"} disabled={!permissions.can("schedules", "delete") || item.workflowState === "Approved" || item.childCount > 0 || remove.isPending} onClick={() => window.confirm("Delete this audit schedule?") && remove.mutate({ id: item.id }, { onSuccess: () => done("Audit schedule deleted"), onError: e => toast({ title: "Unable to delete audit schedule", description: errorText(e), variant: "destructive" }) })}><Trash2 className="size-4"/></Button>}
       </div></TableCell></TableRow>)}
     </TableBody></Table><CardContent><Pager page={page} total={query.data?.total ?? 0} onPage={setPage} /></CardContent></Card>}
-  </div>;
-}
-
-function AuditSchedulesLanding() {
-  const [location, setLocation] = useLocation();
-  const search = useSearch();
-  const view = new URLSearchParams(search).get("view") === "programmes" ? "programmes" : "register";
-  return <Tabs value={view} onValueChange={next => setLocation(next === "programmes" ? `${location}?view=programmes` : location)} className="space-y-5">
-    <TabsList><TabsTrigger value="register" data-testid="tab-audit-register">Audit register</TabsTrigger><TabsTrigger value="programmes" data-testid="tab-annual-programmes">Annual programmes</TabsTrigger></TabsList>
-    <TabsContent value="register"><AuditRegister onManageProgrammes={() => setLocation(`${location}?view=programmes`)}/></TabsContent>
-    <TabsContent value="programmes"><Programmes/></TabsContent>
-  </Tabs>;
-}
-
-function AuditRegister({ onManageProgrammes }: { onManageProgrammes: () => void }) {
-  const register = useScheduleRegister();
-  const [page, setPage] = useState(1);
-  const [filters, setFiltersState] = useState<RegisterFilters>(EMPTY_FILTERS);
-  const [displaying, setDisplaying] = useState<AuditSchedule>();
-  const all = register.schedules.data;
-  const filtered = useMemo(() => filterSchedules(all ?? [], filters, register.lookups), [all, filters, register.lookups]);
-  const paged = paginate(filtered, page, PAGE_SIZE);
-  return <div className="space-y-5">
-    <PageHeader title="Audit schedules" description="Every audit you are authorised to see, across all annual programmes" action={<Button variant="outline" onClick={onManageProgrammes} data-testid="button-manage-programmes">Manage annual programmes</Button>}/>
-    <Dialog open={!!displaying} onOpenChange={isOpen => !isOpen && setDisplaying(undefined)}><DialogContent className="max-h-[90vh] max-w-4xl overflow-y-auto">{displaying && <ScheduleDisplay schedule={displaying} onClose={() => setDisplaying(undefined)}/>}</DialogContent></Dialog>
-    {!register.loading && !register.error && <ScheduleRegisterFilters items={all ?? []} filters={filters} onChange={next => { setFiltersState(next); setPage(1); }} lookups={register.lookups} typeLabels={register.typeLabels} categoryLabels={register.categoryLabels} masterErrors={register.masterErrors}/>}
-    {register.error ? <Card className="border-destructive"><CardContent className="flex flex-col items-center gap-3 py-10 text-center text-destructive"><p>{errorText(register.error)}</p><Button variant="outline" onClick={() => void register.schedules.refetch()}>Retry</Button></CardContent></Card> : <State loading={register.loading} error={null} empty={!paged.rows.length} label={all?.length ? "No audits match these filters." : "No audits scheduled yet. Create an annual programme to add audits."}/>}
-    {paged.rows.length > 0 && <Card className="overflow-hidden"><ScheduleRegisterTable rows={paged.rows} lookups={register.lookups} typeLabels={register.typeLabels} categoryLabels={register.categoryLabels}
-      renderTitle={item => <><Button variant="link" className="h-auto p-0 text-left font-semibold" onClick={() => setDisplaying(item)} data-testid={`button-display-${item.id}`}>{item.title}</Button><div className="text-xs"><Link className="text-muted-foreground underline-offset-2 hover:underline" href={`/audit/schedules/${item.parentId ?? "legacy"}?focusSchedule=${item.id}`}>Open in programme</Link></div></>}
-      renderStatus={item => <div className="flex flex-wrap gap-1"><Badge variant={workflowTone(item.workflowState)}>{item.workflowState}</Badge><FeasibilityBadge decision={item.feasibilityDecision}/></div>}/>
-      <CardContent><Pager page={paged.page} total={filtered.length} onPage={setPage}/></CardContent></Card>}
   </div>;
 }
 
@@ -2462,7 +2431,7 @@ export function AuditRoutes() {
     <Route path="/audit" component={Dashboard}/>
     <Route path="/audit/my-actions" component={MyActions}/>
     <Route path="/audit/schedules/:parentId" component={Schedules}/>
-    <Route path="/audit/schedules" component={AuditSchedulesLanding}/>
+    <Route path="/audit/schedules" component={Programmes}/>
     <Route path="/audit/plans/:id" component={PlanDetail}/>
     <Route path="/audit/plans" component={Plans}/>
     <Route path="/audit/audits/:id/report" component={AuditReportPage}/>
