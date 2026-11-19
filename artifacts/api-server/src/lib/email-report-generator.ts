@@ -13,6 +13,7 @@ export async function generateEmailReport(organizationId: string, request: Email
     || typeof request.entityId !== "string" || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(request.entityId)) {
     throw new Error("Invalid event-specific email report request");
   }
+  const attendance = request.selection === "audit_attendance_register_docx";
   const format = request.selection.endsWith("_pptx") ? "pptx" : "pdf";
   const bytes = await withOrganizationDateFormat(organizationId, async () => {
     if (request.selection === "lesson_pdf") {
@@ -34,10 +35,12 @@ export async function generateEmailReport(organizationId: string, request: Email
         throw new Error("Email event does not match the QA/QC report type");
       return exportQaqcEmailReportPdf(report, request.selection === "qaqc_dashboard_pdf" ? "dashboard" : "report");
     }
-    const { auditPlanEmailPdf, auditScheduleEmailPdf, auditExecutionEmailReport } = await import("../routes/audit");
-    if (request.selection === "audit_plan_pdf") return auditPlanEmailPdf(organizationId, request.entityId);
-    if (request.selection === "audit_schedule_pdf") return auditScheduleEmailPdf(organizationId, request.entityId);
-    return auditExecutionEmailReport(organizationId, request.entityId, format);
+    const audit = await import("../routes/audit");
+    if (attendance) return audit.auditAttendanceRegisterDocx(organizationId, request.entityId);
+    if (request.selection === "audit_plan_pdf") return audit.auditPlanEmailPdf(organizationId, request.entityId);
+    if (request.selection === "audit_schedule_pdf") return audit.auditScheduleEmailPdf(organizationId, request.entityId);
+    return audit.auditExecutionEmailReport(organizationId, request.entityId, format);
   });
-  return storeEmailReportAttachment(organizationId, `${request.selection}-${request.entityId}`, Buffer.from(bytes), format);
+  const name = attendance ? "audit-attendance-register" : request.selection;
+  return storeEmailReportAttachment(organizationId, `${name}-${request.entityId}`, Buffer.from(bytes), attendance ? "docx" : format);
 }

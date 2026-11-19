@@ -32,7 +32,7 @@ export function EmailRuleAttachmentEditor({ eventType, value, onChange }: {
     </DropdownMenu>
     <p className="text-xs text-muted-foreground">{options.length
       ? 'Select one or more reports. All selected reports are generated from the triggering record and attached to the same email. No attachment clears the selection.'
-      : eventType ? 'This event has no standalone PDF or PowerPoint report. Its email will be sent without an attachment.'
-        : 'Select an event to see its available PDF or PowerPoint reports.'}</p>
+      : eventType ? 'This event has no standalone report. Its email will be sent without an attachment.'
+        : 'Select an event to see its available reports.'}</p>
   </div>;
 }

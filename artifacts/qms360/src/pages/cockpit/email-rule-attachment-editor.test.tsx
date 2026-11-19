@@ -14,10 +14,9 @@ describe('Email Rule report attachment selector', () => {
     expect(html).not.toContain('Audit Plan');
     expect(html).not.toContain('Completed Audit report');
   });
-  it('offers both PDF and PowerPoint for a completed Audit event', () => {
-    const html = render('audit.audit.complete', ['audit_report_pdf', 'audit_report_pptx']);
-    expect(html).toContain('Completed Audit report (PDF)');
-    expect(html).toContain('Completed Audit report (PowerPoint)');
+  it.each(['complete', 'approve_report', 'approved_final', 'send_back_report'])('supports selecting the Word attendance register for %s', action => {
+    const html = render(`audit.audit.${action}`, ['audit_report_pdf', 'audit_report_pptx', 'audit_attendance_register_docx']);
+    expect(html).toContain('Completed Audit report (PDF), Completed Audit report (PowerPoint), Attendance Register (Word)');
     expect(html).not.toContain('Lesson Learned form');
   });
   it('shows No attachment when the selection is empty', () => {
@@ -40,8 +39,13 @@ describe('Email Rule report attachment selector', () => {
   });
   it('does not offer reports from other modules or unsupported events', () => {
     const html = render('qaqc.workspace_role.update');
-    expect(html).toContain('no standalone PDF or PowerPoint report');
+    expect(html).toContain('no standalone report');
     expect(html).not.toContain('value="lesson_pdf"');
     expect(html).not.toContain('value="audit_report_pptx"');
+  });
+  it('does not retain the selection when editing an unrelated Audit Plan event', () => {
+    const html = render('audit.audit_plan.send_for_audit', ['audit_attendance_register_docx']);
+    expect(html).toContain('No attachment');
+    expect(html).not.toContain('Attendance Register');
   });
 });

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readFile } from "node:fs/promises";
 
 const { storeObject, getObject, removeObject } = vi.hoisted(() => ({
   storeObject: vi.fn(),
@@ -51,6 +52,20 @@ describe("email PDF attachments", () => {
     await expect(storeEmailPdfAttachment("org", "record", Buffer.from("not a PDF"))).rejects.toThrow("must contain a PDF");
     await expect(storeEmailPdfAttachment("org", "record", Buffer.alloc(10 * 1024 * 1024 + 1))).rejects.toThrow("10 MB or smaller");
     expect(storeObject).not.toHaveBeenCalled();
+  });
+
+  it("stores, loads and cleans up a DOCX with Word MIME and tenant isolation", async () => {
+    const mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+    const bytes = await readFile(new URL("../assets/audit-attendance-template.docx", import.meta.url));
+    const metadata = await storeEmailReportAttachment("org", "audit-attendance-register", bytes, "docx");
+    expect(metadata).toMatchObject({ filename: "audit-attendance-register.docx", contentType: mime, objectPath: expect.stringMatching(/\.docx$/) });
+    getObject.mockResolvedValueOnce(new Response(bytes, { headers: { "content-type": mime } }));
+    expect((await loadEmailPdfAttachments("org", [metadata]))[0]).toEqual({ filename: metadata.filename, contentType: mime, content: bytes });
+    await expect(loadEmailPdfAttachments("another-org", [metadata])).rejects.toThrow("invalid private object path");
+    await expect(loadEmailPdfAttachments("org", [{ ...metadata, objectPath: metadata.objectPath.replace(/\.docx$/, ".pptx") }]))
+      .rejects.toThrow("format does not match");
+    await removeEmailPdfAttachment("org", metadata.objectPath);
+    expect(removeObject).toHaveBeenCalledWith(metadata.objectPath);
   });
 
   it("loads only private organization PDFs with the expected MIME type and size", async () => {

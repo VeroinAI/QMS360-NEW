@@ -1,5 +1,5 @@
 /** Server/client allowlist: never accept file paths or arbitrary report URLs. */
-export type EmailReportId = "lesson_pdf" | "qaqc_report_pdf" | "qaqc_dashboard_pdf" | "audit_schedule_pdf" | "audit_plan_pdf" | "audit_report_pdf" | "audit_report_pptx";
+export type EmailReportId = "lesson_pdf" | "qaqc_report_pdf" | "qaqc_dashboard_pdf" | "audit_schedule_pdf" | "audit_plan_pdf" | "audit_report_pdf" | "audit_report_pptx" | "audit_attendance_register_docx";
 export function emailReportOptions(eventType: string): Array<{ value: EmailReportId; label: string }> {
   const [app, entity, action] = eventType.split(".");
   if (!action || action === "delete") return [];
@@ -24,6 +24,7 @@ export function emailReportOptions(eventType: string): Array<{ value: EmailRepor
     return [
       { value: "audit_report_pdf", label: "Completed Audit report (PDF)" },
       { value: "audit_report_pptx", label: "Completed Audit report (PowerPoint)" },
+      { value: "audit_attendance_register_docx", label: "Attendance Register (Word)" },
     ];
   return [];
 }

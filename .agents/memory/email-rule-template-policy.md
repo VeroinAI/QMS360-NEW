@@ -124,3 +124,13 @@ Daily Report custom placeholders cover Project Name, Report Date, Created By and
 **Why:** The user approved these four sources after the project-based report and undefined department source were explained.
 
 **How to apply:** Report Date means the selected report date, not creation/submission time. Created By means the original creator, not the current actor. Restrict comments to Daily Send Back, isolate Daily from Monthly/CSAT, and leave creation/activation and Email Rule edits to administrators.
+
+Audit completion and report-review rules can include the same Word Attendance
+Register offered in the Audit Workspace, optionally alongside other reports.
+
+**Why:** The user requested this as a selectable attachment, not an automatic
+change to existing rules or recipient audiences.
+
+**How to apply:** Use the triggering individual audit, the workspace renderer,
+and the existing private attachment queue and retry behavior. Do not offer it
+for Programme, Schedule, Plan or CAR events.

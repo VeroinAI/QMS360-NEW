@@ -4747,9 +4747,7 @@ router.get("/audits/:id/report", asyncHandler(async (req, res) => {
     ...s.tables.flatMap(t => t.rows.map(row => ({ section: s.title, field: t.title, value: t.columns.map((column, i) => `${column}: ${row[i] ?? ""}`).join(" | ") }))),
   ]))) res.json({ ...payload, sections });
 }));
-router.get("/audits/:id/attendance-register.docx", asyncHandler(async (req, res) => {
-  const id = String(req.params.id);
-  const org = actor(req).organizationId;
+export async function auditAttendanceRegisterDocx(org: string, id: string) {
   const [audit] = await db.select().from(audits).where(and(active(audits, org), eq(audits.id, id)));
   if (!audit) throw new HttpError(404, "Audit not found");
   const meta = auditMeta(audit);
@@ -4778,7 +4776,7 @@ router.get("/audits/:id/attendance-register.docx", asyncHandler(async (req, res)
       throw new HttpError(502, "An attendee’s profile signature could not be loaded. Please retry the attendance register download.");
     }
   }
-  const bytes = await renderAuditAttendanceRegister({
+  return renderAuditAttendanceRegister({
     title: meta.title || planData.auditTitle, auditTypes: scheduleData.auditTypes?.length ? scheduleData.auditTypes : planData.auditTypes,
     auditNumber: scheduleData.auditNumber,
     start: planData.startDateTime || scheduleData.plannedStartDate || plan?.auditDate,
@@ -4788,9 +4786,13 @@ router.get("/audits/:id/attendance-register.docx", asyncHandler(async (req, res)
       .filter((person): person is string => !!person),
     people,
   });
+}
+router.get("/audits/:id/attendance-register.docx", asyncHandler(async (req, res) => {
+  const id = String(req.params.id);
+  const bytes = await auditAttendanceRegisterDocx(actor(req).organizationId, id);
   res.setHeader("Content-Type", ATTENDANCE_REGISTER_MIME);
   res.setHeader("Cache-Control", "private, no-store");
-  res.setHeader("Content-Disposition", `attachment; filename="audit-attendance-register-${audit.id}.docx"`);
+  res.setHeader("Content-Disposition", `attachment; filename="audit-attendance-register-${id}.docx"`);
   res.send(bytes);
 }));
 router.get("/audits/:id/report/pptx", asyncHandler(async (req, res) => {
