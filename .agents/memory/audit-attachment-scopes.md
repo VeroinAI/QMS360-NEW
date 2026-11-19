@@ -17,5 +17,6 @@ with that value, not a separate Additional Documents record.
 entry form.
 
 **How to apply:** Use checklist Clause, Audit Area, Description and linked
-Evidence. Do not delete previously saved manual entries or change report
-mappings when modifying this tile alone.
+Evidence. The PowerPoint's “Areas verified as conforming” slide uses the same
+rows and retains its headers and blank grid when empty. Keep prior manual data
+and its PDF/JSON mappings intact.

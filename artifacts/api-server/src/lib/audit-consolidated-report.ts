@@ -1,7 +1,8 @@
 import { formatDate, formatDateInTimeZone } from "@workspace/spreadsheet-dates";
 import { validFindingDate } from "./car-dates";
 import { auditReportDetailGroups, datedActivities, plannedDate, type AuditReportDetailsData } from "@workspace/field-controls";
-import { fillAuditPptxWorkbookFields, recordedGoodPractice } from "./audit-pptx-workbook-fields";
+import { fillAuditPptxWorkbookFields } from "./audit-pptx-workbook-fields";
+import { CONFORMING_HEADERS } from "./audit-pptx-conforming-layout";
 import { meetingAttendeeLabel, notRepresentedClosingAttendees, NOT_REPRESENTED_CLOSING } from "@workspace/field-controls";
 
 type Row = Record<string, any>;
@@ -22,6 +23,7 @@ export function buildConsolidatedAuditReport(input: {
   pptxWorkbookMappings?: boolean;
   pptxProcessOwnerNames?: string[];
   pptxActionTakerNames?: Map<string, string>;
+  pptxAuditAreaLabels?: Map<string, string>;
   generatedAt?: Date;
 }): ReportSectionData[] {
   const { audit, plan, project, names, roleNames, evidence, legacyFindings, cars } = input;
@@ -180,12 +182,23 @@ export function buildConsolidatedAuditReport(input: {
   designProcurement.tables.push({ title: "Procurement", columns: ["Item", "Count"], rows: procurementRows.map(row => [value(row.label), value(row.value)]) });
   fields(designProcurement, [["Design comment", documents.designRemarks], ["Procurement comment", documents.procurementRemarks]]);
   const conforming = section("conforming", "Areas verified as conforming and good practices");
+  if (input.pptxWorkbookMappings) {
+    const evidenceNames = new Map(evidence.map(file => [file.id, file.fileName]));
+    conforming.tables.push({
+      title: "Conforming and Good Practices", columns: CONFORMING_HEADERS,
+      rows: checklist.filter(row => row.source !== "finding" && row.auditFinding === "Good Practices")
+        .map(row => [value(row.clause), value(input.pptxAuditAreaLabels?.get(row.auditArea) ?? row.auditArea),
+          value(row.description || row.notes),
+          (row.evidenceIds ?? []).map((id: string) => evidenceNames.get(id) || "File unavailable").join("\n") || missing]),
+    });
+  } else {
   conforming.tables.push({ title: "Conforming areas", columns: ["Area / process", "What was verified", "Record / evidence reference"],
     rows: checklist.filter(row => /^(pass|conform|satisfactory|compliant)$/i.test(row.result ?? "") && !row.auditFinding)
       .map(row => [value(row.auditArea), value(row.description ?? row.question), (row.evidenceIds ?? []).map((id: string) => value(evidence.find(e => e.id === id)?.fileName)).join(", ") || missing]) });
   conforming.tables.push({ title: "Good practices and positive observations", columns: ["Area / process", "What was verified and found conforming", "Record / evidence reference", "Reference number"],
-    rows: (documents.goodPractices ?? []).filter((row: Row) => !input.pptxWorkbookMappings || recordedGoodPractice(row))
+    rows: (documents.goodPractices ?? [])
       .map((row: Row) => [value(row.areaProcess), value(row.verifiedConforming), value(row.evidenceReference), value(row.referenceNumber)]) });
+  }
   const register = (key: string, title: string, items: Row[]) => {
     const s = section(key, title);
     const ofiPptx = input.pptxWorkbookMappings && key === "ofi";

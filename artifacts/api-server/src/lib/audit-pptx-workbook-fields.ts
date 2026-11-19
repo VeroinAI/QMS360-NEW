@@ -5,11 +5,6 @@ import { mappedText, PPTX_EMPTY, PPTX_UNMAPPED } from "./audit-pptx-mapping";
 
 type Row = Record<string, any>;
 
-/** Ignore unused form rows before missing cells are converted to report placeholders. */
-export const recordedGoodPractice = (row: Row) =>
-  ["areaProcess", "verifiedConforming", "evidenceReference", "referenceNumber"]
-    .some(key => row[key] != null && String(row[key]).trim() !== "");
-
 /** PPTX-only enrichment. Explicit live-source mappings override stale report-detail values. */
 export function fillAuditPptxWorkbookFields(sections: ReportSectionData[], input: {
   audit: Row; plan?: Row | null; schedule?: Row | null; project?: Row | null;
@@ -90,15 +85,6 @@ export function fillAuditPptxWorkbookFields(sections: ReportSectionData[], input
     else for (const row of progress.rows) {
       const source = progressRows.find((source: string[]) => source[0] === row[0]);
       if (source) row.forEach((value, index) => { if (empty(value) && !empty(source[index])) row[index] = source[index]!; });
-    }
-  }
-  const conforming = sections.find(section => section.key === "conforming")?.tables[0];
-  if (conforming) {
-    const practices = (documents.goodPractices ?? []).filter(recordedGoodPractice).map((row: Row) => [
-      row.areaProcess, row.verifiedConforming, row.evidenceReference,
-    ].map(value => empty(value) ? "Not recorded" : String(value)));
-    for (const row of practices) {
-      if (!conforming.rows.some(existing => existing.join("\0") === row.join("\0"))) conforming.rows.push(row);
     }
   }
   const tracker = sections.find(section => section.key === "corrective-actions")?.tables[0];

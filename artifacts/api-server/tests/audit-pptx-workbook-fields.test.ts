@@ -126,7 +126,7 @@ describe("Audit Report Conditions workbook: missing PPTX fields only", () => {
   });
   it("maps conforming records and resolves CAR references and grades through linked checklist findings", () => {
     const mapped = auditPptxMappings(build());
-    expect(mapped.get(10)!.tables[0]).toEqual([["Design", "Actual verified practice", "Record X"]]);
+    expect(mapped.get(10)!.tables[0]).toEqual([]);
     expect(mapped.get(15)!.tables[0]![0]!.slice(0, 4)).toEqual(["-", "-", "Moderate", "Actual root cause"]);
   });
   it("uses the independently issued CAR number", () => {

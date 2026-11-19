@@ -17,6 +17,7 @@ const build = (goodPractices: Record<string, string>[] = [], checklist: Record<s
     audit: { title: "Audit", checklist, additionalDocuments: { goodPractices } },
     legacyFindings: [], cars: [], evidence: [{ id: "file", fileName: "Verified record.pdf" }],
     names: new Map(), roleNames: new Map(), pptxWorkbookMappings,
+    pptxAuditAreaLabels: new Map([["area-key", "Checklist area"]]),
   });
 
 /** Read presentation order rather than physical part numbers: earlier tables may continue. */
@@ -55,8 +56,8 @@ function checkPackage(files: Record<string, Uint8Array>) {
 
 describe("Conforming areas actual-row PowerPoint rendering", () => {
   it.each([0, 1, 3, 5, 6, 13])("retains exactly %i recorded rows in order, with no unused slots", async count => {
-    const data = build(Array.from({ length: count }, (_, i) => ({
-      areaProcess: `Area ${i}`, verifiedConforming: `Verified ${i}`, evidenceReference: `Record ${i}`, referenceNumber: `GP-${i}`,
+    const data = build([], Array.from({ length: count }, (_, i) => ({
+      clause: `Clause ${i}`, auditArea: `Area ${i}`, description: `Verified ${i}`, auditFinding: "Good Practices", evidenceIds: ["file"],
     })));
     // Force earlier continuations so locating the section cannot rely on its displayed page number.
     data.find(s => s.key === "non-conformities")!.tables[0]!.rows = [];
@@ -73,7 +74,6 @@ describe("Conforming areas actual-row PowerPoint rendering", () => {
       .find(pic => pic.getElementsByTagNameNS(P, "cNvPr")[0]?.getAttribute("id") === "7")!;
     expect(tick.getElementsByTagNameNS(P, "cNvPr")[0]!.getAttribute("name")).toBe("Image 0");
     expect(tick.getElementsByTagNameNS(A, "blip")[0]!.getAttributeNS(R, "embed")).toBe("rId3");
-    const originalStyles = Array.from(original.getElementsByTagNameNS(A, "tcPr")).map(n => n.toString());
     for (const [page, doc] of docs.entries()) {
       for (const id of ["5", "6", "7", "8", "9"]) {
         expect(Array.from(doc.getElementsByTagNameNS(P, "cNvPr")).some(n => n.getAttribute("id") === id)).toBe(false);
@@ -89,18 +89,22 @@ describe("Conforming areas actual-row PowerPoint rendering", () => {
       expect(number.getElementsByTagNameNS(A, "t")[0]!.textContent).toBe(String(firstConformingPage + page));
       const table = doc.getElementsByTagNameNS(A, "tbl")[0]!;
       const rows = Array.from(table.getElementsByTagNameNS(A, "tr"));
-      expect(rows).toHaveLength(1 + Math.min(5, Math.max(0, count - page * 5)));
+      expect(rows).toHaveLength(1 + (count ? Math.min(5, Math.max(0, count - page * 5)) : 5));
       const frame = doc.getElementsByTagNameNS(P, "graphicFrame")[0]!;
       expect(Number(frame.getElementsByTagNameNS(A, "ext")[0]!.getAttribute("cy")))
         .toBe(rows.reduce((sum, row) => sum + Number(row.getAttribute("h")), 0));
-      expect(Array.from(table.getElementsByTagNameNS(A, "tcPr")).map(n => n.toString()))
-        .toEqual(originalStyles.slice(0, rows.length * 3));
+      expect(Array.from(table.getElementsByTagNameNS(A, "gridCol")).reduce((sum, col) => sum + Number(col.getAttribute("w")), 0))
+        .toBe(Number(frame.getElementsByTagNameNS(A, "ext")[0]!.getAttribute("cx")));
+      expect(Array.from(rows[0]!.getElementsByTagNameNS(A, "t")).map(t => t.textContent))
+        .toEqual(["Clause Reference", "Audit Area", "Description", "Evidence"]);
+      expect(rows.every(row => row.getElementsByTagNameNS(A, "tc").length === 4)).toBe(true);
       actual.push(...rows.slice(1).map(row => Array.from(row.getElementsByTagNameNS(A, "tc"))
         .map(cell => Array.from(cell.getElementsByTagNameNS(A, "t")).map(t => t.textContent).join(""))));
       expect(text(doc)).not.toContain("No CAR responses");
       expect(text(doc)).not.toContain(PPTX_UNMAPPED);
     }
-    expect(actual).toEqual(Array.from({ length: count }, (_, i) => [`Area ${i}`, `Verified ${i}`, `Record ${i}`]));
+    expect(actual).toEqual(count ? Array.from({ length: count }, (_, i) => [`Clause ${i}`, `Area ${i}`, `Verified ${i}`, "Verified record.pdf"])
+      : Array.from({ length: 5 }, () => ["", "", "", ""]));
     if (!count) expect(text(docs[0]!)).not.toMatch(/good practices|positive observations/i);
     else expect(text(docs[0]!)).not.toContain("Good practices and positive observations");
     for (const [name, originalBytes] of Object.entries(templateFiles)) {
@@ -120,7 +124,7 @@ describe("Conforming areas actual-row PowerPoint rendering", () => {
     }
   });
 
-  it("excludes empty and whitespace-only source rows from both PPTX tables without changing other exports or saved data", () => {
+  it("excludes all old manual entries from PPTX without changing PDF/JSON or saved data", () => {
     const rows = [
       {}, { areaProcess: "", verifiedConforming: "", evidenceReference: "", referenceNumber: "" },
       { areaProcess: " \t", verifiedConforming: "\n", evidenceReference: " ", referenceNumber: "\r\n" },
@@ -130,58 +134,55 @@ describe("Conforming areas actual-row PowerPoint rendering", () => {
     const before = JSON.stringify(rows);
     const sections = build(rows);
     const mapped = auditPptxMappings(sections).get(10)!;
-    expect(mapped.tables[0]).toEqual([
-      ["Construction", "Co-ordination", PPTX_EMPTY],
-      [PPTX_EMPTY, PPTX_EMPTY, "Record-only practice"],
-      [PPTX_EMPTY, PPTX_EMPTY, PPTX_EMPTY],
-    ]);
-    expect(sections.find(s => s.key === "conforming")!.tables[1]!.rows).toHaveLength(3);
+    expect(mapped.tables[0]).toEqual([]);
+    expect(sections.find(s => s.key === "conforming")!.tables).toHaveLength(1);
     expect(mapped.shapes[9]).toBeUndefined();
     expect(build(rows, [], false).find(s => s.key === "conforming")!.tables[1]!.rows).toHaveLength(6);
     expect(JSON.stringify(rows)).toBe(before);
   });
 
-  it("keeps factual conforming checklist entries before saved practices, preserving existing inclusion and missing-cell rules", async () => {
+  it("includes only Good Practices checklist rows and maps the display name and linked evidence", async () => {
     const checklist = [
       { result: "Pass", auditArea: "Checklist area", question: "Verified question", evidenceIds: ["file"] },
-      { result: "Compliant", auditArea: "Partial area" },
+      { auditFinding: "Good Practices", clause: "9.2", auditArea: "area-key", description: "Recorded checklist practice", evidenceIds: ["file", "missing"] },
+      { auditFinding: "Good Practices", auditArea: "Archived area", question: "Don't print this question" },
+      { auditFinding: "Good Practices", source: "finding", description: "Not a checklist item" },
       { result: "Pass", auditArea: "Finding, not conforming", auditFinding: "OFI" },
       { result: "Fail", auditArea: "Failed area" },
     ];
     const data = build([{ verifiedConforming: "Recorded practice" }, {}], checklist);
     expect(auditPptxMappings(data).get(10)!.tables[0]).toEqual([
-      ["Checklist area", "Verified question", "Verified record.pdf"],
-      ["Partial area", PPTX_EMPTY, PPTX_EMPTY],
-      [PPTX_EMPTY, "Recorded practice", PPTX_EMPTY],
+      ["9.2", "Checklist area", "Recorded checklist practice", "Verified record.pdf\nFile unavailable"],
+      [PPTX_EMPTY, "Archived area", PPTX_EMPTY, PPTX_EMPTY],
     ]);
     const doc = conformingDocs(unzipSync(await renderConsolidatedAuditPptx({ sections: data })))[0]!;
-    expect(doc.getElementsByTagNameNS(A, "tr")).toHaveLength(4);
+    expect(doc.getElementsByTagNameNS(A, "tr")).toHaveLength(3);
     expect(text(doc)).toContain(PPTX_EMPTY);
-    expect(text(doc)).toContain("Recorded practice");
+    expect(text(doc).replace(/\n/g, "")).toContain("Recorded checklist practice");
+    expect(text(doc)).not.toMatch(/Recorded practice|Don't print|Not a checklist item/);
   });
 
-  it("shows a header-only empty table for wholly blank practices and no placeholder-only positive observations", async () => {
+  it("shows a blank table with its headings and no placeholder observations", async () => {
     const files = unzipSync(await renderConsolidatedAuditPptx({ sections: build([{}, { areaProcess: " \n " }]) }));
     const doc = conformingDocs(files)[0]!;
-    expect(doc.getElementsByTagNameNS(A, "tr")).toHaveLength(1);
+    expect(doc.getElementsByTagNameNS(A, "tr")).toHaveLength(6);
     expect(text(doc)).not.toContain(PPTX_UNMAPPED);
     expect(text(doc)).not.toMatch(/good practices|positive observations/i);
   });
 
   it("preserves long-text continuation content and trims the last page using pristine styled rows", async () => {
-    const description = "Recorded conforming description with factual detail. ".repeat(27) + "END-OF-ENTRY";
-    const data = build([], [{ result: "Pass", auditArea: "Long entry", description }]);
-    const files = unzipSync(await renderConsolidatedAuditPptx({ sections: data }));
+    const description = "Recorded conforming description with factual detail. ".repeat(27) + "W".repeat(100) + "END-OF-ENTRY";
+    const data = build([], [{ auditFinding: "Good Practices", clause: "9.2", auditArea: "Long entry", description }]);
+    const bytes = await renderConsolidatedAuditPptx({ sections: data });
+    const files = unzipSync(bytes);
     const docs = conformingDocs(files);
-    const expectedRows = Math.ceil(description.length / 160);
-    expect(docs).toHaveLength(Math.ceil(expectedRows / 5));
+    expect(docs.length).toBeGreaterThan(1);
     const rows = docs.flatMap(doc => Array.from(doc.getElementsByTagNameNS(A, "tr")).slice(1));
-    expect(rows).toHaveLength(expectedRows);
-    const retained = rows.map(row => Array.from(row.getElementsByTagNameNS(A, "tc")[1]!.getElementsByTagNameNS(A, "t"))
+    const retained = rows.map(row => Array.from(row.getElementsByTagNameNS(A, "tc")[2]!.getElementsByTagNameNS(A, "t"))
       .map(t => t.textContent).join("")).join("");
     expect(retained).toBe(description);
     expect(retained.endsWith("END-OF-ENTRY")).toBe(true);
-    expect(text(docs.at(-1)!)).toContain("Long entry (continued)");
     checkPackage(files);
+    if (process.env.QMS_CONFORMING_VISUAL === "1") await writeFile("../../generated-artifacts/audit-conforming/long-entry.pptx", bytes);
   });
 });

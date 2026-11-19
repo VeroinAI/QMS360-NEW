@@ -52,7 +52,7 @@ import {
 import { requireAuth } from "../middlewares/auth";
 import { assertCanManageAssignmentScope, assertProjectAccess, canManageAssignmentScope, getAppAdminScope, getAuthorizedProjectScope, getAuthorizedFullProjectScope, requireAppAccess, requireAppAdmin, requirePermission, type EffectiveProjectScope } from "../middlewares/rbac";
 import { assertProjectInOrg, assertProjectScopeInOrg } from "../lib/tenancy";
-import { assertLovValue } from "../lib/lov";
+import { assertLovValue, getLovValues } from "../lib/lov";
 import { assertFieldAccess } from "../lib/field-access";
 import { getObject, storeObject } from "../lib/objectStorage";
 import { isRemoteStorageKey, toStorageKey } from "../lib/storage-config";
@@ -4712,6 +4712,8 @@ async function consolidatedReport(orgId: string, id: string, pptxWorkbookMapping
     pptxWorkbookMappings,
     ...(pptxWorkbookMappings ? {
       pptxActionTakerNames: new Map(nameRows.map(user => [user.id, user.name])),
+      pptxAuditAreaLabels: new Map(mappedAudit.checklist.some((row: AnyRow) => row.source !== "finding" && row.auditFinding === "Good Practices")
+        ? (await getLovValues(db, orgId, "Audit Area")).map(area => [area.value, area.label]) : []),
       pptxProcessOwnerNames: (await auditUsersWithMarker(orgId, "product_process_owner")).map(user => user.fullName),
       generatedAt: new Date(),
     } : {}),

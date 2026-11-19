@@ -11,6 +11,7 @@ import { carPages, renderCarPage } from "./audit-pptx-car-layout";
 import { NCR_HEADERS, prepareNcrTable } from "./audit-pptx-ncr-layout";
 import { designProcurementPages, renderDesignProcurementPage } from "./audit-pptx-design-procurement-layout";
 import { renderConclusionSignoff } from "./audit-pptx-conclusion-layout";
+import { conformingPages, renderConformingPage } from "./audit-pptx-conforming-layout";
 import { documentControlPages, renderDocumentControlPage } from "./audit-pptx-document-control-layout";
 import { applyProcessAuditPptxLayout, includeAuditPptxSlide, type AuditPptxReportLayout } from "./audit-pptx-report-layout";
 
@@ -227,8 +228,9 @@ export async function renderConsolidatedAuditPptx(input: {
     const summary = slideNumber === 7 ? summaryPages(tables[0]!, mapping?.tables[0] ?? []) : undefined;
     const cars = slideNumber === 15 ? carPages(mapping?.tables[0] ?? []) : undefined;
     const control = slideNumber === 2 ? documentControlPages(section("document-control")) : undefined;
+    const conforming = slideNumber === 10 ? conformingPages(tables[0]!, mapping?.tables[0] ?? []) : undefined;
     const pages = mapping?.tables.map((rows, i) => {
-      if ([2, 7, 9, 11, 12, 15].includes(slideNumber)) return [];
+      if ([2, 7, 9, 10, 11, 12, 15].includes(slideNumber)) return [];
       const start = tableStarts[slideNumber] ?? 1;
       const capacity = elements(tables[i]!, A, "tr").length - start;
       if (capacity < 1) throw new Error("PowerPoint template has no table data rows");
@@ -261,6 +263,7 @@ export async function renderConsolidatedAuditPptx(input: {
       summary?.length ?? 1,
       cars?.length ?? 1,
       control?.length ?? 1,
+      conforming?.length ?? 1,
       slideNumber === 13 ? photos.length : 1, slideNumber === 7 ? themes.length : 1,
       ...(slideNumber === 4 ? scopeText.map(pages => pages.length) : [1]),
       ...(slideNumber === 5 ? participation.map(p => p.length) : [1]));
@@ -279,12 +282,13 @@ export async function renderConsolidatedAuditPptx(input: {
       if (input.reportLayout === "process") applyProcessAuditPptxLayout(doc, slideNumber,
         mappedText(section("audit-overview")?.fields.find(field => field.label === "Audit title")?.value), setText);
       if (designProcurement) renderDesignProcurementPage(doc, designProcurement[page]!, setText);
+      else if (conforming) renderConformingPage(slideTables[0]!, conforming[page]!, setText);
       else if (summary) renderSummaryPage(slideTables[0]!, summary[page], setText);
       else if (ncr) renderOfiPage(doc, slideTables[0]!, ncr[page]!, setText, "No non-conformities recorded.");
       else if (ofi) renderOfiPage(doc, slideTables[0]!, ofi[page]!, setText);
       else if (cars) renderCarPage(slideTables[0]!, cars[page]!, setText);
       else if (!control) mapping?.tables.forEach((_, i) => setTable(slideTables[i]!, pages[i]?.[page] ?? [], tableStarts[slideNumber] ?? 1,
-        elements(slideTables[i]!, A, "tr").length - (tableStarts[slideNumber] ?? 1), [8, 10].includes(slideNumber)));
+        elements(slideTables[i]!, A, "tr").length - (tableStarts[slideNumber] ?? 1), slideNumber === 8));
       if ([11, 12].includes(slideNumber)) {
         const group = elements(slideTables[0]!, A, "tr")[1]!;
         const cells = elements(group, A, "tc");

@@ -9,7 +9,7 @@ type OfiRow = { cells: string[]; height: number };
 export type OfiPage = { rows: OfiRow[]; continuation?: { reference: string; lines: string[] } };
 
 /** Conservative wrapping, preserving every character (including unbroken identifiers). */
-function lines(text: string, width: number): string[] {
+export function auditTableLines(text: string, width: number): string[] {
   // Include safety for italic template text and viewers that apply both the
   // cell margins and body insets. Wide glyphs must not trigger extra wrapping.
   const capacity = Math.max(1.2, (width - INSET * 4) / (11 * 12700));
@@ -40,7 +40,7 @@ export function ofiPages(table: Element, rows: string[][], options?: { labels: s
   const pages: OfiPage[] = [{ rows: [] }];
   let used = 0;
   for (const row of rows) {
-    const wrapped = row.map((cell, i) => lines(cell, widths[i]!));
+    const wrapped = row.map((cell, i) => auditTableLines(cell, widths[i]!));
     const overflow = wrapped.some(cell => cell.length > maxLines);
     const limit = overflow ? maxLines - 1 : maxLines;
     const cells = wrapped.map(cell => [
@@ -52,8 +52,8 @@ export function ofiPages(table: Element, rows: string[][], options?: { labels: s
     if (overflow) {
       const labels = options?.labels ?? ["Finding reference", "Audit area / finding", "Objective evidence", "Requirement", "Grade"];
       const rest = wrapped.flatMap((cell, col) => cell.length > limit
-        ? lines(`${labels[col]} (continued)\n${cell.slice(limit).join("\n")}`, widths.reduce((a, b) => a + b, 0)) : []);
-      const heading = lines(`Continued text for ${row[0]} — not an additional ${options?.findingType ?? "OFI"}`, widths.reduce((a, b) => a + b, 0));
+        ? auditTableLines(`${labels[col]} (continued)\n${cell.slice(limit).join("\n")}`, widths.reduce((a, b) => a + b, 0)) : []);
+      const heading = auditTableLines(`Continued text for ${row[0]} — not an additional ${options?.findingType ?? "OFI"}`, widths.reduce((a, b) => a + b, 0));
       const capacity = Math.max(1, maxLines - heading.length);
       for (let i = 0; i < rest.length; i += capacity) pages.push({
         rows: [], continuation: { reference: row[0]!, lines: [...heading, ...rest.slice(i, i + capacity)] },
@@ -67,7 +67,7 @@ export function ofiPages(table: Element, rows: string[][], options?: { labels: s
 }
 
 /** Explicit spacing is inserted BEFORE template bullet/default-run properties. */
-function formatText(container: Element) {
+export function formatAuditTableText(container: Element) {
   const doc = container.ownerDocument!;
   for (const body of nodes(container, A, "bodyPr")) {
     for (const tag of ["normAutofit", "spAutoFit", "noAutofit"]) for (const child of nodes(body, A, tag)) body.removeChild(child);
@@ -96,7 +96,7 @@ export function renderOfiPage(doc: Document, table: Element, page: OfiPage, setT
   for (const item of page.rows) {
     const row = prototype.cloneNode(true) as Element; row.setAttribute("h", String(item.height));
     nodes(row, A, "tc").forEach((cell, i) => {
-      setText(cell, item.cells[i]!); formatText(cell);
+      setText(cell, item.cells[i]!); formatAuditTableText(cell);
       const props = nodes(cell, A, "tcPr")[0]!;
       props.setAttribute("marT", String(INSET)); props.setAttribute("marB", String(INSET)); props.setAttribute("anchor", "t");
     });
@@ -126,6 +126,6 @@ export function renderOfiPage(doc: Document, table: Element, page: OfiPage, setT
     const notice = page.continuation
       ? page.continuation.lines.join("\n")
       : emptyMessage;
-    setText(box, notice); formatText(box); tree.appendChild(box);
+    setText(box, notice); formatAuditTableText(box); tree.appendChild(box);
   }
 }

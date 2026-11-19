@@ -57,7 +57,7 @@ export function auditPptxMappings(sections: ReportSectionData[]): Map<number, Pp
   }, [rows("project-progress").filter(row => !/^(overall|total)$/i.test(row[0]?.trim() ?? ""))]);
   put(9, { 5: "", 12: `Comment: ${field("design-procurement", "Design comment")}`, 16: `Comment: ${field("design-procurement", "Procurement comment")}` },
     [rows("design-procurement"), rows("design-procurement", 1)]);
-  put(10, {}, [rows("conforming")]);
+  put(10, {}, [section("conforming")?.tables[0]?.columns[0] === "Clause Reference" ? rows("conforming") : []]);
   for (const [slide, key] of [[11, "non-conformities"], [12, "ofi"]] as const) {
     // Slide 11's shape 5 is a template authoring instruction, not a data field.
     put(slide, slide === 11 ? { 5: "" } : {}, [slide === 11 ? rows(key).map(r => [r[0]!, r[1]!, `${r[4]}\n${r[2]}`, r[3]!, r[4]!,
