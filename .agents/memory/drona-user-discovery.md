@@ -55,3 +55,14 @@ reviewed schema.
 closed if unavailable. Keep discovery's entitlement check separate from the
 settled login/project-membership rules; do not guess module names, broaden
 discovery to all active users, or silently introduce module gates into login.
+
+Administrator onboarding must only set up projects from assignments carrying
+the configured QMS360 entitlement, including the Excel path.
+
+**Why:** A similarly named project assigned through a different Drona module
+can have a different source ID or code and block onboarding despite a valid
+QMS360 assignment.
+
+**How to apply:** Use the same assignment-level filter for discovery and
+onboarding. Keep conflict, environment, and revocation checks for the QMS360
+projects that remain; do not change login or live session membership policy.

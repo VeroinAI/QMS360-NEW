@@ -28,11 +28,16 @@ vi.mock("../src/lib/auth", async original => ({
 vi.mock("../src/lib/date-format", () => ({
   withOrganizationDateFormat: async (_organizationId: string, run: () => unknown) => run(),
 }));
+vi.mock("../src/lib/workspace", async original => ({
+  ...await original<typeof import("../src/lib/workspace")>(),
+  writeAuditLog: vi.fn(),
+}));
 import { pool } from "@workspace/db";
 import { verifyToken } from "../src/lib/auth";
 import { requireAuth } from "../src/middlewares/auth";
 import authRouter from "../src/routes/auth";
 import { provisionDronaIdentity, type ProvisionExecutor } from "../src/lib/drona/provisioning";
+import { addDronaAdminUser } from "../src/lib/drona/admin-users";
 
 const schema = `drona_auto_${randomUUID().replaceAll("-", "")}`;
 const org = randomUUID();
@@ -78,10 +83,10 @@ async function projectIds(token: string) {
 async function count(table: string) {
   return Number((await query(`SELECT count(*) AS total FROM shared.${table}`)).rows[0].total);
 }
-async function addProject(id = "71", code: string | null = "501", name = "Synthetic assigned project") {
+async function addProject(id = "71", code: string | null = "501", name = "Synthetic assigned project", modules: string[] = []) {
   await query("INSERT INTO public.project_master(project_id, project_code, project_name) VALUES ($1,$2,$3)", [id, code, name]);
   await query("INSERT INTO public.project_mapping(project_map_id, project_id) VALUES ($1,$1)", [id]);
-  await query("INSERT INTO public.user_role_mapping(user_id, project_map_id) VALUES ($1,$2)", [sourceUser, id]);
+  await query("INSERT INTO public.user_role_mapping(user_id, project_map_id, modules) VALUES ($1,$2,$3)", [sourceUser, id, modules]);
 }
 
 beforeAll(async () => {
@@ -102,8 +107,9 @@ beforeAll(async () => {
     CREATE TABLE public.project_master (project_id bigint PRIMARY KEY, project_name text NOT NULL,
       project_code bigint, is_active boolean NOT NULL DEFAULT true);
     CREATE TABLE public.project_mapping (project_map_id bigint PRIMARY KEY, project_id bigint NOT NULL);
-    CREATE TABLE public.user_role_mapping (user_id bigint NOT NULL, project_map_id bigint NOT NULL,
-      is_active boolean NOT NULL DEFAULT true, user_role_id integer DEFAULT 999);`);
+    CREATE TABLE public.user_role_mapping (user_role_map_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      user_id bigint NOT NULL, project_map_id bigint NOT NULL,
+      is_active boolean NOT NULL DEFAULT true, user_role_id integer DEFAULT 999, modules text[]);`);
   state.execute = executor.execute as unknown as typeof state.execute;
   state.transaction = transaction as unknown as typeof state.transaction;
   state.context = async id => {
@@ -127,6 +133,7 @@ beforeEach(async () => {
   vi.stubEnv("DRONA_MAPPING_REVIEWED", "true");
   vi.stubEnv("DRONA_ENVIRONMENT", target.environment);
   vi.stubEnv("DRONA_ORGANIZATION_ID", org);
+  vi.stubEnv("DRONA_QMS_MODULE_VALUE", "QMS360");
   await query("INSERT INTO shared.organizations(id,name,code) VALUES ($1,'Synthetic organization','SYNTHETIC')", [org]);
   await query("INSERT INTO public.user_master(user_id,user_name,user_email) VALUES ($1,'Synthetic employee',$2)", [sourceUser, email]);
   statements.length = 0;
@@ -138,6 +145,42 @@ afterEach(async () => {
 afterAll(async () => {
   if (server) await new Promise<void>(resolve => server.close(() => resolve()));
   if (client) { await client.query("ROLLBACK"); client.release(); }
+});
+
+describe("Drona administrator project setup", () => {
+  let actorId: string;
+  beforeEach(async () => {
+    actorId = randomUUID();
+    await query(`INSERT INTO shared.users(id,organization_id,email,username,full_name)
+      VALUES ($1,$2,'admin@example.test','synthetic-admin','Synthetic administrator')`, [actorId, org]);
+  });
+  const add = () => addDronaAdminUser({ email, externalUserId: sourceUser, organizationId: org, actorId });
+
+  it("links only QMS360 assignments even when a different module has a same-name conflict", async () => {
+    await addProject("71", "501", "Shared project name", ["Other", " qms360 "]);
+    await addProject("72", null, "Shared project name", ["Other"]);
+    await addProject("73", "503", "Other module only", ["Other"]);
+    await query(`INSERT INTO shared.projects(organization_id,code,name,source,external_id)
+      VALUES ($1,'501','Shared project name','drona','71')`, [org]);
+
+    await expect(add()).resolves.toMatchObject({ email, alreadyPresent: false });
+    expect((await query("SELECT external_project_id::text AS id FROM shared.drona_project_links")).rows)
+      .toEqual([{ id: "71" }]);
+    expect(await count("projects")).toBe(1);
+    expect(await count("application_access")).toBe(0);
+  });
+
+  it("still rejects and rolls back an actual QMS360 project conflict", async () => {
+    await addProject("71", "501", "Valid project", ["QMS360"]);
+    await addProject("72", null, "Shared project name", ["QMS360"]);
+    await query(`INSERT INTO shared.projects(organization_id,code,name,source,external_id)
+      VALUES ($1,'502','Shared project name','drona','2919')`, [org]);
+
+    await expect(add()).rejects.toMatchObject({ status: 409, message: expect.stringContaining("Drona project ID: 72") });
+    expect(await count("users")).toBe(1); // Only the existing administrator remains.
+    expect(await count("drona_project_links")).toBe(0);
+    expect(await count("drona_provisioning_history")).toBe(0);
+  });
 });
 
 describe("Drona automatic setup with real PostgreSQL and HTTP login", () => {

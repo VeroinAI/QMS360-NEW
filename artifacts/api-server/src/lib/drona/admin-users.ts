@@ -3,6 +3,7 @@ import { db } from "@workspace/db";
 import { DronaAccessError } from "./errors";
 import { dronaId } from "./ids";
 import { provisionDronaIdentity, provisionTarget, type ProvisionExecutor } from "./provisioning";
+import { dronaQmsAssignment } from "./qms-assignment";
 import { writeAuditLog } from "../workspace";
 
 function discoveryTarget(organizationId: string) {
@@ -54,12 +55,7 @@ export async function candidate(tx: ProvisionExecutor, email: string, organizati
     JOIN public.project_master p ON p.project_id = m.project_id
     WHERE a.user_id = ${externalUserId}::bigint
       AND a.is_active = true AND p.is_active = true
-      AND EXISTS (
-          SELECT 1 FROM jsonb_array_elements_text(
-            CASE WHEN jsonb_typeof(to_jsonb(a.modules)) = 'array'
-              THEN to_jsonb(a.modules) ELSE '[]'::jsonb END
-          ) AS assigned(value) WHERE lower(btrim(assigned.value)) = lower(${target.moduleValue})
-      )
+      AND ${dronaQmsAssignment(target.moduleValue)}
     LIMIT 1
   `);
   if (!eligible.rows.length) {
@@ -95,7 +91,7 @@ export async function addDronaAdminUser(input: {
       throw new DronaAccessError(409, "The Drona identity changed. Search again before adding this user.");
     }
     const identity = await provisionDronaIdentity(tx, found.email, found.target, {
-      actorId: input.actorId, reference: "admin:email-search",
+      actorId: input.actorId, reference: "admin:email-search", moduleValue: found.target.moduleValue,
     });
     for (const app of ["qaqc", "lessons", "audit"] as const) {
       await writeAuditLog(tx, app, {

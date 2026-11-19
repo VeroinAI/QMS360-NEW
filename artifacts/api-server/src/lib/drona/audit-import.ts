@@ -86,7 +86,7 @@ export async function importWorkspaceDronaUsers(input: ImportInput & { applicati
     const provision = async (person: UserPlan) => {
       const found = await candidate(tx, person.email, org, true);
       const identity = await provisionDronaIdentity(tx, found.email, found.target, {
-        actorId: input.actorId, reference: `admin:${app}-excel-import`,
+        actorId: input.actorId, reference: `admin:${app}-excel-import`, moduleValue: found.target.moduleValue,
       });
       return { found, identity };
     };

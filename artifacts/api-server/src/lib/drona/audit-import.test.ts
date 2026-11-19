@@ -34,7 +34,7 @@ beforeEach(() => {
   source.candidate.mockImplementation(async (_tx, email: string) => {
     if (email.startsWith("bad")) throw new DronaAccessError(403, "No active QMS360 assignment.");
     return { email, externalUserId: "41", fullName: "Test User", alreadyPresent: !!existingScope,
-      target: { organizationId: org, environment: "test" } };
+      target: { organizationId: org, environment: "test", moduleValue: "QMS360" } };
   });
   source.provision.mockImplementation(async (tx, email: string) => {
     const count = (hits.get(email) ?? 0) + 1; hits.set(email, count);

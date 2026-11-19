@@ -3,6 +3,7 @@ import { db } from "@workspace/db";
 import { DronaAccessError } from "./errors";
 import { dronaId } from "./ids";
 import { dronaProjectConflict, projectMatchConflict, type QmsProjectCandidate } from "./project-conflict";
+import { dronaQmsAssignment } from "./qms-assignment";
 
 export type DronaIdentity = { id: string; organizationId: string; externalUserId: string };
 export type ProvisionExecutor = Pick<typeof db, "execute">;
@@ -56,7 +57,7 @@ function requireActiveUser(user: QmsUser, email: string) {
 /** Execute inside a transaction. Exported for rollback-only database tests. */
 export async function provisionDronaIdentity(
   tx: ProvisionExecutor, email: string, target: ProvisionTarget,
-  review?: { actorId: string; reference: string },
+  review?: { actorId: string; reference: string; moduleValue: string },
 ): Promise<DronaIdentity> {
   await lockTarget(tx, target);
   const normalized = email.trim().toLowerCase();
@@ -106,12 +107,14 @@ export async function provisionDronaIdentity(
   }
   await rememberDronaLink(tx, target, "user", externalUserId, user.id);
   const identity = { id: user.id, organizationId: target.organizationId, externalUserId };
-  await provisionAssignedProjects(tx, identity, target);
+  await provisionAssignedProjects(tx, identity, target, review?.moduleValue);
   return identity;
 }
 
 /** Only assigned, active source projects are eligible. Never grant QMS roles or app approvals. */
-async function provisionAssignedProjects(tx: ProvisionExecutor, identity: DronaIdentity, target: ProvisionTarget) {
+async function provisionAssignedProjects(
+  tx: ProvisionExecutor, identity: DronaIdentity, target: ProvisionTarget, moduleValue?: string,
+) {
   const assigned = await tx.execute(sql`SELECT DISTINCT p.project_id::text AS external_id,
       p.project_code::text AS project_code, p.project_name,
       l.project_id AS linked_project_id, h.internal_id AS remembered_id
@@ -122,7 +125,11 @@ async function provisionAssignedProjects(tx: ProvisionExecutor, identity: DronaI
     LEFT JOIN shared.drona_provisioning_history h ON h.external_id = p.project_id AND h.kind = 'project'
       AND h.environment_key = ${target.environment} AND h.organization_id = ${target.organizationId}::uuid
     WHERE a.user_id = ${identity.externalUserId}::bigint AND a.is_active = true AND p.is_active = true
+      ${moduleValue !== undefined ? sql`AND ${dronaQmsAssignment(moduleValue)}` : sql``}
     ORDER BY external_id`);
+  if (moduleValue !== undefined && !assigned.rows.length) {
+    throw new DronaAccessError(403, "This user has no active QMS360 assignment on an active Drona project.");
+  }
   for (const row of assigned.rows as Array<{
     external_id: string; project_code: string | null; project_name: string;
     linked_project_id: string | null; remembered_id: string | null;
