@@ -5,6 +5,7 @@ import { formatDate, parseSpreadsheetDate } from "@workspace/spreadsheet-dates";
 
 export const ATTENDANCE_REGISTER_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const UNMAPPED = "To be mapped";
+const MISSING = "-";
 const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const value = (input: unknown) => typeof input === "string" ? input.trim() : typeof input === "number" ? String(input) : "";
@@ -39,7 +40,7 @@ function detailRows(input: RegisterInput) {
     return iso ? formatDate(iso) : "";
   };
   const start = calendar(input.start), end = calendar(input.end);
-  const dates = start === end ? start : `${start || UNMAPPED} – ${end || UNMAPPED}`;
+  const dates = start === end ? start : `${start || MISSING} – ${end || MISSING}`;
   const contract = field("contractSigned", "contractSignedDate");
   return [
     [2, [[input.auditTypes?.map(value).filter(Boolean).join(", "), value(input.title)].filter(Boolean).join(" / "),
@@ -88,7 +89,7 @@ export async function renderAuditAttendanceRegister(input: RegisterInput): Promi
     if (!run.parentNode) paragraph.appendChild(run);
     const content = doc.createElementNS(W, "w:t");
     content.setAttribute("xml:space", "preserve");
-    content.textContent = value(text).replace(/[\u0000-\u001f]/g, " ").trim() || UNMAPPED;
+    content.textContent = value(text).replace(/[\u0000-\u001f]/g, " ").trim() || MISSING;
     run.appendChild(content);
   };
   for (const [rowIndex, values, startColumn = 0] of detailRows(input)) {
@@ -108,7 +109,7 @@ export async function renderAuditAttendanceRegister(input: RegisterInput): Promi
       }
       const cells = children(row, "tc");
       // A user profile signature is not evidence that a person signed this meeting.
-      [people.length ? index + 1 : "", person.name, person.designation, null]
+      [people.length ? index + 1 : "", person.name, person.designation, UNMAPPED]
         .forEach((text, column) => setText(cells[column], text));
     });
   };

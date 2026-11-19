@@ -36,7 +36,9 @@ indicator when either meeting's attendance has not been recorded. Closing drafts
 can preview the difference only after attendance is present or being entered.
 
 The Audit Workspace attendance download uses the supplied Word form, including
-its branding and tables. Unmapped fields read exactly “To be mapped”.
+its branding and tables. Use “To be mapped” only when no mapping exists.
+Fields with a mapping but no value display a dash, including project-only
+values on a department Process Audit.
 
 **Why:** The register records attendance rather than planned participation or
 profile signature availability.

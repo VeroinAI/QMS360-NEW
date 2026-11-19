@@ -39,11 +39,11 @@ describe("Audit Attendance Register Word export", () => {
     expect(details?.[2]?.[2]).not.toContain("To be mapped");
     expect(details?.[3]?.[1]).toBe("Example Project");
     expect(details?.[5]).toEqual(["CN-1", "Example contractor", "Site office"]);
-    expect(details?.[7]?.slice(-2)).toEqual(["To be mapped", "To be mapped"]);
+    expect(details?.[7]?.slice(-2)).toEqual(["-", "-"]);
     expect(attendance?.[3]).toEqual(["1", "Audit Team 1", "Quality Engineer", "To be mapped"]);
     expect(attendance?.[6]?.[1]).toBe("Audit Team 4");
     expect(attendance?.[7]).toEqual(["Auditees"]);
-    expect(attendance?.[8]).toEqual(["1", "To be mapped", "To be mapped", "To be mapped"]);
+    expect(attendance?.[8]).toEqual(["1", "-", "-", "To be mapped"]);
     expect(attendance?.[9]?.[1]).toBe("Legacy attendee");
     expect(attendance?.at(-1)?.[1]).toBe("Auditee 15");
     expect(attendance?.flat()).not.toContain(ids[4]);
@@ -56,10 +56,21 @@ describe("Audit Attendance Register Word export", () => {
       attendees: [], auditTeamIds: ids, people: new Map([[ids[0]!, { name: "Scheduled only" }]]),
     });
     const [details, attendance] = readTables(unzipSync(bytes)["word/document.xml"]!);
-    expect(details?.[2]).toEqual(Array(3).fill("To be mapped"));
+    expect(details?.[2]).toEqual(["-", "-", "-"]);
     expect(details?.[3]?.[1]).toBe("Operations");
-    expect(details?.[5]).toEqual(["OPS", "To be mapped", "To be mapped"]);
-    expect(attendance?.[3]).toEqual(Array(4).fill("To be mapped"));
+    expect(details?.[5]).toEqual(["OPS", "-", "-"]);
+    expect(details?.[7]).toEqual(["-", "-", "-", "-", "-"]);
+    expect(attendance?.[3]).toEqual(["-", "-", "-", "To be mapped"]);
     expect(attendance?.flat()).not.toContain("Scheduled only");
+  });
+
+  it("uses a dash for a missing date endpoint and a blank designation", async () => {
+    const bytes = await renderAuditAttendanceRegister({
+      start: "2026-10-10", attendees: [ids[0]!], auditTeamIds: [ids[0]!],
+      people: new Map([[ids[0]!, { name: "Recorded auditor", designation: "  " }]]),
+    });
+    const [details, attendance] = readTables(unzipSync(bytes)["word/document.xml"]!);
+    expect(details?.[2]?.[2]).toMatch(/\d – -$/);
+    expect(attendance?.[3]).toEqual(["1", "Recorded auditor", "-", "To be mapped"]);
   });
 });
