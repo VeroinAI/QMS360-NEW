@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { auditPlanDateErrors, datedActivities, plannedDate, planActivityFieldValues } from "@workspace/field-controls";
+import { auditPlanDateErrors, auditPlanReplayMatches, datedActivities, plannedDate, planActivityFieldValues } from "@workspace/field-controls";
+
+it("checks the complete Auditee selection for existing field locks and create retries", () => {
+  const saved = { id: "plan", scheduleId: "schedule", auditeeId: "legacy-activity-user", auditeeUserIds: ["one", "two"] };
+  const reordered = { ...saved, auditeeUserIds: ["two", "one"] };
+  const changed = { ...saved, auditeeUserIds: ["one", "three"] };
+  expect(planActivityFieldValues(saved).auditeeId).toEqual(planActivityFieldValues(reordered).auditeeId);
+  expect(planActivityFieldValues(saved).auditeeId).not.toEqual(planActivityFieldValues(changed).auditeeId);
+  expect(auditPlanReplayMatches(reordered, saved)).toBe(true);
+  expect(auditPlanReplayMatches(changed, saved)).toBe(false);
+});
 
 const bounds = { plannedStartDate: "2026-01-01", plannedEndDate: "2026-01-02" };
 const plan = {

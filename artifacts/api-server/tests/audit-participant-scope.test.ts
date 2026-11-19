@@ -1,10 +1,31 @@
 import { describe, expect, it } from "vitest";
-import { participantAssignmentMatches, processTeamAssignmentMatches } from "../src/lib/audit-participant-scope";
+import { auditeeAssignmentMatches, auditPlanAuditeeSelectionError, participantAssignmentMatches, processTeamAssignmentMatches } from "../src/lib/audit-participant-scope";
 import { standardAuditCategories } from "../src/lib/audit-category-rule";
 
 const assignment = (projectIds: string[] = [], departmentIds: string[] = [], businessUnitIds: string[] = []) =>
   ({ projectIds, departmentIds, businessUnitIds });
 describe("Audit participant assignment scope", () => {
+  it("scopes named Auditees to the linked project or department", () => {
+    const project = { projectIds: ["a"] };
+    const department = { projectIds: [], process: true, departmentId: "dept" };
+    expect(auditeeAssignmentMatches(assignment(["a"]), project)).toBe(true);
+    expect(auditeeAssignmentMatches(assignment(["b"]), project)).toBe(false);
+    expect(auditeeAssignmentMatches(assignment([], ["dept"]), project)).toBe(false);
+    expect(auditeeAssignmentMatches(assignment([], ["dept"]), department)).toBe(true);
+    expect(auditeeAssignmentMatches(assignment([], ["other"]), department)).toBe(false);
+    expect(auditeeAssignmentMatches(assignment(["a"]), department)).toBe(false);
+    expect(auditeeAssignmentMatches(assignment(), department)).toBe(true);
+    expect(auditeeAssignmentMatches(assignment(), { ...department, departmentId: null })).toBe(false);
+  });
+  it("rejects missing, unavailable, Lead and Audit Team users when saving Auditees", () => {
+    const eligible = new Set(["auditee", "lead", "team"]);
+    const check = (ids: string[]) => auditPlanAuditeeSelectionError(ids, "lead", ["team"], eligible);
+    expect(check(["auditee"])).toBeNull();
+    expect(check([])).toMatch(/at least one/);
+    expect(check(["outside"])).toMatch(/eligible/);
+    expect(check(["lead"])).toMatch(/cannot be selected/);
+    expect(check(["auditee", "team"])).toMatch(/cannot be selected/);
+  });
   it("limits Process teams to matching department owner grants and organization-wide Audit grants", () => {
     expect(processTeamAssignmentMatches(assignment(), "dept", false)).toBe(true);
     expect(processTeamAssignmentMatches(assignment([], ["dept"]), "dept", true)).toBe(true);

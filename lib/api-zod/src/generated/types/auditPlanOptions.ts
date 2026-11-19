@@ -12,4 +12,6 @@ export interface AuditPlanOptions {
   historicalUsers?: AuditPlanUserOption[];
   leadUsers?: AuditPlanUserOption[];
   teamUsers?: AuditPlanUserOption[];
+  /** Active Audit users scoped to the linked project or department */
+  auditeeUsers?: AuditPlanUserOption[];
 }

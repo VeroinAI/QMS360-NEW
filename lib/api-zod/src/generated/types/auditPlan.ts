@@ -20,8 +20,10 @@ export interface AuditPlan {
   /** @minItems 1 */
   teamMemberIds: string[];
   auditeeId: string;
-  /** Active Audit workspace roles selected as Auditees */
+  /** Historical Audit Plan auditee roles */
   auditeeRoleIds?: string[];
+  /** Named Auditees selected for the linked project or department */
+  auditeeUserIds?: string[];
   /** Active Audit workspace roles selected for Audit Plan Circulation */
   circulationRoleIds?: string[];
   qaqcScope: string;

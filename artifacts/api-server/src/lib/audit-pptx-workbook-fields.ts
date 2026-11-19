@@ -66,10 +66,11 @@ export function fillAuditPptxWorkbookFields(sections: ReportSectionData[], input
   fill("scope", "Period and sample covered", list(evidence.map(file => file.fileName)));
   fill("scope", "Project phases covered", list((audit.checklist ?? []).map((row: Row) => row.auditArea)));
   fill("scope", "Method", plan?.auditMethod || plan?.method);
-  // This workbook explicitly maps participation to the Plan's Auditee Roles,
-  // independently of the meeting's attendee user selection.
+  // The workbook maps this field to Plan Auditees, not meeting attendance.
   const auditees = field("programme", "Auditees present");
-  if (auditees) auditees.value = list((plan?.auditeeRoleIds ?? []).map((id: string) => roleNames.get(id))) || "Not recorded";
+  if (auditees) auditees.value = (plan?.auditeeUserIds !== undefined
+    ? list(plan.auditeeUserIds.map((id: string) => names.get(id)))
+    : list((plan?.auditeeRoleIds ?? []).map((id: string) => roleNames.get(id)))) || "Not recorded";
 
   const documents = audit.additionalDocuments ?? {};
   const progress = sections.find(section => section.key === "project-progress")?.tables[0];

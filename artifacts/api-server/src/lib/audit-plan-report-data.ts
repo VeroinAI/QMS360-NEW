@@ -79,7 +79,8 @@ export function auditPlanReportData(plan: RecordData, meta: RecordData, schedule
     reference: mapped(meta.planNumber ?? schedule.auditNumber), auditNumber: number, preparedDate: instantDate(plan.createdAt),
     lead: name(meta.leadAuditorId ?? plan.teamMemberIds?.[0]), team: names(plan.teamMemberIds, userNames),
     programManager: name(creatorId),
-    auditee: meta.auditeeRoleIds?.length ? names(meta.auditeeRoleIds, roleNames) : name(meta.auditeeId ?? meta.processOwnerIds?.[0]),
+    auditee: meta.auditeeUserIds !== undefined ? names(meta.auditeeUserIds, userNames)
+      : meta.auditeeRoleIds?.length ? names(meta.auditeeRoleIds, roleNames) : name(meta.auditeeId ?? meta.processOwnerIds?.[0]),
     scope: mapped(meta.qaqcScope ?? plan.scope), types: Array.isArray(types) && types.length ? types.join(", ") : mapped(plan.criteria),
     standards: mapped(schedule.qaqcClauses), language: mapped(meta.auditLanguage),
     sheqReference: mapped(meta.qaqcReference || schedule.qaqcReference),

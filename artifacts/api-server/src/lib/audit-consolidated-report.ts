@@ -87,6 +87,7 @@ export function buildConsolidatedAuditReport(input: {
     ["Location / department", recorded("location", plan?.location ?? input.schedule?.department)],
     ["Lead auditor", name(plan?.leadAuditorId)], ["Audit team", namesOf(plan?.teamMemberIds)],
     ["Auditee representatives", audit.openingMeeting?.attendees?.length ? namesOf(audit.openingMeeting.attendees)
+      : plan?.auditeeUserIds !== undefined ? namesOf(plan.auditeeUserIds)
       : plan?.auditeeRoleIds?.map((id: string) => value(roleNames.get(id))).join(", ")],
     ["Client", recorded("client", projectField("client", "clientName"))],
     ["Contractor", recorded("contractor", projectField("contractor", "contractorName"))],

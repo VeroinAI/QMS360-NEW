@@ -4,7 +4,7 @@ import { auditExecutionSummaries } from "../lib/audit-execution-summary";
 import { auditPlanProjectManager } from "../lib/audit-plan-project-manager";
 import { auditFindingRegisterRows } from "../lib/audit-finding-register";
 import { roleDepartments, validateRoleDepartments } from "../lib/role-departments";
-import { participantAssignmentMatches, processTeamAssignmentMatches, type ParticipantContext } from "../lib/audit-participant-scope";
+import { auditeeAssignmentMatches, auditPlanAuditeeSelectionError, participantAssignmentMatches, processTeamAssignmentMatches, type ParticipantContext } from "../lib/audit-participant-scope";
 import { standardAuditCategories } from "../lib/audit-category-rule";
 import { auditDepartmentId, processDepartmentAllowed, intersectAuditScopes } from "../lib/audit-department-scope";
 import { visibleAdminUsers, searchAdminUsers } from "../lib/admin-user-discovery";
@@ -1966,7 +1966,7 @@ type PlanMeta = {
   auditMethods?: string[]; auditCriteria?: string[];
   planNumber?: string; planNumberScope?: string; planNumberYear?: number; planNumberSequence?: number;
   objectives?: string | null; leadAuditorId?: string; processOwnerIds?: string[]; feasibilityNotes?: string | null;
-  auditFeasible?: boolean; auditTitle?: string; auditeeId?: string; auditeeRoleIds?: string[]; qaqcScope?: string; auditTypes?: string[];
+  auditFeasible?: boolean; auditTitle?: string; auditeeId?: string; auditeeRoleIds?: string[]; auditeeUserIds?: string[]; qaqcScope?: string; auditTypes?: string[];
   auditLanguage?: string; qaqcReference?: string; description?: string | null; startDateTime?: string;
   endDateTime?: string; openingMeetingDateTime?: string; closingMeetingDateTime?: string; activitySection?: string;
   activityRemarks?: string; activityAuditeeId?: string; activityDateTime?: string; auditPlanCirculation?: string;
@@ -2004,6 +2004,7 @@ const planDto = (row: AnyRow) => {
     auditTitle: meta.auditTitle ?? row.scope ?? "Audit Plan", leadAuditorId: meta.leadAuditorId ?? row.teamMemberIds[0] ?? "",
     teamMemberIds: row.teamMemberIds, auditeeId: meta.auditeeId ?? meta.processOwnerIds?.[0] ?? "",
     auditeeRoleIds: meta.auditeeRoleIds ?? [],
+    auditeeUserIds: meta.auditeeUserIds,
     circulationRoleIds: meta.circulationRoleIds,
     auditMethods: meta.auditMethods ?? [], auditCriteria: meta.auditCriteria ?? [],
     qaqcScope: meta.qaqcScope ?? row.scope ?? "", auditTypes, auditLanguage: meta.auditLanguage ?? PLAN_LANGUAGE,
@@ -2037,7 +2038,8 @@ const planValues = (data: AnyRow) => ({
     objectives: data.objectives ?? null, leadAuditorId: data.leadAuditorId, processOwnerIds: data.processOwnerIds ?? [],
     auditMethods: data.auditMethods ?? [], auditCriteria: data.auditCriteria ?? [],
     feasibilityNotes: data.feasibilityNotes ?? null, auditFeasible: data.auditFeasible, auditTitle: data.auditTitle,
-    auditeeId: data.auditeeId, auditeeRoleIds: data.auditeeRoleIds ?? [], qaqcScope: data.qaqcScope, auditTypes: data.auditTypes, auditLanguage: data.auditLanguage,
+    auditeeId: data.auditeeId, auditeeRoleIds: data.auditeeRoleIds ?? [], auditeeUserIds: data.auditeeUserIds,
+    qaqcScope: data.qaqcScope, auditTypes: data.auditTypes, auditLanguage: data.auditLanguage,
     qaqcReference: data.qaqcReference, description: data.description ?? null, startDateTime: data.startDateTime,
     endDateTime: data.endDateTime, openingMeetingDateTime: data.openingMeetingDateTime,
     closingMeetingDateTime: data.closingMeetingDateTime, activitySection: data.activitySection,
@@ -2060,7 +2062,7 @@ async function scheduleParticipantContext(organizationId: string, schedule: AnyR
   return participantContext(organizationId, { ...scheduleMeta(schedule),
     projectId: schedule.projectId, projectIds: schedule.projectId ? [schedule.projectId] : [] });
 }
-async function auditPlanUsers(organizationId: string, context?: ParticipantContext, teamOnly = false) {
+async function auditPlanUsers(organizationId: string, context?: ParticipantContext, teamOnly = false, auditeeOnly = false) {
   const ownerRoles = context?.process && teamOnly ? new Set((await db.select({
     id: auditWorkspaceRolePermissions.workspaceRoleId,
   }).from(auditWorkspaceRolePermissions)
@@ -2088,7 +2090,7 @@ async function auditPlanUsers(organizationId: string, context?: ParticipantConte
     .orderBy(asc(users.fullName));
   return [...new Map(rows.filter(row => context?.process && teamOnly
     ? processTeamAssignmentMatches(row, context.departmentId, ownerRoles.has(row.roleId))
-    : participantAssignmentMatches(row, context))
+    : auditeeOnly ? auditeeAssignmentMatches(row, context) : participantAssignmentMatches(row, context))
     .map(({ projectIds, businessUnitIds, departmentIds, roleId, ...row }) => [row.id, row] as const)).values()];
 }
 async function activityRoleOptions(organizationId: string) {
@@ -2101,7 +2103,7 @@ async function validateActivityRoleAssignments(organizationId: string, assignmen
   const [roles, people] = await Promise.all([activityRoleOptions(organizationId), auditPlanUsers(organizationId, await participantContext(organizationId, data))]);
   return normalizeActivityAssignments(assignments, new Set(roles.map(role => role.id)), new Set(people.map(user => user.id)));
 }
-async function normalizeAuditPlan(req: Request, data: AnyRow, schedule: AnyRow) {
+async function normalizeAuditPlan(req: Request, data: AnyRow, schedule: AnyRow, saved?: PlanMeta) {
   const scheduleData = scheduleDto(schedule);
   const dateErrors = validateAuditPlanDates(Object.fromEntries(auditPlanDateFields.map(({ key }) =>
     [key, typeof req.body?.[key] === "string" ? req.body[key] : data[key]])),
@@ -2127,8 +2129,9 @@ async function normalizeAuditPlan(req: Request, data: AnyRow, schedule: AnyRow) 
     "startDateTime", "endDateTime", "openingMeetingDateTime", "closingMeetingDateTime",
     "auditPlanCirculation",
   ];
-  const auditeeRoleIds = [...new Set((data.auditeeRoleIds ?? []).filter(Boolean))] as string[];
-  if (typeof data.auditFeasible !== "boolean" || required.some((key) => !String(data[key] ?? "").trim()) || !data.teamMemberIds?.length || !data.auditTypes?.length || !auditeeRoleIds.length) {
+  const auditeeUserIds = data.auditeeUserIds === undefined ? saved?.auditeeUserIds : [...new Set<string>(data.auditeeUserIds)];
+  const auditeeRoleIds = auditeeUserIds === undefined ? saved?.auditeeRoleIds ?? [] : [];
+  if (typeof data.auditFeasible !== "boolean" || required.some((key) => !String(data[key] ?? "").trim()) || !data.teamMemberIds?.length || !data.auditTypes?.length) {
     throw new HttpError(422, "Complete all mandatory Audit Plan fields");
   }
   if (activities.some(activity => !activity.id || !activity.section?.trim() || !activity.remarks?.trim() || !hasAuditActivityAuditeeSelection(activity))) {
@@ -2174,11 +2177,11 @@ async function normalizeAuditPlan(req: Request, data: AnyRow, schedule: AnyRow) 
       throw new HttpError(422, "The selected lead must have an Audit Team Lead assignment eligible for this audit");
     }
   }
-  const selectedRoles = await db.select({ id: auditWorkspaceRoles.id, name: auditWorkspaceRoles.name })
-    .from(auditWorkspaceRoles)
-    .where(and(active(auditWorkspaceRoles, actor(req).organizationId), inArray(auditWorkspaceRoles.id, auditeeRoleIds)));
-  if (selectedRoles.length !== auditeeRoleIds.length) throw new HttpError(422, "Select active QMS Audit roles for Auditee");
-  const auditeeUserIds = [...new Set((await Promise.all(auditeeRoleIds.map(roleId => roleUserIds(actor(req).organizationId, roleId)))).flat())];
+  if (auditeeUserIds !== undefined || !auditeeRoleIds.length) {
+    const eligible = auditeeUserIds?.length ? await auditPlanUsers(actor(req).organizationId, context, false, true) : [];
+    const error = auditPlanAuditeeSelectionError(auditeeUserIds ?? [], data.leadAuditorId, data.teamMemberIds, new Set(eligible.map(user => user.id)));
+    if (error) throw new HttpError(422, error);
+  }
   const circulationRoleIds = data.circulationRoleIds === undefined
     ? undefined : [...new Set(data.circulationRoleIds)] as string[];
   let circulationRoleNames: string[] | undefined;
@@ -2203,6 +2206,7 @@ async function normalizeAuditPlan(req: Request, data: AnyRow, schedule: AnyRow) 
     ...data,
     auditeeId: activities[0].auditeeId,
     auditeeRoleIds,
+    auditeeUserIds,
     circulationRoleIds,
     activities: activities.map(({ legacyDateTimeDerived: _derived, ...activity }) => activity),
     activitySection: activities[0].section,
@@ -2214,11 +2218,8 @@ async function normalizeAuditPlan(req: Request, data: AnyRow, schedule: AnyRow) 
     auditTypes: scheduleData.auditTypes,
     auditLanguage: PLAN_LANGUAGE,
     qaqcReference: scheduleData.qaqcReference,
-    auditPlanCirculation: circulationRoleNames?.join(", ") ?? [
-      ...circulationIds.map((id) => usersById.get(id)!.fullName),
-      ...selectedRoles.map(role => role.name),
-    ].join(", "),
-    processOwnerIds: auditeeUserIds,
+    auditPlanCirculation: circulationRoleNames?.join(", ") ?? (saved ? data.auditPlanCirculation : circulationIds.map(id => usersById.get(id)!.fullName).join(", ")),
+    processOwnerIds: auditeeUserIds ?? saved?.processOwnerIds ?? [],
     location: scheduleData.location,
   };
 }
@@ -2291,13 +2292,14 @@ router.get("/plan-options", requirePermission("audit", "plans", "select"), async
     eq(auditPlans.auditScheduleId, String(req.query.scheduleId))));
   const ids = [...new Set(plans.flatMap(row => {
     const data = planDto(row);
-    return [data.leadAuditorId, ...row.teamMemberIds, ...(data.activities ?? []).flatMap(auditActivityAuditeeIds)]
+    return [data.leadAuditorId, ...row.teamMemberIds, ...(data.auditeeUserIds ?? []), ...(data.activities ?? []).flatMap(auditActivityAuditeeIds)]
       .filter(id => typeof id === "string" && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id));
   }))] as string[];
   const historicalUsers = ids.length ? await db.select({ id: users.id, fullName: users.fullName, designation: users.designation })
     .from(users).where(and(eq(users.organizationId, organizationId), inArray(users.id, ids))) : [];
   res.json({ users: await auditPlanUsers(organizationId, context), historicalUsers,
     teamUsers: await auditPlanUsers(organizationId, context, true),
+    auditeeUsers: await auditPlanUsers(organizationId, context, false, true),
     leadUsers: await auditUsersWithMarker(organizationId, "audit_team_lead", context) });
 }));
 router.get("/plan-notification-roles", requirePermission("audit", "plans", "select"), asyncHandler(async (req, res) => {
@@ -2495,7 +2497,7 @@ export async function auditPlanEmailPdf(orgId: string, id: string, timeZone = "U
   const creatorId = creation?.actorId ?? undefined;
   const preparedById = meta.leadAuditorId ?? plan.teamMemberIds[0];
   const userIds = [...new Set([creatorId, preparedById, ...plan.teamMemberIds, meta.auditeeId,
-    ...(meta.processOwnerIds ?? []), meta.activityAuditeeId, ...(meta.activities ?? []).flatMap(row => row.auditeeIds ?? [row.auditeeId])].filter(uuid))];
+    ...(meta.auditeeUserIds ?? []), ...(meta.processOwnerIds ?? []), meta.activityAuditeeId, ...(meta.activities ?? []).flatMap(row => row.auditeeIds ?? [row.auditeeId])].filter(uuid))];
   const roleIds = [...new Set([
     ...(meta.auditeeRoleIds ?? []),
     ...(meta.activities ?? []).flatMap(row => row.roleIds ?? []),
@@ -2561,7 +2563,7 @@ router.put("/plans/:id", asyncHandler(async (req, res) => {
       sql`${auditPlans.id} <> ${before.id}`,
     ));
     if (occupied) throw new HttpError(409, "An Audit Plan already exists for this Audit Schedule");
-    data = await normalizeAuditPlan(req, data, lockedSchedule);
+    data = await normalizeAuditPlan(req, data, lockedSchedule, before.auditScheduleId === lockedSchedule.id ? savedPlanMeta : undefined);
     const values = planValues(data);
     const savedNumber = planMeta(before);
     const [updated] = await tx.update(auditPlans).set({ ...values, status: JSON.stringify({ ...parseJson(values.status, {}),
@@ -4699,7 +4701,7 @@ async function consolidatedReport(orgId: string, id: string, pptxWorkbookMapping
       ...mappedAudit.checklist.map((item: AnyRow) => item.actionTakerId),
       ...findings.map(row => (row.evidence as AnyRow)?.actionTakerId),
     ] : []),
-    mappedPlan?.leadAuditorId, ...(mappedPlan?.teamMemberIds ?? []), ...(mappedPlan?.processOwnerIds ?? []),
+    mappedPlan?.leadAuditorId, ...(mappedPlan?.teamMemberIds ?? []), ...(mappedPlan?.auditeeUserIds ?? []), ...(mappedPlan?.processOwnerIds ?? []),
     ...(mappedPlan?.activities ?? []).flatMap(row => row.auditeeIds ?? [row.auditeeId]),
     ...(auditMeta(audit).openingMeeting?.attendees ?? []), ...(auditMeta(audit).closingMeeting?.attendees ?? []), ...cars.map(c => c.ownerId),
   ].filter((id): id is string => typeof id === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)))];

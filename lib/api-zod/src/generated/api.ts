@@ -8894,7 +8894,8 @@ export const ListAuditPlansResponse = zod.object({
   "leadAuditorId": zod.string(),
   "teamMemberIds": zod.array(zod.string()).min(1),
   "auditeeId": zod.string(),
-  "auditeeRoleIds": zod.array(zod.string()).optional().describe('Active Audit workspace roles selected as Auditees'),
+  "auditeeRoleIds": zod.array(zod.string()).optional().describe('Historical Audit Plan auditee roles'),
+  "auditeeUserIds": zod.array(zod.string()).optional().describe('Named Auditees selected for the linked project or department'),
   "circulationRoleIds": zod.array(zod.string()).optional().describe('Active Audit workspace roles selected for Audit Plan Circulation'),
   "qaqcScope": zod.string(),
   "auditTypes": zod.array(zod.string()).min(1),
@@ -8969,7 +8970,8 @@ export const CreateAuditPlanBody = zod.object({
   "leadAuditorId": zod.string(),
   "teamMemberIds": zod.array(zod.string()).min(1),
   "auditeeId": zod.string(),
-  "auditeeRoleIds": zod.array(zod.string()).optional().describe('Active Audit workspace roles selected as Auditees'),
+  "auditeeRoleIds": zod.array(zod.string()).optional().describe('Historical Audit Plan auditee roles'),
+  "auditeeUserIds": zod.array(zod.string()).optional().describe('Named Auditees selected for the linked project or department'),
   "circulationRoleIds": zod.array(zod.string()).optional().describe('Active Audit workspace roles selected for Audit Plan Circulation'),
   "qaqcScope": zod.string(),
   "auditTypes": zod.array(zod.string()).min(1),
@@ -9072,7 +9074,13 @@ export const GetAuditPlanOptionsResponse = zod.object({
   "id": zod.string(),
   "fullName": zod.string(),
   "designation": zod.string().nullish()
-})).optional()
+})).optional(),
+  "auditeeUsers": zod.array(zod.object({
+  "canSelect": zod.boolean().optional().describe('False for retained former meeting attendees shown for display only'),
+  "id": zod.string(),
+  "fullName": zod.string(),
+  "designation": zod.string().nullish()
+})).optional().describe('Active Audit users scoped to the linked project or department')
 })
 
 
@@ -9136,7 +9144,8 @@ export const GetAuditPlanResponse = zod.object({
   "leadAuditorId": zod.string(),
   "teamMemberIds": zod.array(zod.string()).min(1),
   "auditeeId": zod.string(),
-  "auditeeRoleIds": zod.array(zod.string()).optional().describe('Active Audit workspace roles selected as Auditees'),
+  "auditeeRoleIds": zod.array(zod.string()).optional().describe('Historical Audit Plan auditee roles'),
+  "auditeeUserIds": zod.array(zod.string()).optional().describe('Named Auditees selected for the linked project or department'),
   "circulationRoleIds": zod.array(zod.string()).optional().describe('Active Audit workspace roles selected for Audit Plan Circulation'),
   "qaqcScope": zod.string(),
   "auditTypes": zod.array(zod.string()).min(1),
@@ -9214,7 +9223,8 @@ export const UpdateAuditPlanBody = zod.object({
   "leadAuditorId": zod.string(),
   "teamMemberIds": zod.array(zod.string()).min(1),
   "auditeeId": zod.string(),
-  "auditeeRoleIds": zod.array(zod.string()).optional().describe('Active Audit workspace roles selected as Auditees'),
+  "auditeeRoleIds": zod.array(zod.string()).optional().describe('Historical Audit Plan auditee roles'),
+  "auditeeUserIds": zod.array(zod.string()).optional().describe('Named Auditees selected for the linked project or department'),
   "circulationRoleIds": zod.array(zod.string()).optional().describe('Active Audit workspace roles selected for Audit Plan Circulation'),
   "qaqcScope": zod.string(),
   "auditTypes": zod.array(zod.string()).min(1),
@@ -9285,7 +9295,8 @@ export const UpdateAuditPlanResponse = zod.object({
   "leadAuditorId": zod.string(),
   "teamMemberIds": zod.array(zod.string()).min(1),
   "auditeeId": zod.string(),
-  "auditeeRoleIds": zod.array(zod.string()).optional().describe('Active Audit workspace roles selected as Auditees'),
+  "auditeeRoleIds": zod.array(zod.string()).optional().describe('Historical Audit Plan auditee roles'),
+  "auditeeUserIds": zod.array(zod.string()).optional().describe('Named Auditees selected for the linked project or department'),
   "circulationRoleIds": zod.array(zod.string()).optional().describe('Active Audit workspace roles selected for Audit Plan Circulation'),
   "qaqcScope": zod.string(),
   "auditTypes": zod.array(zod.string()).min(1),

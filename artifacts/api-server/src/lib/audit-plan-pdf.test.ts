@@ -72,6 +72,12 @@ describe("Audit Plan PDF mappings", () => {
     expect(report.sheqReference).toBe("QAM-IA/26-007");
     expect(report.standards).toBe("ISO 9001:2015");
   });
+  it("prints named plan Auditees rather than historical roles for a user-based plan", () => {
+    const report = auditPlanReportData(plan, { ...meta, auditeeUserIds: ["auditee-1", "auditee-2"] }, schedule, project,
+      new Map([...people, ["auditee-1", "Named Auditee One"], ["auditee-2", "Named Auditee Two"]]), roles, "UTC");
+    expect(report.auditee).toBe("Named Auditee One, Named Auditee Two");
+    expect(report.activities[0]?.auditee).toBe("Procurement Lead, Quality Manager");
+  });
   it("uses each row's saved roles, not assigned people or the plan-level Auditee", () => {
     const report = auditPlanReportData(plan, { ...meta, activities: [
       { ...meta.activities[0], auditeeIds: ["owner", "team"] },

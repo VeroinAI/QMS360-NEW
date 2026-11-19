@@ -107,7 +107,7 @@ import { refreshAuditScheduleQueries } from "./schedule-query-refresh";
 import { ScheduleRegisterFilters, ScheduleRegisterTable, useScheduleRegister } from "./schedule-register-view";
 import { EMPTY_FILTERS, filterSchedules, paginate, type RegisterFilters } from "./schedule-register";
 import { submissionMemoContent, submissionMemoDefaults, type ProgrammeSubmission } from "./submission-memo-defaults";
-import { auditTeamWithoutLead } from "./audit-plan-team";
+import { auditTeamWithoutLead, withoutAuditTeam } from "./audit-plan-team";
 import { useParticipantConnectivity } from "./use-participant-connectivity";
 import { eligibleParticipantOptions } from "./participant-options";
 import { useParticipantNames } from "./use-participant-names";
@@ -127,7 +127,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Checkbox } from "@/components/ui/checkbox";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -1446,7 +1446,7 @@ function PlanForm({ schedules, onClose, initial, presetSchedule, presetProgramme
     }], initial.activityDateTime),
   } : {
     id: crypto.randomUUID(), scheduleId: presetSchedule?.id ?? "", auditFeasible: true, auditTitle: presetSchedule?.title ?? "", leadAuditorId: "",
-    teamMemberIds: [], auditeeId: "", auditeeRoleIds: [], qaqcScope: "", auditTypes: [],
+    teamMemberIds: [], auditeeId: "", auditeeUserIds: [], qaqcScope: "", auditTypes: [],
     auditMethods: [], auditCriteria: [],
     auditLanguage: "Verbal: English\nWriting: English", qaqcReference: presetSchedule?.qaqcReference ?? "", description: "",
     startDateTime: "", endDateTime: "", openingMeetingDateTime: "", closingMeetingDateTime: "",
@@ -1501,6 +1501,9 @@ function PlanForm({ schedules, onClose, initial, presetSchedule, presetProgramme
   const knownParticipantName = useParticipantNames([...(options.data?.users ?? []), ...(options.data?.historicalUsers ?? [])]);
   const participantName = (id: string) => knownParticipantName(id) ?? `Unavailable user (${id})`;
   const eligibilityUnavailable = !participantOnline || !form.scheduleId || options.isFetching || options.isError || !options.data;
+  const auditeeOptions = withoutAuditTeam(eligibleParticipantOptions(
+    options.data?.auditeeUsers ? { users: options.data.auditeeUsers } : undefined, participantOnline, options.isError,
+  ), form.leadAuditorId, form.teamMemberIds, user => user.id);
   const effectiveSchedules = [...new Map([
     ...(!navigator.onLine ? offlineContext?.schedules ?? [] : []),
     ...schedules, ...(linkedSchedule.data ? [linkedSchedule.data] : []),
@@ -1538,11 +1541,12 @@ function PlanForm({ schedules, onClose, initial, presetSchedule, presetProgramme
   const set = (key: keyof AuditPlan, value: unknown) => {
     setForm(current => {
       const next = { ...current, [key]: value };
-      return key === "leadAuditorId" || key === "teamMemberIds"
-        ? { ...next, teamMemberIds: auditTeamWithoutLead(next.teamMemberIds, next.leadAuditorId) }
-        : next;
+      if (key !== "leadAuditorId" && key !== "teamMemberIds") return next;
+      const teamMemberIds = auditTeamWithoutLead(next.teamMemberIds, next.leadAuditorId);
+      return { ...next, teamMemberIds, auditeeUserIds: next.auditeeUserIds === undefined || ro("auditeeId")
+        ? next.auditeeUserIds : withoutAuditTeam(next.auditeeUserIds, next.leadAuditorId, teamMemberIds, id => id) };
     });
-    clearError(String(key), ...(key === "leadAuditorId" ? ["teamMemberIds"] : []));
+    clearError(String(key), ...(key === "leadAuditorId" ? ["teamMemberIds", "auditeeUserIds"] : []));
   };
   const selectSchedule = (scheduleId: string) => {
     if (presetSchedule) return;
@@ -1550,6 +1554,7 @@ function PlanForm({ schedules, onClose, initial, presetSchedule, presetProgramme
     if (!schedule) return;
     setForm(current => ({
       ...current, scheduleId, auditTitle: schedule.title, qaqcScope: schedule.qaqcScope ?? "",
+      auditeeUserIds: current.scheduleId === scheduleId ? current.auditeeUserIds : [],
       auditTypes: schedule.auditTypes ?? [], qaqcReference: schedule.qaqcReference ?? "",
     }));
     clearError("scheduleId", "auditTitle", "qaqcScope", "auditTypes", "qaqcReference", "leadAuditorId");
@@ -1559,13 +1564,16 @@ function PlanForm({ schedules, onClose, initial, presetSchedule, presetProgramme
     setProgrammeId(id);
     setForm(current => ({
       ...current, scheduleId: "", auditTitle: "", qaqcScope: "", auditTypes: [],
+      auditeeUserIds: [],
       qaqcReference: "",
     }));
     clearError("programmeId", "scheduleId", "auditTitle", "qaqcScope", "auditTypes", "qaqcReference", "leadAuditorId");
   };
   const selectedTeamNames = form.teamMemberIds.map(participantName);
-  const selectedAuditeeRoleIds = form.auditeeRoleIds ?? [];
-  const selectedAuditeeRoleNames = selectedAuditeeRoleIds.map(id => auditeeRoles.data?.find(role => role.id === id)?.name).filter(Boolean);
+  const selectedAuditeeIds = form.auditeeUserIds ?? [];
+  const legacyAuditee = !(queued && queuedOperation === "create") && form.auditeeUserIds === undefined
+    && !!form.auditeeRoleIds?.length && form.scheduleId === initial?.scheduleId;
+  const legacyAuditeeNames = legacyAuditee ? form.auditeeRoleIds!.map(id => auditeeRoles.data?.find(role => role.id === id)?.name ?? "Unavailable role").join(", ") : "";
   const selectedCirculationRoleIds = form.circulationRoleIds ?? [];
   const circulationRoles = (auditeeRoles.data ?? []).filter(role => role.active);
   const circulation = selectedCirculationRoleIds.map(id => circulationRoles.find(role => role.id === id)?.name)
@@ -1575,16 +1583,18 @@ function PlanForm({ schedules, onClose, initial, presetSchedule, presetProgramme
     clearError("circulation");
   };
   const toggleTeamMember = (id: string, checked: boolean) => {
-    setForm(current => ({
-      ...current,
-      teamMemberIds: auditTeamWithoutLead(
+    setForm(current => {
+      const teamMemberIds = auditTeamWithoutLead(
         checked ? [...new Set([...current.teamMemberIds, id])] : current.teamMemberIds.filter(item => item !== id),
         current.leadAuditorId,
-      ),
-    }));
-    clearError("teamMemberIds");
+      );
+      return { ...current, teamMemberIds, auditeeUserIds: current.auditeeUserIds === undefined || ro("auditeeId")
+        ? current.auditeeUserIds : withoutAuditTeam(current.auditeeUserIds, current.leadAuditorId, teamMemberIds, value => value) };
+    });
+    clearError("teamMemberIds", "auditeeUserIds");
   };
-  const toggleAuditeeRole = (id: string, checked: boolean) => set("auditeeRoleIds", checked ? [...new Set([...selectedAuditeeRoleIds, id])] : selectedAuditeeRoleIds.filter(item => item !== id));
+  const toggleAuditee = (id: string, checked: boolean) => set("auditeeUserIds", checked
+    ? [...new Set([...selectedAuditeeIds, id])] : selectedAuditeeIds.filter(item => item !== id));
   const activityRows: AuditPlanActivity[] = form.activities !== undefined ? form.activities : [{
     id: `legacy-${form.id}`, section: form.activitySection, remarks: form.activityRemarks, auditeeId: form.activityAuditeeId,
   }];
@@ -1638,7 +1648,7 @@ function PlanForm({ schedules, onClose, initial, presetSchedule, presetProgramme
   const save = () => {
     const required: Array<[keyof AuditPlan | "circulation", unknown]> = [
       ["scheduleId", form.scheduleId], ["auditTitle", form.auditTitle], ["leadAuditorId", form.leadAuditorId],
-      ["teamMemberIds", form.teamMemberIds], ["auditeeRoleIds", selectedAuditeeRoleIds], ["qaqcScope", form.qaqcScope],
+      ["teamMemberIds", form.teamMemberIds], ["auditeeUserIds", legacyAuditee ? true : selectedAuditeeIds], ["qaqcScope", form.qaqcScope],
       ["auditTypes", form.auditTypes], ["auditLanguage", form.auditLanguage], ["qaqcReference", form.qaqcReference],
       ["startDateTime", form.startDateTime], ["endDateTime", form.endDateTime],
       ["openingMeetingDateTime", form.openingMeetingDateTime], ["closingMeetingDateTime", form.closingMeetingDateTime],
@@ -1647,6 +1657,10 @@ function PlanForm({ schedules, onClose, initial, presetSchedule, presetProgramme
     const nextErrors = Object.fromEntries(required.filter(([, value]) => Array.isArray(value) ? !value.length : !String(value ?? "").trim()).map(([key]) => [key, "This field is required."]));
     if (!navigator.onLine || eligibilityUnavailable) nextErrors.teamMemberIds = "Eligible users are unavailable. Connect and load this audit's eligible users before saving.";
     else if (form.teamMemberIds.some(id => !teamUsers.some(user => user.id === id))) nextErrors.teamMemberIds = "Remove or replace team members who are not eligible for this audit.";
+    if (!legacyAuditee && (eligibilityUnavailable || !options.data?.auditeeUsers))
+      nextErrors.auditeeUserIds = "Connect and load this audit’s eligible Auditees before saving.";
+    else if (selectedAuditeeIds.some(id => !auditeeOptions.some(user => user.id === id)))
+      nextErrors.auditeeUserIds = "Remove Auditees who are unavailable or are part of the Audit Team or Lead.";
     for (const row of activityRows) {
       if (activityAuditeeIds(row).some(id => !users.some(user => user.id === id))) nextErrors[`activity-${row.id}-auditeeId`] = "Remove or replace activity users who are not eligible for this audit.";
     }
@@ -1854,7 +1868,26 @@ function PlanForm({ schedules, onClose, initial, presetSchedule, presetProgramme
       {eligibilityUnavailable && <p role="alert" className="mt-1 text-sm text-destructive">{!form.scheduleId ? "Select an individual audit to load eligible users." : "Eligible users are unavailable. Connect and retry before saving."} {navigator.onLine && form.scheduleId && <Button type="button" variant="link" onClick={() => void options.refetch()}>Retry</Button>}</p>}
       {!eligibilityUnavailable && form.teamMemberIds.some(id => !users.some(user => user.id === id)) && <p role="alert" className="mt-1 text-sm text-destructive">Some retained team selections are not eligible for this audit. Remove or replace them before saving.</p>}
     </div>
-    <div><Label>5. Auditee Roles *</Label><DropdownMenu><DropdownMenuTrigger asChild><Button type="button" variant="outline" className="mt-2 w-full justify-between font-normal" disabled={disabled("auditeeId") || auditeeRoles.isLoading} {...invalid("auditeeRoleIds")}><span className="truncate">{selectedAuditeeRoleNames.length ? selectedAuditeeRoleNames.join(", ") : auditeeRoles.isLoading ? "Loading roles…" : "Select auditee roles"}</span><ChevronDown className="ml-2 size-4 shrink-0"/></Button></DropdownMenuTrigger><DropdownMenuContent className="w-[var(--radix-dropdown-menu-trigger-width)]">{(auditeeRoles.data ?? []).map(role => <DropdownMenuCheckboxItem key={role.id} checked={selectedAuditeeRoleIds.includes(role.id)} onSelect={event => event.preventDefault()} onCheckedChange={checked => toggleAuditeeRole(role.id, checked === true)}>{role.name}</DropdownMenuCheckboxItem>)}</DropdownMenuContent></DropdownMenu><ErrorText name="auditeeRoleIds"/></div>
+    <div><Label htmlFor="plan-auditee">5. Auditee *</Label>
+      <DropdownMenu><DropdownMenuTrigger asChild>
+        <Button id="plan-auditee" type="button" variant="outline" className="mt-2 w-full justify-between font-normal"
+          disabled={disabled("auditeeId") || (!selectedAuditeeIds.length && eligibilityUnavailable)} {...invalid("auditeeUserIds")}>
+          <span className="truncate">{selectedAuditeeIds.length ? selectedAuditeeIds.map(participantName).join(", ")
+            : legacyAuditee ? legacyAuditeeNames : !form.scheduleId ? "Select an individual audit first" : options.isFetching ? "Loading eligible users…" : "Select Auditee"}</span>
+          <ChevronDown className="ml-2 size-4 shrink-0"/>
+        </Button>
+      </DropdownMenuTrigger><DropdownMenuContent className="max-h-72 w-[var(--radix-dropdown-menu-trigger-width)] overflow-y-auto">
+        {!auditeeOptions.length && <DropdownMenuLabel>{eligibilityUnavailable ? "Eligible users are unavailable" : "No eligible Auditees"}</DropdownMenuLabel>}
+        {auditeeOptions.map(user => <DropdownMenuCheckboxItem key={user.id} disabled={eligibilityUnavailable} checked={selectedAuditeeIds.includes(user.id)}
+          onSelect={event => event.preventDefault()} onCheckedChange={checked => toggleAuditee(user.id, checked === true)}>
+          {user.fullName}{user.designation ? ` — ${user.designation}` : ""}
+        </DropdownMenuCheckboxItem>)}
+        {selectedAuditeeIds.filter(id => !auditeeOptions.some(user => user.id === id)).map(id => <DropdownMenuCheckboxItem key={id} checked
+          onSelect={event => event.preventDefault()} onCheckedChange={() => toggleAuditee(id, false)}>{participantName(id)} — unavailable, remove</DropdownMenuCheckboxItem>)}
+      </DropdownMenuContent></DropdownMenu>
+      <ErrorText name="auditeeUserIds"/>
+      {!readOnly && <p className="mt-1 text-xs text-muted-foreground">Only eligible users for the linked project or department are listed. The Lead / Internal Auditor and Audit Team are excluded.{legacyAuditee && " This plan has historical Auditee Roles. Select users here to replace them."}</p>}
+    </div>
     <div><Label>6. QA/QC Scope *</Label><Textarea className="mt-2" disabled={disabled("qaqcScope")} value={form.qaqcScope} onChange={event => set("qaqcScope", event.target.value)} {...invalid("qaqcScope")} placeholder="Prefilled from Audit Schedule; edit for this Audit Plan"/><ErrorText name="qaqcScope"/></div>
     <div><Label>7. Audit Type *</Label><Input className="mt-2" readOnly disabled={readOnly} value={form.auditTypes.join(", ")} {...invalid("auditTypes")} placeholder="Prefilled from Audit Schedule"/><ErrorText name="auditTypes"/></div>
     <PlanSelection id="auditMethods" number={8} label="Audit Method" options={Object.values(AuditPlanAuditMethodsItem)}

@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { auditTeamWithoutLead } from "./audit-plan-team";
+import { auditTeamWithoutLead, withoutAuditTeam } from "./audit-plan-team";
+it("excludes both the lead and team from Auditees by user ID", () => {
+  const people = [{ id: "lead", name: "Same name" }, { id: "member", name: "Member" }, { id: "auditee", name: "Same name" }];
+  expect(withoutAuditTeam(people, "lead", ["member"], person => person.id)).toEqual([people[2]]);
+  expect(withoutAuditTeam(["auditee", "member"], "auditee", [], id => id)).toEqual(["member"]);
+});
 
 describe("Audit Plan team excludes its Lead / Internal Auditor", () => {
   it("removes an already selected team member when they become lead", () => {

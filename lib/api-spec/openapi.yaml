@@ -4813,6 +4813,7 @@ components:
         historicalUsers: {type: array, items: {$ref: "#/components/schemas/AuditPlanUserOption"}}
         leadUsers: {type: array, items: {$ref: "#/components/schemas/AuditPlanUserOption"}}
         teamUsers: {type: array, items: {$ref: "#/components/schemas/AuditPlanUserOption"}}
+        auditeeUsers: {type: array, items: {$ref: "#/components/schemas/AuditPlanUserOption"}, description: Active Audit users scoped to the linked project or department}
     AuditPlanNumberingPattern:
       type: object
       required: [prefix, middle, separator, padding]
@@ -4913,7 +4914,8 @@ components:
         leadAuditorId: {type: string}
         teamMemberIds: {type: array, minItems: 1, items: {type: string}}
         auditeeId: {type: string}
-        auditeeRoleIds: {type: array, items: {type: string}, description: Active Audit workspace roles selected as Auditees}
+        auditeeRoleIds: {type: array, items: {type: string}, description: Historical Audit Plan auditee roles}
+        auditeeUserIds: {type: array, items: {type: string}, description: Named Auditees selected for the linked project or department}
         circulationRoleIds: {type: array, items: {type: string}, description: Active Audit workspace roles selected for Audit Plan Circulation}
         qaqcScope: {type: string}
         auditTypes: {type: array, minItems: 1, items: {type: string}}

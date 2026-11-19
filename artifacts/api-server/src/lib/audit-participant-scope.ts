@@ -19,3 +19,18 @@ export function participantAssignmentMatches(row: Assignment, context?: Particip
   }
   return context.projectIds.length > 0 && (organizationWide || context.projectIds.every(id => projects.includes(id)));
 }
+
+/** Unlike legacy Process participants, an Auditee cannot qualify via another project's assignment. */
+export function auditeeAssignmentMatches(row: Assignment, context?: ParticipantContext): boolean {
+  if (!context?.process) return participantAssignmentMatches(row, context);
+  return !!context.departmentId && processTeamAssignmentMatches(row, context.departmentId, true);
+}
+
+export function auditPlanAuditeeSelectionError(
+  ids: readonly string[], leadId: string, teamIds: readonly string[], eligible: ReadonlySet<string>,
+): string | null {
+  if (!ids.length) return "Select at least one Auditee.";
+  const auditors = new Set([leadId, ...teamIds]);
+  if (ids.some(id => auditors.has(id))) return "The Lead / Internal Auditor and Audit Team members cannot be selected as Auditees.";
+  return ids.some(id => !eligible.has(id)) ? "Select active Auditees eligible for the linked audit's project or department." : null;
+}
