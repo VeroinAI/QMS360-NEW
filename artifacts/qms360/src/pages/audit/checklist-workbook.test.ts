@@ -25,12 +25,15 @@ describe("Audit Checklist Excel template", () => {
     expect(lists.getCell("A2").value).toBe("Construction");
     expect(lists.getCell("A3").value).toBe("QMS");
     expect(lists.getCell("B6").value).toBe("Not applicable");
+    expect(lists.getCell("B7").value).toBe("Good Practices");
     expect(sheet.getColumn(6).hidden).toBe(true);
     expect(() => parseChecklistWorkbook(new Uint8Array(bytes).buffer as ArrayBuffer, areas)).toThrow(/no checklist items/);
     sheet.getRow(2).values = ["9.2", "Construction", "Are records complete?", "Checked", "OFI"];
+    sheet.getRow(3).values = ["9.3", "QMS", "Are records easy to find?", "Well indexed", "Good Practices"];
     const filled = await reopened.xlsx.writeBuffer();
     expect(parseChecklistWorkbook(new Uint8Array(filled).buffer as ArrayBuffer, areas)).toEqual([
       { clause: "9.2", auditArea: "AREA-1", question: "Are records complete?", description: "Checked", auditFinding: "OFI" },
+      { clause: "9.3", auditArea: "AREA-2", question: "Are records easy to find?", description: "Well indexed", auditFinding: "Good Practices" },
     ]);
   });
 

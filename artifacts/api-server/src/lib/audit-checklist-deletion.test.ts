@@ -6,7 +6,7 @@ describe("Checklist deletion eligibility shared by UI and API", () => {
     { auditFinding: " ", result: "\n", evidenceIds: [] }])("allows deletion when both protected fields are empty (%j)", item => {
     expect(checklistDeletionBlockReason(item)).toBeNull();
   });
-  it.each(["Minor NC", "Moderate NC", "Major NC", "OFI", "Not applicable"])("blocks the saved finding %s", auditFinding => {
+  it.each(["Minor NC", "Moderate NC", "Major NC", "OFI", "Not applicable", "Good Practices"])("blocks the saved finding %s", auditFinding => {
     expect(checklistDeletionBlockReason({ auditFinding })).toContain("Audit Findings");
   });
   it("blocks evidence without a finding, including references to unavailable files", () => {

@@ -4034,6 +4034,7 @@ export const ChecklistItemAuditFinding = {
   Major_NC: 'Major NC',
   OFI: 'OFI',
   Not_applicable: 'Not applicable',
+  Good_Practices: 'Good Practices',
 } as const;
 
 /**
@@ -4153,6 +4154,7 @@ export const AuditChecklistItemInputAuditFinding = {
   Major_NC: 'Major NC',
   OFI: 'OFI',
   Not_applicable: 'Not applicable',
+  Good_Practices: 'Good Practices',
 } as const;
 
 export type AuditChecklistItemInputRiskLevel = typeof AuditChecklistItemInputRiskLevel[keyof typeof AuditChecklistItemInputRiskLevel];
@@ -4189,6 +4191,7 @@ export const AuditChecklistImportItemAuditFinding = {
   Major_NC: 'Major NC',
   OFI: 'OFI',
   Not_applicable: 'Not applicable',
+  Good_Practices: 'Good Practices',
 } as const;
 
 export interface AuditChecklistImportItem {

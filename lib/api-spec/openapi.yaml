@@ -4982,7 +4982,7 @@ components:
     ChecklistItem:
       type: object
       required: [id, question]
-      properties: {id: {type: string}, findingDate: {type: [string, "null"]}, clause: {type: [string, "null"]}, auditArea: {type: string}, question: {type: string}, description: {type: [string, "null"]}, auditFinding: {type: string, enum: ["Minor NC", "Moderate NC", "Major NC", OFI, "Not applicable"]}, riskLevel: {type: [string, "null"], enum: [Low, Medium, High, null]}, result: {type: string, description: "Legacy values managed via /platform/master-data/lov/checklist_results"}, notes: {type: [string, "null"]}, evidenceIds: {type: array, items: {type: string}}, source: {type: string, enum: [finding], description: "Finding-only row, excluded from the Checklist tab"}, actionTakerId: {type: string}, recommendedPriorityAction: {$ref: "#/components/schemas/FindingPriorityAction"}, clientReference: {type: string}, findingNumber: {type: string, readOnly: true, description: "Server-issued number assigned on Save Finding; distinct from clientReference"}}
+      properties: {id: {type: string}, findingDate: {type: [string, "null"]}, clause: {type: [string, "null"]}, auditArea: {type: string}, question: {type: string}, description: {type: [string, "null"]}, auditFinding: {type: string, enum: ["Minor NC", "Moderate NC", "Major NC", OFI, "Not applicable", "Good Practices"]}, riskLevel: {type: [string, "null"], enum: [Low, Medium, High, null]}, result: {type: string, description: "Legacy values managed via /platform/master-data/lov/checklist_results"}, notes: {type: [string, "null"]}, evidenceIds: {type: array, items: {type: string}}, source: {type: string, enum: [finding], description: "Finding-only row, excluded from the Checklist tab"}, actionTakerId: {type: string}, recommendedPriorityAction: {$ref: "#/components/schemas/FindingPriorityAction"}, clientReference: {type: string}, findingNumber: {type: string, readOnly: true, description: "Server-issued number assigned on Save Finding; distinct from clientReference"}}
     FindingPriorityAction:
       type: string
       enum: ["Contain the risk now", "Correct and close", "Prevent recurrence"]
@@ -5019,7 +5019,7 @@ components:
         auditArea: {type: string, minLength: 1, description: "Value in the Audit Area master-data group"}
         question: {type: string, minLength: 1}
         description: {type: string}
-        auditFinding: {type: string, enum: ["Minor NC", "Moderate NC", "Major NC", OFI, "Not applicable"]}
+        auditFinding: {type: string, enum: ["Minor NC", "Moderate NC", "Major NC", OFI, "Not applicable", "Good Practices"]}
         riskLevel: {type: string, enum: [Low, Medium, High]}
         evidenceIds: {type: array, items: {type: string}}
     AuditChecklistImportItem:
@@ -5031,7 +5031,7 @@ components:
         auditArea: {type: string, minLength: 1, description: "Value resolved from the Audit Area master-data name"}
         question: {type: string, minLength: 1}
         description: {type: string}
-        auditFinding: {type: string, enum: ["Minor NC", "Moderate NC", "Major NC", OFI, "Not applicable"]}
+        auditFinding: {type: string, enum: ["Minor NC", "Moderate NC", "Major NC", OFI, "Not applicable", "Good Practices"]}
     AuditDocumentStatusRow:
       type: object
       required: [id, label, value, remarks]

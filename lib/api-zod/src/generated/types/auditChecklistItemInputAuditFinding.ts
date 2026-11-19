@@ -15,4 +15,5 @@ export const AuditChecklistItemInputAuditFinding = {
   Major_NC: 'Major NC',
   OFI: 'OFI',
   Not_applicable: 'Not applicable',
+  Good_Practices: 'Good Practices',
 } as const;

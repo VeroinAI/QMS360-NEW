@@ -2209,7 +2209,7 @@ function Checklist({ auditId, initial }: { auditId: string; initial: ChecklistIt
       const data = {
         clause: draft.clause.trim(), auditArea: draft.auditArea, question: draft.question.trim(),
         riskLevel: draft.riskLevel as "Low" | "Medium" | "High",
-        description: draft.description.trim(), ...(draft.auditFinding ? { auditFinding: draft.auditFinding as "Minor NC" | "Moderate NC" | "Major NC" | "OFI" | "Not applicable" } : {}),
+        description: draft.description.trim(), auditFinding: checklistFindings.find(value => value === draft.auditFinding),
         evidenceIds: [...new Set([...draft.evidenceIds, ...fileIds])],
       };
       const saved = editing

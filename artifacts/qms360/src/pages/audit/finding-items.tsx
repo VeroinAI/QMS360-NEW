@@ -32,7 +32,7 @@ import { FindingDate } from "./finding-date";
 import { EMPTY_FINDING_FILTERS, filterFindingRows, findingFilterOptions, type FindingFilters } from "./finding-register";
 import { FINDING_TAB_COLUMNS, FINDING_TAB_FILTERS, projectFindingTab } from "./finding-tab-projection";
 
-const findingOptions = checklistFindings.filter(value => value !== "Not applicable");
+const findingOptions = checklistFindings.filter(value => value !== "Not applicable" && value !== "Good Practices");
 const findingSchema = z.object({
   findingDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Finding Date is required"),
   clause: z.string().trim().min(1, "Clause is required"),
