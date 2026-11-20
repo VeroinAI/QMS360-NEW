@@ -36,6 +36,7 @@ import {
   auditFindings,
   auditNotificationTemplates,
   auditNotifications,
+  outboundEmails,
   auditPlans,
   auditPermissions,
   auditSchedules,
@@ -133,6 +134,10 @@ for (const [path, module] of auditModules) {
     }
     // This single mutation uses the Audit Program Manager marker, not create/edit.
     if (path === "/programmes" && req.method === "PATCH" && /\/programmes\/[^/]+\/team-leads\/?(?:\?|$)/.test(req.originalUrl)) return next();
+    // Withdrawal is an owner action, not an approval or a general editing grant.
+    if (path === "/programmes" && req.method === "POST" && /^\/[^/]+\/withdraw\/?$/.test(req.path)) {
+      return requirePermission("audit", "schedules", "select")(req, res, next);
+    }
     const programmeCreate = path === "/programmes" && req.method === "POST" && req.path === "/";
     // The Audit role editor stores "Create / edit schedules" as data_entry.
     // Honor it only on the schedule create/update endpoints, not programme,
@@ -333,6 +338,8 @@ type ScheduleMeta = {
   teamLeadIds?: string[];
   approvalRoles?: Array<{ id: string; name: string }>; approvalIndex?: number;
   autoPromotedChildIds?: string[];
+  submissionToken?: string;
+  beforeSubmission?: { workflowState: "draft" | "sent_back"; reviewComments?: string | null };
   submissionReference?: string; submissionFrom?: string; submissionTo?: string;
   submissionDate?: string;
   submissionSubject?: string; submissionMailBody?: string;
@@ -719,6 +726,11 @@ async function assertScheduleParentDates(organizationId: string, parentId: unkno
   }
 }
 
+const programmeSubmissionToken = (row: AnyRow): string => {
+  const meta = scheduleMeta(row);
+  return meta.submissionToken ?? meta.submissionDate ?? new Date(row.updatedAt).toISOString();
+};
+
 const programmeDto = (row: AnyRow, childCount = 0) => {
   const meta = scheduleMeta(row);
   const roles = meta.approvalRoles ?? [];
@@ -734,6 +746,7 @@ const programmeDto = (row: AnyRow, childCount = 0) => {
     submissionTo: meta.submissionTo ?? null,
     submissionSubject: meta.submissionSubject ?? null,
     submissionMailBody: meta.submissionMailBody ?? null,
+    submissionToken: row.workflowState === "submitted" ? programmeSubmissionToken(row) : null,
   };
 };
 
@@ -1085,6 +1098,7 @@ async function programmeResponse(req: Request, row: AnyRow, childCount: number) 
     teamLeadNames: selectedIds.map(id => namesById.get(id) ?? `User unavailable (${id.slice(0, 8)})`),
     currentApproverNames: currentRole ? await roleUserNames(actor(req).organizationId, currentRole.id) : [],
     canReview: await canReviewApproval(req, row),
+    canWithdraw: row.workflowState === "submitted" && row.ownerId === actor(req).id,
     canSubmit: ["draft", "sent_back"].includes(row.workflowState) && (row.ownerId === actor(req).id || req.permissionAdminBypass
       || !!await delegatedProgrammeOwner(req, row)),
     canManageTeamLeads: row.workflowState === "approved" && await canManageProgrammeLeads(req, row, await programmeManagementChildren(req, row)),
@@ -1094,7 +1108,7 @@ async function programmeResponse(req: Request, row: AnyRow, childCount: number) 
 function programmeWorkflowHistory(database: Pick<typeof db, "select">, orgId: string, parentIds: string[]) {
   return database.select().from(auditAuditLogEntries).where(and(
     eq(auditAuditLogEntries.organizationId, orgId), eq(auditAuditLogEntries.entityType, "audit_programme"),
-    inArray(auditAuditLogEntries.entityId, parentIds), inArray(auditAuditLogEntries.action, ["approve", "submit", "resubmit", "send_back"]),
+    inArray(auditAuditLogEntries.entityId, parentIds), inArray(auditAuditLogEntries.action, ["approve", "submit", "resubmit", "send_back", "withdraw"]),
   )).orderBy(asc(auditAuditLogEntries.createdAt), asc(auditAuditLogEntries.id));
 }
 
@@ -1202,7 +1216,7 @@ router.get("/programmes", asyncHandler(async (req, res) => {
   const legacy = (await Promise.all(legacyCandidates.map(async row => (await scheduleInScope(req, row)) ? row : null))).filter(Boolean) as AnyRow[];
   const visibleProgrammes = (await Promise.all(programmes.map(async row => (await scheduleInScope(req, row)) ? row : null))).filter(Boolean) as AnyRow[];
   const items = await Promise.all(visibleProgrammes.map(async row => programmeResponse(req, row, (await programmeChildren(req, row.id)).length)));
-  if (legacy.length) items.push({ id: "legacy", title: "Existing audit schedules", teamLeadIds: [], teamLeadNames: [], fromDate: `${new Date().getFullYear()}-01-01`, toDate: `${new Date().getFullYear()}-12-31`, workflowState: "Draft", childCount: legacy.length, ownerId: null, currentApprovalRole: null, currentApproverNames: [], approvalRoles: [], canReview: false, canSubmit: false, canManageTeamLeads: false, submissionReference: null, submissionFrom: null, submissionTo: null, submissionSubject: null, submissionMailBody: null });
+  if (legacy.length) items.push({ id: "legacy", title: "Existing audit schedules", teamLeadIds: [], teamLeadNames: [], fromDate: `${new Date().getFullYear()}-01-01`, toDate: `${new Date().getFullYear()}-12-31`, workflowState: "Draft", childCount: legacy.length, ownerId: null, currentApprovalRole: null, currentApproverNames: [], approvalRoles: [], canReview: false, canSubmit: false, canWithdraw: false, submissionToken: null, canManageTeamLeads: false, submissionReference: null, submissionFrom: null, submissionTo: null, submissionSubject: null, submissionMailBody: null });
   const offset = (page - 1) * limit;
   res.json(paginated(items.slice(offset, offset + limit), items.length, page, limit));
 }));
@@ -1276,7 +1290,7 @@ router.get("/programmes/:id", asyncHandler(async (req, res) => {
   if (String(req.params.id) === "legacy") {
     const children = await programmeChildren(req, "legacy");
     if (!children.length) throw new HttpError(404, "Audit programme not found");
-    res.json({ id: "legacy", title: "Existing audit schedules", teamLeadIds: [], teamLeadNames: [], fromDate: `${new Date().getFullYear()}-01-01`, toDate: `${new Date().getFullYear()}-12-31`, workflowState: "Draft", childCount: children.length, ownerId: null, currentApprovalRole: null, currentApproverNames: [], approvalRoles: [], canReview: false, canSubmit: false, canManageTeamLeads: false, submissionReference: null, submissionFrom: null, submissionTo: null, submissionSubject: null, submissionMailBody: null });
+    res.json({ id: "legacy", title: "Existing audit schedules", teamLeadIds: [], teamLeadNames: [], fromDate: `${new Date().getFullYear()}-01-01`, toDate: `${new Date().getFullYear()}-12-31`, workflowState: "Draft", childCount: children.length, ownerId: null, currentApprovalRole: null, currentApproverNames: [], approvalRoles: [], canReview: false, canSubmit: false, canWithdraw: false, submissionToken: null, canManageTeamLeads: false, submissionReference: null, submissionFrom: null, submissionTo: null, submissionSubject: null, submissionMailBody: null });
     return;
   }
   const [row] = await db.select().from(auditSchedules).where(and(active(auditSchedules, actor(req).organizationId), eq(auditSchedules.id, String(req.params.id))));
@@ -1346,14 +1360,14 @@ router.get("/programmes/:id/signatories", asyncHandler(async (req, res) => {
   );
   const approvalRoles = submissionMeta.approvalRoles ?? [];
   const approvals = cycle.filter(entry => entry.action === "approve" && entry.actorId);
-  const cycleSentBack = cycle.some(entry => entry.action === "send_back");
-  const intermediateApprovals = cycleSentBack ? [] : approvals.filter(entry => {
+  const cycleEndedWithoutApproval = cycle.some(entry => entry.action === "send_back" || entry.action === "withdraw");
+  const intermediateApprovals = cycleEndedWithoutApproval ? [] : approvals.filter(entry => {
     const before = entry.before as AnyRow | null;
     const meta = parseJson<ScheduleMeta>(before?.status, {});
     const index = meta.approvalIndex;
     return Number.isInteger(index) && index! >= 0 && index! < approvalRoles.length - 1;
   });
-  const finalApproval = programme.workflowState === "approved" && !cycleSentBack
+  const finalApproval = programme.workflowState === "approved" && !cycleEndedWithoutApproval
     ? approvals.find(entry => {
       const meta = parseJson<ScheduleMeta>((entry.before as AnyRow | null)?.status, {});
       return meta.approvalIndex === approvalRoles.length - 1 && approvalRoles.length > 0;
@@ -1571,6 +1585,8 @@ router.post("/programmes/:id/submit", asyncHandler(async (req, res) => {
         approvalRoles: roles,
         approvalIndex: 0,
         autoPromotedChildIds: promotedIds,
+        submissionToken: randomUUID(),
+        beforeSubmission: { workflowState: current.workflowState as "draft" | "sent_back", reviewComments: meta.reviewComments ?? null },
         reviewComments: null,
         submissionReference: data.reference?.trim() ?? "",
         submissionFrom: data.from?.trim() ?? "",
@@ -1606,12 +1622,74 @@ router.post("/programmes/:id/submit", asyncHandler(async (req, res) => {
   res.json(await programmeResponse(req, row, childCount));
 }));
 
+router.post("/programmes/:id/withdraw", asyncHandler(async (req, res) => {
+  const { submissionToken } = body<{ submissionToken: string }>(Api.WithdrawAuditProgrammeBody, req);
+  const { id: userId, organizationId } = actor(req);
+  const id = String(req.params.id);
+  if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id)) throw new HttpError(404, "Audit programme not found");
+  const row = await db.transaction(async tx => {
+    // The reviewer takes the same row lock: whoever commits first determines the
+    // state. If final approval has committed, this action cannot undo it.
+    const [current] = await tx.select().from(auditSchedules)
+      .where(and(active(auditSchedules, organizationId), eq(auditSchedules.id, id))).for("update");
+    if (!current || !isProgramme(current)) throw new HttpError(404, "Audit programme not found");
+    if (current.ownerId !== userId) throw new HttpError(403, "Only the creator can withdraw this schedule.");
+    if (current.workflowState !== "submitted") throw new HttpError(409, "This schedule is no longer awaiting approval.");
+    if (submissionToken !== programmeSubmissionToken(current)) throw new HttpError(409, "The submission changed. Refresh the schedule before trying again.");
+    const children = (await tx.select().from(auditSchedules).where(active(auditSchedules, organizationId)))
+      .filter(child => !isProgramme(child) && scheduleMeta(child).parentId === id);
+    await assertProgrammeMutationAccess(req, current, children);
+    const meta = scheduleMeta(current);
+    let original = meta.beforeSubmission;
+    if (!original) {
+      // Old pending submissions already have canonical before/after audit
+      // snapshots. Use the recorded pre-submit state; never guess Draft.
+      const history = await programmeWorkflowHistory(tx, organizationId, [id]);
+      const latest = history.at(-1);
+      const submission = history.filter(event => event.action === "submit" || event.action === "resubmit").at(-1);
+      const before = submission?.before as AnyRow | null;
+      const after = submission?.after as AnyRow | null;
+      if (latest?.after?.workflowState === "submitted" && after?.workflowState === "submitted"
+        && (!meta.submissionDate || scheduleMeta(after).submissionDate === meta.submissionDate)
+        && (before?.workflowState === "draft" || before?.workflowState === "sent_back")) {
+        original = { workflowState: before.workflowState, reviewComments: scheduleMeta(before).reviewComments ?? null };
+      }
+    }
+    if (original?.workflowState !== "draft" && original?.workflowState !== "sent_back") {
+      throw new HttpError(409, "The status before submission was not recorded, so this schedule cannot be safely withdrawn.");
+    }
+    const now = new Date();
+    const promotedIds = children.filter(child => (meta.autoPromotedChildIds ?? []).includes(child.id)).map(child => child.id);
+    if (promotedIds.length) {
+      const reverted = await tx.update(auditSchedules).set({ workflowState: "draft", updatedAt: now })
+        .where(and(active(auditSchedules, organizationId), inArray(auditSchedules.id, promotedIds), eq(auditSchedules.workflowState, "submitted"))).returning();
+      for (const child of reverted) await auditLog(req, "programme_withdraw", "audit_schedule", child.id, { ...child, workflowState: "submitted" }, child, tx as unknown as typeof db);
+    }
+    const [updated] = await tx.update(auditSchedules).set({
+      workflowState: original.workflowState, updatedAt: now,
+      status: JSON.stringify({ ...meta, approvalRoles: [], approvalIndex: 0, approvalParticipantIds: [],
+        autoPromotedChildIds: [], beforeSubmission: undefined, submissionToken: undefined,
+        reviewComments: original.reviewComments ?? null }),
+    }).where(and(active(auditSchedules, organizationId), eq(auditSchedules.id, id))).returning();
+    await tx.update(outboundEmails).set({ deliveryStatus: "cancelled", lastError: "Audit schedule withdrawn by its creator", updatedAt: now })
+      .where(and(active(outboundEmails, organizationId), eq(outboundEmails.app, "audit"), eq(outboundEmails.entityId, id),
+        inArray(outboundEmails.eventType, ["audit.audit_programme.submit", "audit.audit_programme.approve"]),
+        inArray(outboundEmails.deliveryStatus, ["queued", "retrying"])));
+    await auditLog(req, "withdraw", "audit_programme", id, current, updated, tx as unknown as typeof db);
+    return updated;
+  });
+  res.json(await programmeResponse(req, row, (await programmeChildren(req, id)).length));
+}));
+
 router.post("/programmes/:id/review", asyncHandler(async (req, res) => {
   const data = body<AnyRow>(Api.ReviewAuditProgrammeBody, req);
   if (data.decision === "send_back" && !data.comments?.trim()) throw new HttpError(422, "Comments are required when sending back");
   const [before] = await db.select().from(auditSchedules).where(and(active(auditSchedules, actor(req).organizationId), eq(auditSchedules.id, String(req.params.id))));
   if (!before || !scheduleMeta(before).programme) throw new HttpError(404, "Audit programme not found");
   if (before.workflowState !== "submitted") throw new HttpError(409, "Only submitted programmes may be reviewed");
+  if (data.submissionToken && data.submissionToken !== programmeSubmissionToken(before)) {
+    throw new HttpError(409, "The submission changed. Refresh the schedule before reviewing it.");
+  }
   const meta = scheduleMeta(before); const role = (meta.approvalRoles ?? [])[meta.approvalIndex ?? 0];
   await assertProgrammeMutationAccess(req, before);
   const allowed = role ? await scheduleReviewAuthority(req, before, role.id) : null;

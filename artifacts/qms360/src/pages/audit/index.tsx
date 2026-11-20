@@ -73,6 +73,7 @@ import {
   useCreateAuditProgramme,
   useSubmitAuditProgramme,
   useReviewAuditProgramme,
+  useWithdrawAuditProgramme,
   useListAudits,
   useListCorrectiveActionReports,
   useListPlatformProjects,
@@ -1093,7 +1094,7 @@ function ProgrammeSubmitDialog({ item, onClose, onSubmitted }: {
 }
 
 function ProgrammeSendBackDialog({ item, onClose, onSentBack }: {
-  item: { id: string; title: string };
+  item: Pick<AuditProgramme, "id" | "title" | "submissionToken">;
   onClose: () => void;
   onSentBack: (updated: AuditProgramme) => void;
 }) {
@@ -1102,7 +1103,7 @@ function ProgrammeSendBackDialog({ item, onClose, onSentBack }: {
   const { toast } = useToast();
   const sendBack = () => {
     if (!comments.trim()) return;
-    review.mutate({ id: item.id, data: { decision: "send_back", comments: comments.trim() } }, {
+    review.mutate({ id: item.id, data: { decision: "send_back", comments: comments.trim(), submissionToken: item.submissionToken ?? undefined } }, {
       onSuccess: updated => { onSentBack(updated); onClose(); },
       onError: e => toast({ title: "Unable to send back schedule", description: errorText(e), variant: "destructive" }),
     });
@@ -1120,6 +1121,44 @@ function ProgrammeSendBackDialog({ item, onClose, onSentBack }: {
       <DialogFooter><Button variant="outline" onClick={onClose}>Cancel</Button><Button onClick={sendBack} disabled={review.isPending || !comments.trim()}>Yes, send back</Button></DialogFooter>
     </DialogContent>
   </Dialog>;
+}
+
+function ProgrammeWithdrawButton({ item, onWithdrawn }: { item: AuditProgramme; onWithdrawn: (updated: AuditProgramme) => void }) {
+  const [submissionToken, setSubmissionToken] = useState<string | null>(null);
+  const withdraw = useWithdrawAuditProgramme();
+  const { toast } = useToast();
+  const qc = useQueryClient();
+  if (!item.canWithdraw || !item.submissionToken) return null;
+  const confirm = () => {
+    if (!submissionToken) return;
+    withdraw.mutate({ id: item.id, data: { submissionToken } }, {
+      onSuccess: updated => {
+        setSubmissionToken(null);
+        void qc.invalidateQueries({ queryKey: [`/api/audit/programmes/${item.id}/activity`] });
+        onWithdrawn(updated);
+      },
+      onError: error => {
+        setSubmissionToken(null);
+        void refreshAuditScheduleQueries(qc, item.id);
+        toast({ title: "Unable to withdraw schedule", description: errorText(error), variant: "destructive" });
+      },
+    });
+  };
+  return <>
+    <Button variant="outline" size="sm" onClick={() => setSubmissionToken(item.submissionToken ?? null)}>Withdraw</Button>
+    <Dialog open={!!submissionToken} onOpenChange={open => { if (!open && !withdraw.isPending) setSubmissionToken(null); }}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Withdraw audit schedule?</DialogTitle>
+          <DialogDescription>“{item.title}” will return to its status before submission. Any approvals from this submission will remain in the audit log but will not carry over when you submit again.</DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="outline" disabled={withdraw.isPending} onClick={() => setSubmissionToken(null)}>Cancel</Button>
+          <Button disabled={withdraw.isPending} onClick={confirm}>{withdraw.isPending ? "Withdrawing…" : "Withdraw schedule"}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  </>;
 }
 
 function ProgrammeDetailsDialog({ item, onClose }: { item: AuditProgramme; onClose: () => void }) {
@@ -1185,7 +1224,7 @@ function Programmes() {
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState(false);
   const [submitting, setSubmitting] = useState<ProgrammeSubmission>();
-  const [sendingBack, setSendingBack] = useState<{ id: string; title: string }>();
+  const [sendingBack, setSendingBack] = useState<AuditProgramme>();
   const [viewingDetails, setViewingDetails] = useState<AuditProgramme>();
   const [managingLeads, setManagingLeads] = useState<AuditProgramme>();
   const query = useListAuditProgrammes({ page, limit: PAGE_SIZE });
@@ -1195,6 +1234,7 @@ function Programmes() {
   const remove = useDeleteAuditProgramme();
   const done = (message: string, updated?: AuditProgramme) => {
     if (updated) {
+      qc.setQueryData(getGetAuditProgrammeQueryKey(updated.id), updated);
       qc.setQueriesData<AuditProgrammePage>({ queryKey: getListAuditProgrammesQueryKey() }, current =>
         current ? { ...current, items: current.items.map(item => item.id === updated.id ? updated : item) } : current);
     }
@@ -1218,7 +1258,8 @@ function Programmes() {
         {item.id !== "legacy" && <ScheduleActivityButton id={item.id} title={item.title} programme/>}
         {item.canManageTeamLeads && <Button size="sm" variant="outline" onClick={() => setManagingLeads(item)}>Manage Team Leads</Button>}
         {item.id !== "legacy" && item.canSubmit && <Button size="sm" disabled={item.childCount === 0 || !!submitting} onClick={() => setSubmitting(item)}>{item.workflowState === "Sent Back" ? "Resubmit" : "Submit"}</Button>}
-        {item.id !== "legacy" && item.workflowState === "Submitted" && item.canReview && <><Button size="sm" onClick={() => review.mutate({ id: item.id, data: { decision: "approve" } }, { onSuccess: updated => done("Audit schedule approved", updated), onError: e => toast({ title: "Unable to approve schedule", description: errorText(e), variant: "destructive" }) })}>Approve</Button><Button size="sm" variant="outline" onClick={() => setSendingBack(item)}>Send back</Button></>}
+        <ProgrammeWithdrawButton item={item} onWithdrawn={updated => done(`Audit schedule withdrawn to ${updated.workflowState}`, updated)}/>
+        {item.id !== "legacy" && item.workflowState === "Submitted" && item.canReview && <><Button size="sm" onClick={() => review.mutate({ id: item.id, data: { decision: "approve", submissionToken: item.submissionToken ?? undefined } }, { onSuccess: updated => done("Audit schedule approved", updated), onError: e => toast({ title: "Unable to approve schedule", description: errorText(e), variant: "destructive" }) })}>Approve</Button><Button size="sm" variant="outline" onClick={() => setSendingBack(item)}>Send back</Button></>}
         {item.id !== "legacy" && <Button size="icon" variant="ghost" aria-label={`Delete ${item.title}`} title={item.workflowState === "Approved" ? "Approved audit schedules cannot be deleted" : item.childCount > 0 ? "Audit schedules with child audits cannot be deleted" : "Delete audit schedule"} disabled={!permissions.can("schedules", "delete") || item.workflowState === "Approved" || item.childCount > 0 || remove.isPending} onClick={() => window.confirm("Delete this audit schedule?") && remove.mutate({ id: item.id }, { onSuccess: () => done("Audit schedule deleted"), onError: e => toast({ title: "Unable to delete audit schedule", description: errorText(e), variant: "destructive" }) })}><Trash2 className="size-4"/></Button>}
       </div></TableCell></TableRow>)}
     </TableBody></Table><CardContent><Pager page={page} total={query.data?.total ?? 0} onPage={setPage} /></CardContent></Card>}
@@ -1231,7 +1272,7 @@ function Schedules() {
   const focusId = new URLSearchParams(window.location.search).get("focusSchedule") ?? "";
   const [page, setPage] = useState(1); const [search, setSearch] = useState(""); const [editing, setEditing] = useState<AuditSchedule | undefined>(); const [open, setOpen] = useState(false); const [displaying, setDisplaying] = useState<AuditSchedule | undefined>();
   const [submitting, setSubmitting] = useState<ProgrammeSubmission>();
-  const [sendingProgrammeBack, setSendingProgrammeBack] = useState<{ id: string; title: string }>();
+  const [sendingProgrammeBack, setSendingProgrammeBack] = useState<AuditProgramme>();
   const [viewMode, setViewMode] = useState<"list" | "gantt">("list");
   const [onlyPostApprovalAdditions, setOnlyPostApprovalAdditions] = useState(false);
   const [showProgrammeDetails, setShowProgrammeDetails] = useState(false);
@@ -1380,7 +1421,21 @@ function Schedules() {
     finally { setLoadingFile(false); if (fileInput.current) fileInput.current.value = ""; }
   };
   const programmePending = parentId !== "legacy" && (programme.isLoading || !programme.data);
-  return <div className="space-y-5"><PageHeader title="Audits in schedule" description="Build, submit and approve audits in this programme" action={<div className="flex flex-wrap gap-2">{parentId !== "legacy" && <Button variant="outline" onClick={() => setShowProgrammeDetails(true)} disabled={!programme.data}><Info className="mr-2 size-4"/>Schedule details</Button>}{programme.data?.canManageTeamLeads && <Button variant="outline" onClick={() => setShowLeadManager(true)}>Manage Team Leads</Button>}<Button variant="outline" onClick={() => void download()} disabled={!permissions.canExport("schedules") || allChildren.isLoading || downloading || programmePending}><Download className="mr-2 size-4"/>{downloading ? "Downloading…" : "Download"}</Button><Button variant="outline" onClick={() => fileInput.current?.click()} disabled={!permissions.can("schedules", "create_edit") || loadingFile || projects.isLoading || programmePending || parentSubmitted}><Upload className="mr-2 size-4"/>{loadingFile ? "Loading…" : "Load"}</Button><input ref={fileInput} type="file" accept=".xlsx,.xls,.csv" disabled={!permissions.can("schedules", "create_edit")} className="hidden" onChange={event => { const file = event.target.files?.[0]; if (file) void loadFile(file); }}/>{parentId !== "legacy" && programme.data?.canSubmit && <Button variant="outline" disabled={!permissions.can("schedules", "submit") || programmePending || !programme.data.childCount || !!submitting} onClick={() => setSubmitting(programme.data)}>{programme.data.workflowState === "Sent Back" ? "Resubmit" : "Submit"}</Button>}{programme.data?.workflowState === "Submitted" && programme.data.canReview && <><Button disabled={reviewProgramme.isPending} onClick={() => reviewProgramme.mutate({ id: parentId, data: { decision: "approve" } }, { onSuccess: updated => { qc.setQueryData(getGetAuditProgrammeQueryKey(parentId), updated); done("Audit schedule approved"); }, onError: e => toast({ title: "Unable to approve schedule", description: errorText(e), variant: "destructive" }) })}>Approve schedule</Button><Button variant="outline" onClick={() => setSendingProgrammeBack({ id: parentId, title: programme.data!.title })}>Send back</Button></>}<Button disabled={!permissions.can("schedules", "create_edit") || programmePending || parentSubmitted} title={parentSubmitted ? "New audits cannot be created while the audit schedule is submitted" : undefined} onClick={() => { setEditing(undefined); setOpen(true); }}><Plus className="mr-2 size-4"/>New Audit</Button></div>}/>
+  return <div className="space-y-5"><PageHeader title="Audits in schedule" description="Build, submit and approve audits in this programme" action={<div className="flex flex-wrap gap-2">
+    {parentId !== "legacy" && <Button variant="outline" onClick={() => setShowProgrammeDetails(true)} disabled={!programme.data}><Info className="mr-2 size-4"/>Schedule details</Button>}
+    {programme.data?.canManageTeamLeads && <Button variant="outline" onClick={() => setShowLeadManager(true)}>Manage Team Leads</Button>}
+    <Button variant="outline" onClick={() => void download()} disabled={!permissions.canExport("schedules") || allChildren.isLoading || downloading || programmePending}><Download className="mr-2 size-4"/>{downloading ? "Downloading…" : "Download"}</Button>
+    <Button variant="outline" onClick={() => fileInput.current?.click()} disabled={!permissions.can("schedules", "create_edit") || loadingFile || projects.isLoading || programmePending || parentSubmitted}><Upload className="mr-2 size-4"/>{loadingFile ? "Loading…" : "Load"}</Button>
+    <input ref={fileInput} type="file" accept=".xlsx,.xls,.csv" disabled={!permissions.can("schedules", "create_edit")} className="hidden" onChange={event => { const file = event.target.files?.[0]; if (file) void loadFile(file); }}/>
+    {parentId !== "legacy" && programme.data?.canSubmit && <Button variant="outline" disabled={!permissions.can("schedules", "submit") || programmePending || !programme.data.childCount || !!submitting} onClick={() => setSubmitting(programme.data)}>{programme.data.workflowState === "Sent Back" ? "Resubmit" : "Submit"}</Button>}
+    {programme.data && <ProgrammeWithdrawButton item={programme.data} onWithdrawn={updated => {
+      qc.setQueryData(getGetAuditProgrammeQueryKey(parentId), updated);
+      if (focusId) void qc.invalidateQueries({ queryKey: ["/api/audit/schedules", focusId] });
+      done(`Audit schedule withdrawn to ${updated.workflowState}`);
+    }}/>}
+    {programme.data?.workflowState === "Submitted" && programme.data.canReview && <><Button disabled={reviewProgramme.isPending} onClick={() => reviewProgramme.mutate({ id: parentId, data: { decision: "approve", submissionToken: programme.data?.submissionToken ?? undefined } }, { onSuccess: updated => { qc.setQueryData(getGetAuditProgrammeQueryKey(parentId), updated); done("Audit schedule approved"); }, onError: e => toast({ title: "Unable to approve schedule", description: errorText(e), variant: "destructive" }) })}>Approve schedule</Button><Button variant="outline" onClick={() => setSendingProgrammeBack(programme.data)}>Send back</Button></>}
+    <Button disabled={!permissions.can("schedules", "create_edit") || programmePending || parentSubmitted} title={parentSubmitted ? "New audits cannot be created while the audit schedule is submitted" : undefined} onClick={() => { setEditing(undefined); setOpen(true); }}><Plus className="mr-2 size-4"/>New Audit</Button>
+  </div>}/>
     {showProgrammeDetails && programme.data && <ProgrammeDetailsDialog item={programme.data} onClose={() => setShowProgrammeDetails(false)}/>}
     {showLeadManager && programme.data && <ProgrammeTeamLeadsDialog item={programme.data} onClose={() => setShowLeadManager(false)} onSaved={updated => { qc.setQueryData(getGetAuditProgrammeQueryKey(parentId), updated); done("Audit Team Leads updated"); }}/>}
     {focusId && <Card><CardContent className="flex flex-wrap items-center justify-between gap-4 pt-6">

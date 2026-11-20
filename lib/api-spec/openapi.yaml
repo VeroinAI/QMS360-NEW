@@ -1961,7 +1961,18 @@ paths:
   /audit/programmes/{id}/submit:
     post: {operationId: submitAuditProgramme, tags: [audit], summary: Submit programme for sequential approval, parameters: [{$ref: "#/components/parameters/Id"}], requestBody: {$ref: "#/components/requestBodies/AuditProgrammeSubmission"}, responses: {"200": {description: Submitted, content: {application/json: {schema: {$ref: "#/components/schemas/AuditProgramme"}}}}}}
   /audit/programmes/{id}/review:
-    post: {operationId: reviewAuditProgramme, tags: [audit], summary: Review current programme approval step, parameters: [{$ref: "#/components/parameters/Id"}], requestBody: {$ref: "#/components/requestBodies/ApprovalReview"}, responses: {"200": {description: Reviewed, content: {application/json: {schema: {$ref: "#/components/schemas/AuditProgramme"}}}}}}
+    post: {operationId: reviewAuditProgramme, tags: [audit], summary: Review current programme approval step, parameters: [{$ref: "#/components/parameters/Id"}], requestBody: {$ref: "#/components/requestBodies/AuditProgrammeReview"}, responses: {"200": {description: Reviewed, content: {application/json: {schema: {$ref: "#/components/schemas/AuditProgramme"}}}}}}
+  /audit/programmes/{id}/withdraw:
+    post:
+      operationId: withdrawAuditProgramme
+      tags: [audit]
+      summary: Withdraw a pending Audit Schedule as its creator
+      parameters: [{$ref: "#/components/parameters/Id"}]
+      requestBody: {$ref: "#/components/requestBodies/AuditProgrammeWithdrawal"}
+      responses:
+        "200": {description: Restored to its pre-submission status, content: {application/json: {schema: {$ref: "#/components/schemas/AuditProgramme"}}}}
+        "403": {description: Only the schedule creator can withdraw it}
+        "409": {description: The submission has changed or is no longer pending}
   /audit/schedules/{id}:
     get: {operationId: getAuditSchedule, tags: [audit], summary: Get audit schedule, parameters: [{$ref: "#/components/parameters/Id"}], responses: {"200": {description: Schedule, content: {application/json: {schema: {$ref: "#/components/schemas/AuditSchedule"}}}}}}
     put: {operationId: updateAuditSchedule, tags: [audit], summary: Update audit schedule, parameters: [{$ref: "#/components/parameters/Id"}], requestBody: {$ref: "#/components/requestBodies/AuditSchedule"}, responses: {"200": {description: Updated}}}
@@ -2697,6 +2708,8 @@ components:
     CarPage: {description: Paginated CARs, content: {application/json: {schema: {$ref: "#/components/schemas/CorrectiveActionReportPage"}}}}
   requestBodies:
     ApprovalReview: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/ApprovalReview"}}}}
+    AuditProgrammeReview: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/AuditProgrammeReviewInput"}}}}
+    AuditProgrammeWithdrawal: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/AuditProgrammeWithdrawalInput"}}}}
     SubmitForReview: {required: false, content: {application/json: {schema: {$ref: "#/components/schemas/SubmitForReview"}}}}
     Rephrase: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/RephraseRequest"}}}}
     Prompt: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/PromptRequest"}}}}
@@ -4023,6 +4036,17 @@ components:
       type: object
       required: [decision]
       properties: {decision: {type: string, enum: [approve, send_back]}, comments: {type: [string, "null"]}}
+    AuditProgrammeReviewInput:
+      allOf:
+        - $ref: "#/components/schemas/ApprovalReview"
+        - type: object
+          properties:
+            submissionToken: {type: string, minLength: 1, maxLength: 100}
+    AuditProgrammeWithdrawalInput:
+      type: object
+      required: [submissionToken]
+      properties:
+        submissionToken: {type: string, minLength: 1, maxLength: 100}
     SubmitForReview:
       type: object
       properties: {approverId: {type: string, description: Designated approver; defaults to the approver already stored on the record}}
@@ -4776,6 +4800,8 @@ components:
         approvalRoles: {type: array, items: {type: string}}
         canReview: {type: boolean, readOnly: true}
         canSubmit: {type: boolean, readOnly: true}
+        canWithdraw: {type: boolean, readOnly: true}
+        submissionToken: {type: [string, "null"], readOnly: true}
         canManageTeamLeads: {type: boolean, readOnly: true}
         ownerId: {type: [string, "null"]}
         submissionReference: {type: [string, "null"], readOnly: true}

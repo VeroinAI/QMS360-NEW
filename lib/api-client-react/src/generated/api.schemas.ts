@@ -1996,6 +1996,22 @@ export interface ApprovalReview {
   comments?: string | null;
 }
 
+export type AuditProgrammeReviewInput = ApprovalReview & {
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  submissionToken?: string;
+};
+
+export interface AuditProgrammeWithdrawalInput {
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  submissionToken: string;
+}
+
 export interface SubmitForReview {
   /** Designated approver; defaults to the approver already stored on the record */
   approverId?: string;
@@ -3648,6 +3664,9 @@ export interface AuditProgramme {
   approvalRoles: string[];
   readonly canReview: boolean;
   readonly canSubmit: boolean;
+  readonly canWithdraw?: boolean;
+  /** @nullable */
+  readonly submissionToken?: string | null;
   readonly canManageTeamLeads: boolean;
   /** @nullable */
   ownerId?: string | null;
@@ -5271,6 +5290,10 @@ export type AuditFindingPageResponse = AuditFindingPage;
 export type CarPageResponse = CorrectiveActionReportPage;
 
 export type ApprovalReviewBody = ApprovalReview;
+
+export type AuditProgrammeReviewBody = AuditProgrammeReviewInput;
+
+export type AuditProgrammeWithdrawalBody = AuditProgrammeWithdrawalInput;
 
 export type SubmitForReviewBody = SubmitForReview;
 

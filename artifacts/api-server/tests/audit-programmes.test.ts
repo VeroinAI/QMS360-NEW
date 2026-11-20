@@ -75,11 +75,11 @@ async function assignScope(userId: string, roleId: string, projectIds: string[])
   await db.insert(auditUserWorkspaceRoles).values({ organizationId: orgId, userId, workspaceRoleId: roleId, projectIds });
 }
 
-async function addChild(parentId: string) {
+async function addChild(parentId: string, projectId?: string) {
   const [row] = await db.insert(auditSchedules).values({
     organizationId: orgId, year: 2026, title: `Child ${parentId}`,
-    ownerId: creator.id, workflowState: "draft",
-    status: JSON.stringify({ parentId, projectIds: [], plannedStartDate: "2026-01-01", plannedEndDate: "2026-01-02" }),
+    ownerId: creator.id, projectId, workflowState: "draft",
+    status: JSON.stringify({ parentId, projectIds: projectId ? [projectId] : [], plannedStartDate: "2026-01-01", plannedEndDate: "2026-01-02" }),
   }).returning();
   return row!;
 }
@@ -1166,6 +1166,82 @@ describe("audit programme parent/child workflow", () => {
 
     await db.update(auditSchedules).set({ workflowState: "approved" }).where(eq(auditSchedules.id, populated.json.id));
     expect((await api("DELETE", `/programmes/${populated.json.id}`, creator.token)).status).toBe(409);
+  });
+
+  it("lets only the creator withdraw before final approval and restores the original workflow state", async () => {
+    const programme = await api("POST", "/programmes", creator.token, {
+      title: "Withdraw a pending schedule", fromDate: "2026-01-01", toDate: "2026-12-31",
+    });
+    expect(programme.status).toBe(201);
+    const url = `/programmes/${programme.json.id}`;
+    const [project] = await db.insert(projects).values({
+      organizationId: orgId, name: "Withdrawal fixture", code: "SCHEDULE-WITHDRAWAL",
+    }).returning();
+    const draft = await addChild(programme.json.id, project!.id);
+    const independent = await addChild(programme.json.id, project!.id);
+    await db.update(auditSchedules).set({ workflowState: "approved" }).where(eq(auditSchedules.id, independent.id));
+    const submit = () => api("POST", `${url}/submit`, creator.token, { subject: "Schedule for approval", mailBody: "Please review." });
+    const review = (token: string, submissionToken: string, decision = "approve", comments?: string) =>
+      api("POST", `${url}/review`, token, { submissionToken, decision, comments });
+    const withdraw = (submissionToken: string, token = creator.token) => api("POST", `${url}/withdraw`, token, { submissionToken });
+
+    const first = await submit();
+    expect(first.status, first.text).toBe(200);
+    expect(first.json).toMatchObject({ canWithdraw: true, workflowState: "Submitted", submissionToken: expect.any(String) });
+    expect((await api("GET", url, l1.token)).json.canWithdraw).toBe(false);
+    expect((await withdraw(first.json.submissionToken, admin.token)).status).toBe(403);
+    expect((await withdraw(first.json.submissionToken, l1.token)).status).toBe(403);
+    expect((await review(l1.token, first.json.submissionToken)).status).toBe(200);
+    const pending = await api("GET", "/my-actions", l2.token);
+    expect(pending.json.items).toContainEqual(expect.objectContaining({ id: programme.json.id, kind: "programme" }));
+    const takenBack = await withdraw(first.json.submissionToken);
+    expect(takenBack.status, takenBack.text).toBe(200);
+    expect(takenBack.json).toMatchObject({ workflowState: "Draft", canWithdraw: false, canSubmit: true, currentApprovalRole: null });
+    expect((await api("GET", `/schedules/${draft.id}`, admin.token)).json.workflowState).toBe("Draft");
+    expect((await api("GET", `/schedules/${independent.id}`, admin.token)).json.workflowState).toBe("Approved");
+    expect((await api("GET", "/my-actions", l2.token)).json.items)
+      .not.toContainEqual(expect.objectContaining({ id: programme.json.id, kind: "programme" }));
+    expect((await api("GET", `${url}/signatories`, creator.token)).json.reviewedBy).toEqual([]);
+    const history = (await api("GET", `${url}/activity`, creator.token)).json.items;
+    expect(history).toContainEqual(expect.objectContaining({ action: "withdraw", actorId: creator.id, status: "draft" }));
+    expect(history).toContainEqual(expect.objectContaining({ action: "programme_withdraw", recordId: draft.id }));
+    const emails = await db.select().from(outboundEmails).where(and(eq(outboundEmails.organizationId, orgId), eq(outboundEmails.entityId, programme.json.id)));
+    expect(emails.some(email => email.deliveryStatus === "cancelled")).toBe(true);
+    expect((await review(l2.token, first.json.submissionToken)).status).toBe(409);
+
+    const next = await submit();
+    expect(next.json.submissionToken).not.toBe(first.json.submissionToken);
+    expect((await withdraw(first.json.submissionToken)).status).toBe(409);
+    expect((await review(l1.token, first.json.submissionToken)).status).toBe(409);
+    expect((await review(l2.token, next.json.submissionToken)).status).toBe(409);
+    expect((await review(l1.token, next.json.submissionToken, "send_back", "Fix the audit scope.")).json.workflowState).toBe("Sent Back");
+
+    // Exercise restoration for a pending resubmission made before the feature
+    // shipped, where the original state exists only in the audit log.
+    const resent = await submit();
+    await db.update(auditSchedules).set({
+      status: sql`(${auditSchedules.status}::jsonb - 'beforeSubmission' - 'submissionToken')::text`,
+    }).where(eq(auditSchedules.id, programme.json.id));
+    expect(resent.status).toBe(200);
+    const oldPending = await api("GET", url, creator.token);
+    const restored = await withdraw(oldPending.json.submissionToken);
+    expect(restored.status, restored.text).toBe(200);
+    expect(restored.json).toMatchObject({ workflowState: "Sent Back", currentApprovalRole: null, canSubmit: true });
+    const [restoredRow] = await db.select().from(auditSchedules).where(eq(auditSchedules.id, programme.json.id));
+    expect(JSON.parse(restoredRow!.status!).reviewComments).toBe("Fix the audit scope.");
+
+    const [rule] = await db.insert(emailEventRules).values({
+      organizationId: orgId, name: "Disable email for withdrawal fixture",
+      eventType: "audit.audit_programme.approved_final", enabled: false,
+    }).returning();
+    try {
+      const latest = await submit();
+      expect((await review(l1.token, latest.json.submissionToken)).status).toBe(200);
+      expect((await review(l2.token, latest.json.submissionToken)).json.workflowState).toBe("Approved");
+      expect((await withdraw(latest.json.submissionToken)).status).toBe(409);
+    } finally {
+      await db.delete(emailEventRules).where(eq(emailEventRules.id, rule!.id));
+    }
   });
 
   it("marks only audits added after schedule approval and keeps their original addition details on retry", async () => {

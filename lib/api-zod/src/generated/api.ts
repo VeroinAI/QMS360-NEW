@@ -8232,6 +8232,8 @@ export const ListAuditProgrammesResponse = zod.object({
   "approvalRoles": zod.array(zod.string()),
   "canReview": zod.boolean(),
   "canSubmit": zod.boolean(),
+  "canWithdraw": zod.boolean().optional(),
+  "submissionToken": zod.string().nullish(),
   "canManageTeamLeads": zod.boolean(),
   "ownerId": zod.string().nullish(),
   "submissionReference": zod.string().nullable(),
@@ -8271,6 +8273,8 @@ export const CreateAuditProgrammeResponse = zod.object({
   "approvalRoles": zod.array(zod.string()),
   "canReview": zod.boolean(),
   "canSubmit": zod.boolean(),
+  "canWithdraw": zod.boolean().optional(),
+  "submissionToken": zod.string().nullish(),
   "canManageTeamLeads": zod.boolean(),
   "ownerId": zod.string().nullish(),
   "submissionReference": zod.string().nullable(),
@@ -8328,6 +8332,8 @@ export const GetAuditProgrammeResponse = zod.object({
   "approvalRoles": zod.array(zod.string()),
   "canReview": zod.boolean(),
   "canSubmit": zod.boolean(),
+  "canWithdraw": zod.boolean().optional(),
+  "submissionToken": zod.string().nullish(),
   "canManageTeamLeads": zod.boolean(),
   "ownerId": zod.string().nullish(),
   "submissionReference": zod.string().nullable(),
@@ -8376,6 +8382,8 @@ export const UpdateAuditProgrammeTeamLeadsResponse = zod.object({
   "approvalRoles": zod.array(zod.string()),
   "canReview": zod.boolean(),
   "canSubmit": zod.boolean(),
+  "canWithdraw": zod.boolean().optional(),
+  "submissionToken": zod.string().nullish(),
   "canManageTeamLeads": zod.boolean(),
   "ownerId": zod.string().nullish(),
   "submissionReference": zod.string().nullable(),
@@ -8459,6 +8467,8 @@ export const SubmitAuditProgrammeResponse = zod.object({
   "approvalRoles": zod.array(zod.string()),
   "canReview": zod.boolean(),
   "canSubmit": zod.boolean(),
+  "canWithdraw": zod.boolean().optional(),
+  "submissionToken": zod.string().nullish(),
   "canManageTeamLeads": zod.boolean(),
   "ownerId": zod.string().nullish(),
   "submissionReference": zod.string().nullable(),
@@ -8476,10 +8486,16 @@ export const ReviewAuditProgrammeParams = zod.object({
   "id": zod.coerce.string()
 })
 
+export const reviewAuditProgrammeBodyTwoSubmissionTokenMax = 100;
+
+
+
 export const ReviewAuditProgrammeBody = zod.object({
   "decision": zod.enum(['approve', 'send_back']),
   "comments": zod.string().nullish()
-})
+}).and(zod.object({
+  "submissionToken": zod.string().min(1).max(reviewAuditProgrammeBodyTwoSubmissionTokenMax).optional()
+}))
 
 export const ReviewAuditProgrammeResponse = zod.object({
   "id": zod.string(),
@@ -8495,6 +8511,49 @@ export const ReviewAuditProgrammeResponse = zod.object({
   "approvalRoles": zod.array(zod.string()),
   "canReview": zod.boolean(),
   "canSubmit": zod.boolean(),
+  "canWithdraw": zod.boolean().optional(),
+  "submissionToken": zod.string().nullish(),
+  "canManageTeamLeads": zod.boolean(),
+  "ownerId": zod.string().nullish(),
+  "submissionReference": zod.string().nullable(),
+  "submissionFrom": zod.string().nullable(),
+  "submissionTo": zod.string().nullable(),
+  "submissionSubject": zod.string().nullable(),
+  "submissionMailBody": zod.string().nullable()
+})
+
+
+/**
+ * @summary Withdraw a pending Audit Schedule as its creator
+ */
+export const WithdrawAuditProgrammeParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const withdrawAuditProgrammeBodySubmissionTokenMax = 100;
+
+
+
+export const WithdrawAuditProgrammeBody = zod.object({
+  "submissionToken": zod.string().min(1).max(withdrawAuditProgrammeBodySubmissionTokenMax)
+})
+
+export const WithdrawAuditProgrammeResponse = zod.object({
+  "id": zod.string(),
+  "title": zod.string(),
+  "fromDate": zod.coerce.date(),
+  "toDate": zod.coerce.date(),
+  "teamLeadIds": zod.array(zod.string()),
+  "teamLeadNames": zod.array(zod.string()).describe('Names of the currently selected Audit Team Leads'),
+  "workflowState": zod.enum(['Draft', 'Submitted', 'Approved', 'Sent Back', 'Deleted']),
+  "childCount": zod.number(),
+  "currentApprovalRole": zod.string().nullable(),
+  "currentApproverNames": zod.array(zod.string()),
+  "approvalRoles": zod.array(zod.string()),
+  "canReview": zod.boolean(),
+  "canSubmit": zod.boolean(),
+  "canWithdraw": zod.boolean().optional(),
+  "submissionToken": zod.string().nullish(),
   "canManageTeamLeads": zod.boolean(),
   "ownerId": zod.string().nullish(),
   "submissionReference": zod.string().nullable(),

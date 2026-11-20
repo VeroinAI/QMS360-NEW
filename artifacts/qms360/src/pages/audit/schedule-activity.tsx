@@ -9,6 +9,7 @@ const PAGE_SIZE = 20;
 const actions: Record<string, string> = {
   create: "Created", restore: "Restored", update: "Updated", delete: "Deleted",
   submit: "Submitted", resubmit: "Resubmitted", approve: "Approval recorded", send_back: "Sent back",
+  withdraw: "Withdrawn by creator", programme_withdraw: "Returned to Draft after schedule withdrawal",
   update_team_leads: "Team Leads changed", assign_reference: "QA/QC reference assigned",
   programme_submit: "Submitted with schedule", programme_send_back: "Returned to Draft with schedule",
   programme_approve: "Approved with schedule", cancel_audit: "Audit cancelled", reschedule_audit: "Rescheduling requested",

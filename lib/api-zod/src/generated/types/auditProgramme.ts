@@ -23,6 +23,9 @@ export interface AuditProgramme {
   approvalRoles: string[];
   readonly canReview: boolean;
   readonly canSubmit: boolean;
+  readonly canWithdraw?: boolean;
+  /** @nullable */
+  readonly submissionToken?: string | null;
   readonly canManageTeamLeads: boolean;
   /** @nullable */
   ownerId?: string | null;

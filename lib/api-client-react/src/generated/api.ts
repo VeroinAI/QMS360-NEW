@@ -74,9 +74,11 @@ import type {
   AuditProgramme,
   AuditProgrammeBody,
   AuditProgrammePage,
+  AuditProgrammeReviewBody,
   AuditProgrammeSignatories,
   AuditProgrammeSubmissionBody,
   AuditProgrammeTeamLeadsBody,
+  AuditProgrammeWithdrawalBody,
   AuditProjectProgressInput,
   AuditReportApprovalDecisionInput,
   AuditReportDetails,
@@ -21421,14 +21423,14 @@ export const getReviewAuditProgrammeUrl = (id: string,) => {
  * @summary Review current programme approval step
  */
 export const reviewAuditProgramme = async (id: string,
-    approvalReviewBody: ApprovalReviewBody, options?: Parameters<typeof customFetch>[1]): Promise<AuditProgramme> => {
+    auditProgrammeReviewBody: AuditProgrammeReviewBody, options?: Parameters<typeof customFetch>[1]): Promise<AuditProgramme> => {
 
   return customFetch<AuditProgramme>(getReviewAuditProgrammeUrl(id),
   {
     ...options,
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(approvalReviewBody)
+    body: JSON.stringify(auditProgrammeReviewBody)
   }
 );}
 
@@ -21437,8 +21439,8 @@ export const reviewAuditProgramme = async (id: string,
 
 
 export const getReviewAuditProgrammeMutationOptions = <TError = ErrorType<unknown>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reviewAuditProgramme>>, TError,{id: string;data: BodyType<ApprovalReviewBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof reviewAuditProgramme>>, TError,{id: string;data: BodyType<ApprovalReviewBody>}, TContext> => {
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reviewAuditProgramme>>, TError,{id: string;data: BodyType<AuditProgrammeReviewBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof reviewAuditProgramme>>, TError,{id: string;data: BodyType<AuditProgrammeReviewBody>}, TContext> => {
 
 const mutationKey = ['reviewAuditProgramme'];
 const {mutation: mutationOptions, request: requestOptions} = options ?
@@ -21450,7 +21452,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reviewAuditProgramme>>, {id: string;data: BodyType<ApprovalReviewBody>}> = (props) => {
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reviewAuditProgramme>>, {id: string;data: BodyType<AuditProgrammeReviewBody>}> = (props) => {
           const {id,data} = props ?? {};
 
           return  reviewAuditProgramme(id,data,requestOptions)
@@ -21464,21 +21466,93 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type ReviewAuditProgrammeMutationResult = NonNullable<Awaited<ReturnType<typeof reviewAuditProgramme>>>
-    export type ReviewAuditProgrammeMutationBody = BodyType<ApprovalReviewBody>
+    export type ReviewAuditProgrammeMutationBody = BodyType<AuditProgrammeReviewBody>
     export type ReviewAuditProgrammeMutationError = ErrorType<unknown>
 
     /**
  * @summary Review current programme approval step
  */
 export const useReviewAuditProgramme = <TError = ErrorType<unknown>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reviewAuditProgramme>>, TError,{id: string;data: BodyType<ApprovalReviewBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reviewAuditProgramme>>, TError,{id: string;data: BodyType<AuditProgrammeReviewBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
         Awaited<ReturnType<typeof reviewAuditProgramme>>,
         TError,
-        {id: string;data: BodyType<ApprovalReviewBody>},
+        {id: string;data: BodyType<AuditProgrammeReviewBody>},
         TContext
       > => {
       return useMutation(getReviewAuditProgrammeMutationOptions(options));
+    }
+
+export const getWithdrawAuditProgrammeUrl = (id: string,) => {
+
+
+
+
+  return `/api/audit/programmes/${id}/withdraw`
+}
+
+/**
+ * @summary Withdraw a pending Audit Schedule as its creator
+ */
+export const withdrawAuditProgramme = async (id: string,
+    auditProgrammeWithdrawalBody: AuditProgrammeWithdrawalBody, options?: Parameters<typeof customFetch>[1]): Promise<AuditProgramme> => {
+
+  return customFetch<AuditProgramme>(getWithdrawAuditProgrammeUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(auditProgrammeWithdrawalBody)
+  }
+);}
+
+
+
+
+
+export const getWithdrawAuditProgrammeMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof withdrawAuditProgramme>>, TError,{id: string;data: BodyType<AuditProgrammeWithdrawalBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof withdrawAuditProgramme>>, TError,{id: string;data: BodyType<AuditProgrammeWithdrawalBody>}, TContext> => {
+
+const mutationKey = ['withdrawAuditProgramme'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof withdrawAuditProgramme>>, {id: string;data: BodyType<AuditProgrammeWithdrawalBody>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  withdrawAuditProgramme(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type WithdrawAuditProgrammeMutationResult = NonNullable<Awaited<ReturnType<typeof withdrawAuditProgramme>>>
+    export type WithdrawAuditProgrammeMutationBody = BodyType<AuditProgrammeWithdrawalBody>
+    export type WithdrawAuditProgrammeMutationError = ErrorType<void>
+
+    /**
+ * @summary Withdraw a pending Audit Schedule as its creator
+ */
+export const useWithdrawAuditProgramme = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof withdrawAuditProgramme>>, TError,{id: string;data: BodyType<AuditProgrammeWithdrawalBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof withdrawAuditProgramme>>,
+        TError,
+        {id: string;data: BodyType<AuditProgrammeWithdrawalBody>},
+        TContext
+      > => {
+      return useMutation(getWithdrawAuditProgrammeMutationOptions(options));
     }
 
 export const getGetAuditScheduleUrl = (id: string,) => {
