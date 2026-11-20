@@ -32,9 +32,9 @@ export function eligibleCarReviewers(state: CarApprovalState | undefined, live: 
 export const canReviewCar = (state: CarApprovalState | undefined, live: ReportReviewer[], userId: string) =>
   eligibleCarReviewers(state, live).some(user => user.userId === userId);
 
-export function reviewCarApproval(state: CarApprovalState, live: ReportReviewer[], userId: string, userName: string, decision: string, remarks = ""): CarApprovalState {
+export function reviewCarApproval(state: CarApprovalState, live: ReportReviewer[], userId: string, userName: string, decision: string, remarks = "", authorityId = userId): CarApprovalState {
   if (state.status !== "Pending approval") throw new HttpError(409, "This CAR is no longer pending approval. Refresh the page.");
-  if (!canReviewCar(state, live, userId)) throw new HttpError(403, "Only a currently eligible reviewer at the pending CAR Approval Level may act.");
+  if (!canReviewCar(state, live, authorityId)) throw new HttpError(403, "Only a currently eligible reviewer at the pending CAR Approval Level may act.");
   if (decision !== "accept" && !remarks.trim()) throw new HttpError(422, "Enter remarks for query or rework.");
   const next = state.steps[state.index + 1];
   if (decision === "accept" && next && !eligibleCarReviewers({ ...state, index: state.index + 1 }, live).length)

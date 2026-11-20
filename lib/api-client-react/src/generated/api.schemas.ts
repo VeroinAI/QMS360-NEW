@@ -5041,6 +5041,25 @@ export type AuditPlanPage = PageMeta & {
   items: AuditPlan[];
 };
 
+export interface AuditTaskDelegationInput {
+  projectId: string;
+  delegatorId: string;
+  delegateId: string;
+  /**
+     * @minItems 1
+     * @maxItems 200
+     */
+  taskKeys: string[];
+  startDate: string;
+  endDate: string;
+}
+
+export interface AuditDelegationTaskOption {
+  key: string;
+  title: string;
+  action: string;
+}
+
 export type AuditMyActionKind = typeof AuditMyActionKind[keyof typeof AuditMyActionKind];
 
 
@@ -6835,6 +6854,12 @@ page?: PageParameter;
  * @maximum 200
  */
 limit?: LimitParameter;
+};
+
+export type ListAuditDelegationPendingTasksParams = {
+projectId: string;
+delegatorId: string;
+delegateId: string;
 };
 
 export type ListAuditWorkspaceAuditLogParams = {

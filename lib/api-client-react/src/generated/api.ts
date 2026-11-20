@@ -41,6 +41,7 @@ import type {
   AuditCarNumberRangeInput,
   AuditChecklistImportItem,
   AuditChecklistItemInput,
+  AuditDelegationTaskOption,
   AuditDocumentStatusInput,
   AuditDronaImportInput,
   AuditDronaImportResult,
@@ -88,6 +89,7 @@ import type {
   AuditScheduleNumbering,
   AuditSchedulePageResponse,
   AuditScheduleSubmissionBody,
+  AuditTaskDelegationInput,
   AuditTeamLeadOption,
   AuditUserProfileUpdateResult,
   AuditWorkspaceUserPage,
@@ -238,6 +240,7 @@ import type {
   LessonsReferenceData,
   LessonsRoleAssignment,
   ListAuditAccessQueueParams,
+  ListAuditDelegationPendingTasksParams,
   ListAuditDelegationsParams,
   ListAuditEvidenceParams,
   ListAuditFindingRegisterParams,
@@ -29665,16 +29668,16 @@ export const getCreateAuditDelegationUrl = () => {
 }
 
 /**
- * @summary Create delegation
+ * @summary Create scoped pending task delegation
  */
-export const createAuditDelegation = async (delegationBody: DelegationBody, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+export const createAuditDelegation = async (auditTaskDelegationInput: AuditTaskDelegationInput, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
 
   return customFetch<void>(getCreateAuditDelegationUrl(),
   {
     ...options,
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(delegationBody)
+    body: JSON.stringify(auditTaskDelegationInput)
   }
 );}
 
@@ -29683,8 +29686,8 @@ export const createAuditDelegation = async (delegationBody: DelegationBody, opti
 
 
 export const getCreateAuditDelegationMutationOptions = <TError = ErrorType<unknown>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAuditDelegation>>, TError,{data: BodyType<DelegationBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof createAuditDelegation>>, TError,{data: BodyType<DelegationBody>}, TContext> => {
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAuditDelegation>>, TError,{data: BodyType<AuditTaskDelegationInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createAuditDelegation>>, TError,{data: BodyType<AuditTaskDelegationInput>}, TContext> => {
 
 const mutationKey = ['createAuditDelegation'];
 const {mutation: mutationOptions, request: requestOptions} = options ?
@@ -29696,7 +29699,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createAuditDelegation>>, {data: BodyType<DelegationBody>}> = (props) => {
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createAuditDelegation>>, {data: BodyType<AuditTaskDelegationInput>}> = (props) => {
           const {data} = props ?? {};
 
           return  createAuditDelegation(data,requestOptions)
@@ -29710,22 +29713,177 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type CreateAuditDelegationMutationResult = NonNullable<Awaited<ReturnType<typeof createAuditDelegation>>>
-    export type CreateAuditDelegationMutationBody = BodyType<DelegationBody>
+    export type CreateAuditDelegationMutationBody = BodyType<AuditTaskDelegationInput>
     export type CreateAuditDelegationMutationError = ErrorType<unknown>
 
     /**
- * @summary Create delegation
+ * @summary Create scoped pending task delegation
  */
 export const useCreateAuditDelegation = <TError = ErrorType<unknown>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAuditDelegation>>, TError,{data: BodyType<DelegationBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAuditDelegation>>, TError,{data: BodyType<AuditTaskDelegationInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
         Awaited<ReturnType<typeof createAuditDelegation>>,
         TError,
-        {data: BodyType<DelegationBody>},
+        {data: BodyType<AuditTaskDelegationInput>},
         TContext
       > => {
       return useMutation(getCreateAuditDelegationMutationOptions(options));
     }
+
+export const getGetAuditDelegationOptionsUrl = () => {
+
+
+
+
+  return `/api/audit/admin/delegation-options`
+}
+
+/**
+ * @summary List scoped projects and active Audit users
+ */
+export const getAuditDelegationOptions = async ( options?: Parameters<typeof customFetch>[1]): Promise<LessonDelegationOptions> => {
+
+  return customFetch<LessonDelegationOptions>(getGetAuditDelegationOptionsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAuditDelegationOptionsQueryKey = () => {
+    return [
+    `/api/audit/admin/delegation-options`
+    ] as const;
+    }
+
+
+export const getGetAuditDelegationOptionsQueryOptions = <TData = Awaited<ReturnType<typeof getAuditDelegationOptions>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAuditDelegationOptions>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAuditDelegationOptionsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAuditDelegationOptions>>> = ({ signal }) => getAuditDelegationOptions({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAuditDelegationOptions>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetAuditDelegationOptionsQueryResult = NonNullable<Awaited<ReturnType<typeof getAuditDelegationOptions>>>
+export type GetAuditDelegationOptionsQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary List scoped projects and active Audit users
+ */
+
+export function useGetAuditDelegationOptions<TData = Awaited<ReturnType<typeof getAuditDelegationOptions>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAuditDelegationOptions>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetAuditDelegationOptionsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListAuditDelegationPendingTasksUrl = (params: ListAuditDelegationPendingTasksParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/audit/admin/delegation-pending-tasks?${stringifiedParams}` : `/api/audit/admin/delegation-pending-tasks`
+}
+
+export const listAuditDelegationPendingTasks = async (params: ListAuditDelegationPendingTasksParams, options?: Parameters<typeof customFetch>[1]): Promise<AuditDelegationTaskOption[]> => {
+
+  return customFetch<AuditDelegationTaskOption[]>(getListAuditDelegationPendingTasksUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListAuditDelegationPendingTasksQueryKey = (params?: ListAuditDelegationPendingTasksParams,) => {
+    return [
+    `/api/audit/admin/delegation-pending-tasks`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListAuditDelegationPendingTasksQueryOptions = <TData = Awaited<ReturnType<typeof listAuditDelegationPendingTasks>>, TError = ErrorType<unknown>>(params: ListAuditDelegationPendingTasksParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listAuditDelegationPendingTasks>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListAuditDelegationPendingTasksQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listAuditDelegationPendingTasks>>> = ({ signal }) => listAuditDelegationPendingTasks(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAuditDelegationPendingTasks>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListAuditDelegationPendingTasksQueryResult = NonNullable<Awaited<ReturnType<typeof listAuditDelegationPendingTasks>>>
+export type ListAuditDelegationPendingTasksQueryError = ErrorType<unknown>
+
+
+
+export function useListAuditDelegationPendingTasks<TData = Awaited<ReturnType<typeof listAuditDelegationPendingTasks>>, TError = ErrorType<unknown>>(
+ params: ListAuditDelegationPendingTasksParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listAuditDelegationPendingTasks>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListAuditDelegationPendingTasksQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getRevokeAuditDelegationUrl = (id: string,) => {
 

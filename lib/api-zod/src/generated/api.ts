@@ -15764,29 +15764,51 @@ export const ListAuditDelegationsResponse = zod.object({
 
 
 /**
- * @summary Create delegation
+ * @summary Create scoped pending task delegation
  */
+export const createAuditDelegationBodyTaskKeysMax = 200;
+
+
+
 export const CreateAuditDelegationBody = zod.object({
-  "id": zod.string(),
+  "projectId": zod.string(),
   "delegatorId": zod.string(),
-  "delegatorFullName": zod.string().nullish(),
-  "delegatorUsername": zod.string().nullish(),
-  "delegatorEmail": zod.string().nullish(),
-  "delegatorUserStatus": zod.union([zod.literal('active'),zod.literal('deactivated'),zod.literal('unavailable'),zod.literal(null)]).nullish(),
   "delegateId": zod.string(),
-  "delegateFullName": zod.string().nullish(),
-  "delegateUsername": zod.string().nullish(),
-  "delegateEmail": zod.string().nullish(),
-  "delegateUserStatus": zod.union([zod.literal('active'),zod.literal('deactivated'),zod.literal('unavailable'),zod.literal(null)]).nullish(),
-  "scope": zod.string(),
-  "approvalTypes": zod.array(zod.string()).optional(),
-  "startDate": zod.coerce.date(),
-  "endDate": zod.coerce.date(),
-  "status": zod.enum(['pending', 'active', 'expired', 'revoked']),
-  "revokedAt": zod.coerce.date().nullish()
+  "taskKeys": zod.array(zod.string()).min(1).max(createAuditDelegationBodyTaskKeysMax),
+  "startDate": zod.string(),
+  "endDate": zod.string()
 })
 
 export const CreateAuditDelegationResponse = zod.void()
+
+
+/**
+ * @summary List scoped projects and active Audit users
+ */
+export const GetAuditDelegationOptionsResponse = zod.object({
+  "projects": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string()
+})),
+  "users": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string()
+}))
+})
+
+
+export const ListAuditDelegationPendingTasksQueryParams = zod.object({
+  "projectId": zod.coerce.string(),
+  "delegatorId": zod.coerce.string(),
+  "delegateId": zod.coerce.string()
+})
+
+export const ListAuditDelegationPendingTasksResponseItem = zod.object({
+  "key": zod.string(),
+  "title": zod.string(),
+  "action": zod.string()
+})
+export const ListAuditDelegationPendingTasksResponse = zod.array(ListAuditDelegationPendingTasksResponseItem)
 
 
 /**

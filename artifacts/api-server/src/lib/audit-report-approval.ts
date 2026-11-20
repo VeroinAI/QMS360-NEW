@@ -50,9 +50,9 @@ export function canReviewReport(state:AuditReportApprovalState|undefined,reviewe
     reviewers.some(user=>user.userId===userId&&step.roleIds.includes(user.roleId));
 }
 export function reviewReportApproval(state:AuditReportApprovalState|undefined,reviewers:ReportReviewer[],userId:string,userName:string,
-  decision:"approve"|"send_back",remarks="",at=new Date().toISOString()):AuditReportApprovalState {
+  decision:"approve"|"send_back",remarks="",at=new Date().toISOString(),authorityId=userId):AuditReportApprovalState {
   if(state?.status!=="Pending approval")throw new HttpError(409,"This Audit Report is no longer pending approval. Refresh the page.");
-  if(!canReviewReport(state,reviewers,userId))throw new HttpError(403,"Only an authorized reviewer at the current Audit Report approval level may act.");
+  if(!canReviewReport(state,reviewers,authorityId))throw new HttpError(403,"Only an authorized reviewer at the current Audit Report approval level may act.");
   if(decision==="send_back"&&!remarks.trim())throw new HttpError(422,"Enter the changes required before sending this report back.");
   const next=state.steps[state.index+1];
   if(decision==="approve"&&next&&!next.approvers.some(user=>reviewers.some(live=>live.userId===user.id&&next.roleIds.includes(live.roleId)))){

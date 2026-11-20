@@ -2487,7 +2487,19 @@ paths:
     post: {operationId: decideAuditAccessRequest, deprecated: true, tags: [audit-admin], summary: Retired application approval, parameters: [{$ref: "#/components/parameters/Id"}], requestBody: {$ref: "#/components/requestBodies/AdminDecision"}, responses: {"410": {description: Application entry now follows active role assignments}}}
   /audit/admin/delegations:
     get: {operationId: listAuditDelegations, tags: [audit-admin], summary: List delegations, parameters: [{$ref: "#/components/parameters/Page"}, {$ref: "#/components/parameters/Limit"}], responses: {"200": {$ref: "#/components/responses/DelegationPage"}}}
-    post: {operationId: createAuditDelegation, tags: [audit-admin], summary: Create delegation, requestBody: {$ref: "#/components/requestBodies/Delegation"}, responses: {"201": {description: Created}}}
+    post: {operationId: createAuditDelegation, tags: [audit-admin], summary: Create scoped pending task delegation, requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/AuditTaskDelegationInput"}}}}, responses: {"201": {description: Created}}}
+  /audit/admin/delegation-options:
+    get: {operationId: getAuditDelegationOptions, tags: [audit-admin], summary: List scoped projects and active Audit users, responses: {"200": {description: Delegation options, content: {application/json: {schema: {$ref: "#/components/schemas/LessonDelegationOptions"}}}}}}
+  /audit/admin/delegation-pending-tasks:
+    get:
+      operationId: listAuditDelegationPendingTasks
+      tags: [audit-admin]
+      parameters:
+        - {name: projectId, in: query, required: true, schema: {type: string}}
+        - {name: delegatorId, in: query, required: true, schema: {type: string}}
+        - {name: delegateId, in: query, required: true, schema: {type: string}}
+      responses:
+        "200": {description: Pending delegable tasks, content: {application/json: {schema: {type: array, items: {$ref: "#/components/schemas/AuditDelegationTaskOption"}}}}}
   /audit/admin/delegations/{id}:
     delete: {operationId: revokeAuditDelegation, tags: [audit-admin], summary: Revoke delegation, parameters: [{$ref: "#/components/parameters/Id"}], responses: {"204": {description: Revoked}}}
   /audit/admin/escalation-rules:
@@ -5465,6 +5477,23 @@ components:
     AuditSchedulePage: {allOf: [{$ref: "#/components/schemas/PageMeta"}, {type: object, required: [items], properties: {items: {type: array, items: {$ref: "#/components/schemas/AuditSchedule"}}}}]}
     AuditProgrammePage: {allOf: [{$ref: "#/components/schemas/PageMeta"}, {type: object, required: [items], properties: {items: {type: array, items: {$ref: "#/components/schemas/AuditProgramme"}}}}]}
     AuditPlanPage: {allOf: [{$ref: "#/components/schemas/PageMeta"}, {type: object, required: [items], properties: {items: {type: array, items: {$ref: "#/components/schemas/AuditPlan"}}}}]}
+    AuditTaskDelegationInput:
+      type: object
+      required: [projectId, delegatorId, delegateId, taskKeys, startDate, endDate]
+      properties:
+        projectId: {type: string}
+        delegatorId: {type: string}
+        delegateId: {type: string}
+        taskKeys: {type: array, minItems: 1, maxItems: 200, items: {type: string}}
+        startDate: {type: string}
+        endDate: {type: string}
+    AuditDelegationTaskOption:
+      type: object
+      required: [key, title, action]
+      properties:
+        key: {type: string}
+        title: {type: string}
+        action: {type: string}
     AuditMyAction:
       type: object
       required: [kind, id, title, action, status, href, dueDate]

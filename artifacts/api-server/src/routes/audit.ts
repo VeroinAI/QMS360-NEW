@@ -17,6 +17,7 @@ import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { and, asc, desc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { getUserContext } from "../lib/auth";
 import { PDFDocument } from "pdf-lib";
 import sharp from "sharp";
 import * as Api from "@workspace/api-zod";
@@ -92,7 +93,7 @@ import { activeAuditCapabilities } from "../lib/audit-capabilities";
 import { normalizeActivityAssignments, resolveActivityAssignments, type ActivityRoleAssignment } from "../lib/audit-activity-assignments";
 import { auditActivityAuditeeIds, hasAuditActivityAuditeeSelection } from "@workspace/field-controls";
 import { auditModuleReadMatches, auditModulePermissionMatches } from "@workspace/field-controls";
-import { actionableFinding, carAuditContext, carContext, carJson, carRegister, carLeadMarker } from "../lib/car-register";
+import { actionableFinding, carAuditContext, carContext as baseCarContext, carJson, carRegister, carLeadMarker } from "../lib/car-register";
 import { carWordReportData } from "../lib/car-word-report-data";
 import { carReviewers, submitCarApproval, canReviewCar, reviewCarApproval, eligibleCarReviewers, carApprovalSummary, type CarApprovalState } from "../lib/car-approval";
 import { CAR_WORD_MIME, renderCarWordReport } from "../lib/car-word-report";
@@ -229,7 +230,8 @@ const auditLog = (req: Request, action: string, entityType: string, entityId: st
         actorName: actor(req).fullName, requestId: String(req.id ?? ""),
         reason: typeof req.body?.comments === "string" ? req.body.comments
           : typeof req.body?.feedback === "string" ? req.body.feedback : null,
-      } } : after, ipAddress: req.ip,
+      }, ...(req.auditDelegatedFor ? { _delegatedForId: req.auditDelegatedFor } : {}) }
+      : req.auditDelegatedFor ? { ...after, _delegatedForId: req.auditDelegatedFor } : after, ipAddress: req.ip,
   }, { dispatch: database === db && !(["audit_programme", "audit_schedule"].includes(entityType) && ["submit", "resubmit", "approve"].includes(action)) });
 async function assertAuditUserManagementScope(req: Request, userId: string) {
   if (req.permissionAdminBypass || userId === actor(req).id) return;
@@ -879,18 +881,167 @@ async function canReviewApproval(req: Request, row: AnyRow) {
   if (row.workflowState !== "submitted") return false;
   const meta = scheduleMeta(row);
   const role = (meta.approvalRoles ?? [])[meta.approvalIndex ?? 0];
-  return Boolean(role && (await roleUserIds(actor(req).organizationId, role.id)).includes(actor(req).id));
+  return Boolean(role && await scheduleReviewAuthority(req, row, role.id));
 }
 
 type MyActionKind = "programme" | "schedule" | "plan" | "audit" | "car";
 type MyActionItem = {
   kind: MyActionKind; id: string; title: string; action: string;
   status: string; href: string; dueDate: string | null;
+  delegationProjectId?: string | null; delegationStage?: string;
+  delegationExcludedUserId?: string | null;
 };
+
+const delegationKey = (item: MyActionItem) => `${item.kind}:${item.id}`;
+const scheduleDelegationReviewStage = (row: AnyRow) =>
+  `schedule:${new Date(row.updatedAt).toISOString()}:${scheduleMeta(row).approvalIndex ?? 0}`;
+const scheduleDelegationProject = (row: AnyRow): string | null => {
+  const meta = scheduleMeta(row);
+  return !isProcessAuditSchedule(row) && row.projectId && (meta.projectIds ?? []).every(id => id === row.projectId)
+    ? row.projectId : null;
+};
+function programmeDelegationProject(children: AnyRow[]) {
+  const first = children[0] ? scheduleDelegationProject(children[0]) : null;
+  return first && children.every(child => scheduleDelegationProject(child) === first) ? first : null;
+}
+async function assertActiveAuditDelegation(req: Request, kind: MyActionKind, recordId: string, projectId: string | null, stage: string, tx: Pick<typeof db, "select">) {
+  if (req.auditDelegatedFor && !await auditDelegationPrincipal(req, [req.auditDelegatedFor], kind, recordId, projectId, stage, tx))
+    throw new HttpError(403, "This Audit delegation no longer applies to the current task.");
+}
+const carReviewStage = (row: AnyRow) => {
+  const state = carMeta(row).carApproval;
+  return state ? `car:${state.submittedAt}:${state.index}` : `car:legacy:${new Date(row.updatedAt).toISOString()}`;
+};
+const carResponseStage = (row: AnyRow) => `response:${carMeta(row).carApproval?.cycle ?? 0}`;
+
+type DelegationTask = { key: string; stage: string };
+type AuditDelegationScope = { projectId?: string; tasks?: DelegationTask[] };
+const appModuleForTask = (kind: MyActionKind) => ({ programme: "schedules", schedule: "schedules", plan: "plans", audit: "audits", car: "cars" })[kind];
+declare global { namespace Express { interface Request { auditDelegatedFor?: string } } }
+
+async function activeScopedAuditDelegations(req: Request, database: Pick<typeof db, "select"> = db, lock = false) {
+  const user = actor(req), now = new Date();
+  const query = database.select({ delegation: auditDelegations }).from(auditDelegations)
+    .innerJoin(users, and(eq(users.id, auditDelegations.delegatorId),
+      eq(users.organizationId, user.organizationId), eq(users.accessStatus, "active"), isNull(users.deletedAt)))
+    .where(and(active(auditDelegations, user.organizationId), eq(auditDelegations.delegateId, user.id),
+      inArray(auditDelegations.status, ["active", "pending"]), lte(auditDelegations.startsAt, now), gte(auditDelegations.endsAt, now)));
+  return lock ? query.for("share") : query;
+}
+
+async function auditDelegationPrincipal(req: Request, ids: string[], kind: MyActionKind, recordId: string, projectId: string | null, stage: string, transaction?: Pick<typeof db, "select">) {
+  if (!projectId || !ids.length) return null;
+  const rows = await activeScopedAuditDelegations(req, transaction, !!transaction);
+  const candidates = rows.filter(({ delegation }) => {
+    const scope = delegation.scope as AuditDelegationScope;
+    return ids.includes(delegation.delegatorId) && scope.projectId === projectId
+      && scope.tasks?.some(task => task.key === `${kind}:${recordId}` && task.stage === stage);
+  });
+  const module = appModuleForTask(kind);
+  const covers = (scope: EffectiveProjectScope) => scope.unrestricted || scope.projectIds.includes(projectId);
+  for (const { delegation } of candidates) {
+    const principal = await requestForAuditDelegator(req, delegation.delegatorId);
+    if (!principal || !covers(await moduleSelectScope(principal, module))) continue;
+    const review = /^(report:|car:|schedule:)/.test(stage);
+    const operation = review ? "review" : kind === "programme" ? "submit" : undefined;
+    if (covers(await moduleFullScope(principal, module, operation))
+      || (kind === "car" && stage.startsWith("car:legacy:") && await carLeadMarker(actor(req).organizationId, delegation.delegatorId))) {
+      return delegation.delegatorId;
+    }
+  }
+  return null;
+}
+
+async function scheduleReviewAuthority(req: Request, row: AnyRow, roleId: string) {
+  const actorId = actor(req).id;
+  const ids = await roleUserIds(actor(req).organizationId, roleId);
+  if (ids.includes(actorId)) return actorId;
+  const meta = scheduleMeta(row);
+  if (actorId === (meta.submissionUserId ?? row.ownerId)) return null;
+  const kind = isProgramme(row) ? "programme" : "schedule";
+  let projectId = scheduleDelegationProject(row);
+  if (kind === "programme") {
+    // A project delegation must never grant approval over other projects.
+    const children = await programmeManagementChildren(req, row);
+    projectId = programmeDelegationProject(children);
+  }
+  if (!projectId || !await delegateScopeCoversTask(req, projectId, { kind, delegationStage: scheduleDelegationReviewStage(row) } as MyActionItem)) return null;
+  return auditDelegationPrincipal(req, ids, kind, row.id, projectId, scheduleDelegationReviewStage(row));
+}
+
+async function delegatedProgrammeOwner(req: Request, row: AnyRow) {
+  if (!row.ownerId || row.ownerId === actor(req).id) return null;
+  const children = await programmeManagementChildren(req, row);
+  const projectId = programmeDelegationProject(children);
+  if (!projectId) return null;
+  const submitScope = await moduleFullScope(req, "schedules", "submit");
+  if (!submitScope.unrestricted && !submitScope.projectIds.includes(projectId)) return null;
+  return auditDelegationPrincipal(req, [row.ownerId], "programme", row.id, projectId, `work:${row.workflowState}`);
+}
+
+async function requestForAuditDelegator(req: Request, userId: string) {
+  const user = await getUserContext(userId);
+  if (!user || user.organizationId !== actor(req).organizationId) return null;
+  return Object.assign(Object.create(req), {
+    currentUser: user, permissionAdminBypass: false, permissionProjectScope: undefined, permissionFullProjectScope: undefined,
+  }) as Request;
+}
+
+async function delegateScopeCoversTask(req: Request, projectId: string, item: MyActionItem) {
+  const module = appModuleForTask(item.kind);
+  const covers = (scope: EffectiveProjectScope) => scope.unrestricted || scope.projectIds.includes(projectId);
+  const review = /^(report:|car:|schedule:)/.test(item.delegationStage ?? "");
+  return covers(await (item.kind === "car" ? getAuthorizedFullProjectScope(req, "audit", { module, action: "select" }) : moduleSelectScope(req, module)))
+    && covers(await moduleFullScope(req, module, review ? "review" : undefined))
+    && (review || !["programme", "schedule", "plan", "car"].includes(item.kind) || covers(await moduleFullScope(req, module, "submit")));
+}
+
+async function reportReviewAuthority(req: Request, row: AnyRow, reviewers: Awaited<ReturnType<typeof reportReviewers>>, transaction?: Pick<typeof db, "select">) {
+  const state = auditMeta(row).reportApproval, userId = actor(req).id;
+  if (canReviewReport(state, reviewers, userId)) return userId;
+  if (!state || !row.projectId || state.submittedById === userId || !await delegateScopeCoversTask(req, row.projectId, { kind: "audit", delegationStage: "report:" } as MyActionItem)) return null;
+  return auditDelegationPrincipal(req, reviewers.filter(user => canReviewReport(state, reviewers, user.userId)).map(user => user.userId),
+    "audit", row.id, row.projectId, `report:${state.submittedAt}:${state.index}`, transaction);
+}
+
+async function carContext(req: Request, carId: string, allowInactiveSource = false) {
+  const context = await baseCarContext(req, carId, allowInactiveSource);
+  const { car, audit, ownerId } = context;
+  if (!audit.projectId || (context.item && !actionableFinding(context.item))) return { ...context, delegatedReviewer: null, delegatedOwner: null };
+  const route = carMeta(car).carApproval;
+  const check = (stage: string) => delegateScopeCoversTask(req, audit.projectId!, { kind: "car", delegationStage: stage } as MyActionItem);
+  let delegatedReviewer: string | null = null, delegatedOwner: string | null = null;
+  if (!context.canReview && car.workflowState === "submitted" && actor(req).id !== (route?.submittedById ?? ownerId) && await check("car:")) {
+    const reviewers = route ? eligibleCarReviewers(route, await carReviewers(db, actor(req).organizationId, audit.projectId, context.departmentId)).map(user => user.userId)
+      : context.leadId && await carLeadMarker(actor(req).organizationId, context.leadId) ? [context.leadId] : [];
+    delegatedReviewer = await auditDelegationPrincipal(req, reviewers, "car", car.id, audit.projectId, carReviewStage(car));
+  }
+  if (!context.canRespond && ownerId && ["open", "draft", "rejected"].includes(car.workflowState) && await check(carResponseStage(car))) {
+    delegatedOwner = await auditDelegationPrincipal(req, [ownerId], "car", car.id, audit.projectId, carResponseStage(car));
+  }
+  return { ...context, delegatedReviewer, delegatedOwner, canReview: context.canReview || !!delegatedReviewer,
+    canRespond: context.canRespond || !!delegatedOwner, canEditResponse: context.canEditResponse || !!delegatedOwner };
+}
+
+async function delegatedAuditActions(req: Request) {
+  const result: MyActionItem[] = [];
+  for (const { delegation } of await activeScopedAuditDelegations(req)) {
+    const scope = delegation.scope as AuditDelegationScope;
+    if (!scope.projectId || !scope.tasks?.length) continue;
+    const principal = await requestForAuditDelegator(req, delegation.delegatorId);
+    if (!principal) continue;
+    for (const item of await collectAuditMyActions(principal, true)) {
+      if (item.delegationProjectId !== scope.projectId || !scope.tasks.some(task => task.key === delegationKey(item) && task.stage === item.delegationStage)) continue;
+      if (item.delegationExcludedUserId === actor(req).id) continue;
+      if (await delegateScopeCoversTask(req, scope.projectId, item)) result.push({ ...item, action: `${item.action} (delegated)` });
+    }
+  }
+  return result;
+}
 
 const moduleSelectScope = (req: Request, module: string) =>
   getAuthorizedProjectScope(req, "audit", { module, action: "select" });
-const moduleFullScope = (req: Request, module: string, operation?: "review") =>
+const moduleFullScope = (req: Request, module: string, operation?: "review" | "submit") =>
   getAuthorizedProjectScope(req, "audit", { module, action: "full", operation });
 const scopeHasSelectAccess = (scope: Awaited<ReturnType<typeof moduleSelectScope>>) =>
   scope.unrestricted || scope.projectIds.length > 0 || scope.processAuditsAllowed === true || scope.allDepartmentsAllowed === true || !!scope.departmentIds?.length;
@@ -929,7 +1080,8 @@ async function programmeResponse(req: Request, row: AnyRow, childCount: number) 
     teamLeadNames: selectedIds.map(id => namesById.get(id) ?? `User unavailable (${id.slice(0, 8)})`),
     currentApproverNames: currentRole ? await roleUserNames(actor(req).organizationId, currentRole.id) : [],
     canReview: await canReviewApproval(req, row),
-    canSubmit: ["draft", "sent_back"].includes(row.workflowState) && (row.ownerId === actor(req).id || req.permissionAdminBypass),
+    canSubmit: ["draft", "sent_back"].includes(row.workflowState) && (row.ownerId === actor(req).id || req.permissionAdminBypass
+      || !!await delegatedProgrammeOwner(req, row)),
     canManageTeamLeads: row.workflowState === "approved" && await canManageProgrammeLeads(req, row, await programmeManagementChildren(req, row)),
   };
 }
@@ -1316,6 +1468,8 @@ router.post("/programmes/:id/submit", asyncHandler(async (req, res) => {
   const [before] = await db.select().from(auditSchedules).where(and(active(auditSchedules, actor(req).organizationId), eq(auditSchedules.id, String(req.params.id))));
   if (!before || !scheduleMeta(before).programme) throw new HttpError(404, "Audit programme not found");
   if (!["draft", "sent_back"].includes(before.workflowState)) throw new HttpError(409, "Programme is not eligible for submission");
+  const delegatedOwner = await delegatedProgrammeOwner(req, before);
+  if (delegatedOwner) req.auditDelegatedFor = delegatedOwner;
   const roles = await approvalRoleChain(actor(req).organizationId);
   if (!roles.length) throw new HttpError(422, "No active Audit approval roles are configured");
   const unstaffed = (await Promise.all(roles.map(async role => (await roleUserIds(actor(req).organizationId, role.id)).length ? null : role.name))).filter(Boolean);
@@ -1335,6 +1489,7 @@ router.post("/programmes/:id/submit", asyncHandler(async (req, res) => {
     const children = schedules.filter(candidate => !isProgramme(candidate) && scheduleMeta(candidate).parentId === current.id);
     if (!children.length) throw new HttpError(422, "Add at least one audit before submitting this programme");
     await assertProgrammeMutationAccess(req, current, children);
+    await assertActiveAuditDelegation(req, "programme", current.id, programmeDelegationProject(children), `work:${current.workflowState}`, tx);
     if (children.length > config.qaqcReference.end) throw new HttpError(409, "QA/QC Reference range is too small for this Audit Schedule");
     const sorted = [...children].sort((a, b) =>
       String(scheduleMeta(a).plannedStartDate ?? "").localeCompare(String(scheduleMeta(b).plannedStartDate ?? ""))
@@ -1415,13 +1570,14 @@ router.post("/programmes/:id/review", asyncHandler(async (req, res) => {
   if (before.workflowState !== "submitted") throw new HttpError(409, "Only submitted programmes may be reviewed");
   const meta = scheduleMeta(before); const role = (meta.approvalRoles ?? [])[meta.approvalIndex ?? 0];
   await assertProgrammeMutationAccess(req, before);
-  const allowed = role ? (await roleUserIds(actor(req).organizationId, role.id)).includes(actor(req).id) : false;
+  const allowed = role ? await scheduleReviewAuthority(req, before, role.id) : null;
   if (!allowed) {
     const wasApprovalParticipant = (await Promise.all((meta.approvalRoles ?? []).map(candidate => roleUserIds(actor(req).organizationId, candidate.id))))
       .some(ids => ids.includes(actor(req).id));
     if (wasApprovalParticipant) throw new HttpError(409, "Programme approval advanced before this review was applied");
   }
   if (!allowed) throw new HttpError(403, "Only the current approval role may review this programme");
+  if (allowed !== actor(req).id) req.auditDelegatedFor = allowed;
   const nextIndex = (meta.approvalIndex ?? 0) + 1; const complete = data.decision === "approve" && nextIndex >= (meta.approvalRoles ?? []).length;
   const participants = [...new Set([meta.submissionUserId ?? before.ownerId, ...(meta.approvalParticipantIds ?? []), actor(req).id].filter((id): id is string => Boolean(id)))];
   const finalEmailEnabled = complete && await auditApprovalEmailEnabled(db, {
@@ -1457,6 +1613,11 @@ router.post("/programmes/:id/review", asyncHandler(async (req, res) => {
     )).for("update");
     if (!current || current.workflowState !== before.workflowState || current.status !== before.status) {
       throw new HttpError(409, "Programme changed while it was being reviewed");
+    }
+    if (req.auditDelegatedFor) {
+      const children = (await tx.select().from(auditSchedules).where(active(auditSchedules, actor(req).organizationId)))
+        .filter(child => !isProgramme(child) && scheduleMeta(child).parentId === current.id);
+      await assertActiveAuditDelegation(req, "programme", current.id, programmeDelegationProject(children), scheduleDelegationReviewStage(current), tx);
     }
     const [updated] = await tx.update(auditSchedules).set({
       workflowState: data.decision === "send_back" ? "sent_back" : complete ? "approved" : "submitted",
@@ -1862,13 +2023,14 @@ router.post("/schedules/:id/review", asyncHandler(async (req, res) => {
   if (!await scheduleInScope(req, before)) throw new HttpError(403, "You do not have access to this schedule");
   const meta = scheduleMeta(before);
   const role = (meta.approvalRoles ?? [])[meta.approvalIndex ?? 0];
-  const allowed = role ? (await roleUserIds(actor(req).organizationId, role.id)).includes(actor(req).id) : false;
+  const allowed = role ? await scheduleReviewAuthority(req, before, role.id) : null;
   if (!allowed) {
     const wasApprovalParticipant = (await Promise.all((meta.approvalRoles ?? []).map(candidate => roleUserIds(actor(req).organizationId, candidate.id))))
       .some(ids => ids.includes(actor(req).id));
     if (wasApprovalParticipant) throw new HttpError(409, "Schedule approval advanced before this review was applied");
   }
   if (!allowed) throw new HttpError(403, "Only the current approval role may review this schedule");
+  if (allowed !== actor(req).id) req.auditDelegatedFor = allowed;
   const nextIndex = (meta.approvalIndex ?? 0) + 1;
   const complete = data.decision === "approve" && nextIndex >= (meta.approvalRoles ?? []).length;
   const participants = [...new Set([meta.submissionUserId ?? before.ownerId, ...(meta.approvalParticipantIds ?? []), actor(req).id].filter((id): id is string => Boolean(id)))];
@@ -1895,6 +2057,7 @@ router.post("/schedules/:id/review", asyncHandler(async (req, res) => {
   ) : undefined;
   let finalPdfQueued = false;
   const row = await db.transaction(async tx => {
+    await assertActiveAuditDelegation(req, "schedule", before.id, scheduleDelegationProject(before), scheduleDelegationReviewStage(before), tx);
     const [updated] = await tx.update(auditSchedules).set({
       workflowState: data.decision === "send_back" ? "sent_back" : complete ? "approved" : "submitted",
       status: JSON.stringify({
@@ -2905,7 +3068,7 @@ router.get("/audits/:id", asyncHandler(async (req, res) => {
     // The existing authorized audit detail already exposes its entire checklist.
     // Resolve display context for that same audit, never through the cross-audit list.
     findingRegister: await auditFindingRegisterRows(actor(req).organizationId, actor(req).id, [row], new Set([row.id])),
-    reportApproval: reportApprovalSummary(auditMeta(row).reportApproval, canReviewReport(auditMeta(row).reportApproval, reviewers, actor(req).id)),
+    reportApproval: reportApprovalSummary(auditMeta(row).reportApproval, !!await reportReviewAuthority(req, row, reviewers)),
     ...await auditOverviewContext(db, actor(req).organizationId, row, plan => planMeta(plan).planNumber),
     openingMeetingBounds: await openingMeetingBounds(db, actor(req).organizationId, row.auditPlanId) });
 }));
@@ -2986,8 +3149,11 @@ router.post("/audits/:id/review", asyncHandler(async (req, res) => {
       throw new HttpError(403, "Audit read access is required in this record's scope");
     }
     const meta = auditMeta(before);
-    const reportApproval = reviewReportApproval(meta.reportApproval,
-      await reportReviewers(tx, actor(req).organizationId, before.projectId, await planDepartmentId(req, before.auditPlanId)), actor(req).id, actor(req).fullName, data.decision, data.remarks);
+    const reviewers = await reportReviewers(tx, actor(req).organizationId, before.projectId, await planDepartmentId(req, before.auditPlanId));
+    const principal = await reportReviewAuthority(req, before, reviewers, tx);
+    if (principal && principal !== actor(req).id) req.auditDelegatedFor = principal;
+    const reportApproval = reviewReportApproval(meta.reportApproval, reviewers, actor(req).id, actor(req).fullName,
+      data.decision, data.remarks, undefined, principal ?? actor(req).id);
     const [row] = await tx.update(audits).set({ status: JSON.stringify({ ...meta, reportApproval }), updatedAt: new Date() })
       .where(eq(audits.id, before.id)).returning();
     return { before, row };
@@ -3848,8 +4014,7 @@ router.post("/car-register/start", asyncHandler(async (req, res) => {
   res.json({ ...carDto(row), canRespond: context.canEditResponse, canReview: context.canReview });
 }));
 
-router.get("/my-actions", asyncHandler(async (req, res) => {
-  const { page, limit, offset } = pagination(req);
+async function collectAuditMyActions(req: Request, allowEmpty = false) {
   const organizationId = actor(req).organizationId;
   const userId = actor(req).id;
   const [
@@ -3871,14 +4036,14 @@ router.get("/my-actions", asyncHandler(async (req, res) => {
     moduleFullScope(req, "cars", "review"),
   ]);
   if (![scheduleScope, planScope, auditScope, carScope].some(scopeHasSelectAccess)) {
+    if (allowEmpty) return [];
     throw new HttpError(403, "Audit select access is required");
   }
   const carLeadReviewer = scopeHasSelectAccess(carScope) && await carLeadMarker(organizationId, userId);
   const carReviewerAccess = carLeadReviewer || hasActionPermission(carScope, carReviewScope);
   if (![hasActionPermission(scheduleScope, scheduleFullScope), hasActionPermission(scheduleScope, scheduleReviewScope), hasActionPermission(planScope, planFullScope),
     hasActionPermission(auditScope, auditFullScope), hasActionPermission(auditScope, reportReviewScope), hasActionPermission(carScope, carFullScope), carReviewerAccess].some(Boolean)) {
-    res.json(Api.ListAuditMyActionsResponse.parse(paginated([], 0, page, limit)));
-    return;
+    return [];
   }
 
   const itemsByRecord = new Map<string, MyActionItem>();
@@ -3895,6 +4060,7 @@ router.get("/my-actions", asyncHandler(async (req, res) => {
       if (!reviewerCache.has(key)) reviewerCache.set(key, await reportReviewers(db, organizationId, row.projectId, departmentId));
       if (!canReviewReport(approval, reviewerCache.get(key)!, userId)) continue;
       add({ kind: "audit", id: row.id, title: auditMeta(row).title ?? row.referenceNumber,
+        delegationProjectId: row.projectId, delegationStage: `report:${approval.submittedAt}:${approval.index}`, delegationExcludedUserId: approval.submittedById,
         action: `Review Audit Report — Level ${approval.steps[approval.index]!.level}`,
         status: "Pending approval", href: `/audit/audits/${row.id}`, dueDate: null });
     }
@@ -3989,6 +4155,11 @@ router.get("/my-actions", asyncHandler(async (req, res) => {
     }
     add({
       kind: programme ? "programme" : "schedule",
+      delegationProjectId: programme
+        ? programmeDelegationProject(scheduleRows.filter(child => !isProgramme(child) && scheduleMeta(child).parentId === row.id))
+        : scheduleDelegationProject(row),
+      delegationStage: reviewAction ? scheduleDelegationReviewStage(row) : `work:${row.workflowState}`,
+      delegationExcludedUserId: reviewAction ? meta.submissionUserId ?? row.ownerId : null,
       id,
       title: row.title,
       action: reviewAction ? "Review" : "Continue",
@@ -4016,6 +4187,7 @@ router.get("/my-actions", asyncHandler(async (req, res) => {
     const title = meta.auditTitle ?? row.scope ?? "Audit Plan";
     add({
       kind: "plan", id: row.id, title,
+      delegationProjectId: row.projectId, delegationStage: `work:${row.workflowState}`,
       action: "Continue",
       status: ({ draft: "Draft", shared: "Shared", active: "Active", ready: "Ready" } as AnyRow)[String(row.workflowState).toLowerCase()] ?? row.workflowState,
       href: `/audit/plans/${encodeURIComponent(row.id)}`,
@@ -4040,6 +4212,7 @@ router.get("/my-actions", asyncHandler(async (req, res) => {
     const displayStatus = ({ planned: "Planned", scheduled: "Planned", "in progress": "In Progress", "report draft": "Report Draft", "car follow-up": "CAR Follow-up" } as AnyRow)[String(row.workflowState).toLowerCase()] ?? row.workflowState;
     add({
       kind: "audit", id: row.id, title: auditInfo.title ?? row.referenceNumber,
+      delegationProjectId: row.projectId, delegationStage: `work:${row.workflowState}`,
       action: "Continue", status: displayStatus,
       href: `/audit/audits/${encodeURIComponent(row.id)}`,
       dueDate: myActionDate(plan.auditDate ?? meta.startDateTime),
@@ -4090,6 +4263,8 @@ router.get("/my-actions", asyncHandler(async (req, res) => {
     }
     add({
       kind: "car", id: car.id,
+      delegationProjectId: parentAudit.projectId, delegationStage: reviewerAction ? carReviewStage(car) : carResponseStage(car),
+      delegationExcludedUserId: reviewerAction ? route?.submittedById ?? car.ownerId : null,
       title: `Corrective action: ${car.responsibleDepartment}`,
       action: reviewerAction ? route ? `Review Level ${route.steps[route.index]!.level}` : "Review" : car.workflowState === "rejected" ? "Revise" : "Complete",
        status: carDto(car).status,
@@ -4098,7 +4273,14 @@ router.get("/my-actions", asyncHandler(async (req, res) => {
     });
   }
 
-  const items = [...itemsByRecord.values()].sort((a, b) => {
+  return [...itemsByRecord.values()];
+}
+
+router.get("/my-actions", asyncHandler(async (req, res) => {
+  const { page, limit, offset } = pagination(req);
+  const own = await collectAuditMyActions(req);
+  const delegated = await delegatedAuditActions(req);
+  const items = [...new Map([...own, ...delegated].map(item => [delegationKey(item), item])).values()].sort((a, b) => {
     if (a.dueDate && b.dueDate && a.dueDate !== b.dueDate) return a.dueDate.localeCompare(b.dueDate);
     if (a.dueDate && !b.dueDate) return -1;
     if (!a.dueDate && b.dueDate) return 1;
@@ -4180,6 +4362,7 @@ router.put("/cars/:id", asyncHandler(async (req, res) => {
   if (!before) throw new HttpError(404, "CAR not found");
   const context = await carContext(req, before.id);
   if (!context.canEditResponse) throw new HttpError(403, "Only the assigned action taker may update this response");
+  if (context.delegatedOwner) req.auditDelegatedFor = context.delegatedOwner;
   if (!["open", "draft", "rejected"].includes(before.workflowState)) throw new HttpError(409, "CAR cannot be edited in its current state");
   await assertFieldAccess(req, "audit", "car", { mode: "update", current: carDto(before) });
   await assertFieldControls(req, "audit", "car", { mode: "update", current: carDto(before) });
@@ -4197,12 +4380,14 @@ router.put("/cars/:id", asyncHandler(async (req, res) => {
   }
   const row = await db.transaction(async tx => {
     const { settings } = await lockScheduleNumbering(tx, actor(req).organizationId);
-    const { car: current, meta } = await lockNumberedCarResponse(tx, settings, before.id, actor(req).id);
+    const { car: current, meta } = await lockNumberedCarResponse(tx, settings, before.id, context.delegatedOwner ?? actor(req).id);
     if (current.workflowState !== before.workflowState) throw new HttpError(409, "CAR changed while saving. Reload and retry.");
+    if (context.delegatedOwner && !await auditDelegationPrincipal(req, [context.delegatedOwner], "car", current.id, context.audit.projectId, carResponseStage(current), tx))
+      throw new HttpError(403, "The CAR response delegation is no longer active.");
     if (saveAndSubmit) meta.carApproval = submitCarApproval(
       await carReviewers(tx, actor(req).organizationId, context.audit.projectId, context.departmentId), actor(req).id, meta.carApproval);
     if (saveAndSubmit) meta.carRecipientSignature = await captureCarSignature(
-      tx as unknown as typeof db, actor(req).organizationId, current.id, context.ownerId);
+      tx as unknown as typeof db, actor(req).organizationId, current.id, context.delegatedOwner ? actor(req).id : context.ownerId);
     const [saved] = await tx.update(correctiveActionReports).set({
       rootCause: data.rootCause, correction: data.correction, correctiveAction: data.correctiveAction,
       ownerId: context.ownerId, dueDate: carDueDate(context.item?.auditFinding || context.finding.classification, findingDateValue(context.item, context.finding), current.dueDate), workflowState: saveAndSubmit ? "submitted" : "draft",
@@ -4253,6 +4438,7 @@ router.post("/cars/:id/submit", asyncHandler(async (req, res) => {
   if (!before) throw new HttpError(404, "CAR not found");
   const context = await carContext(req, before.id);
   if (!context.canEditResponse) throw new HttpError(403, "Only the assigned action taker may submit this response");
+  if (context.delegatedOwner) req.auditDelegatedFor = context.delegatedOwner;
   const submitScope = await getAuthorizedProjectScope(req, "audit", { module: "cars", action: "full", operation: "submit" });
   if (!submitScope.unrestricted && !(context.audit.projectId && submitScope.projectIds.includes(context.audit.projectId))
     && !(!context.audit.projectId && context.scheduleMeta.auditTypes?.includes("Quality Internal Process Audit") && processDepartmentAllowed(submitScope, context.departmentId)))
@@ -4261,12 +4447,14 @@ router.post("/cars/:id/submit", asyncHandler(async (req, res) => {
   if (!before.rootCause?.trim() || !before.correction?.trim() || !before.correctiveAction?.trim()) throw new HttpError(422, "Root cause, correction, and corrective action are required");
   const row = await db.transaction(async tx => {
     const { settings } = await lockScheduleNumbering(tx, actor(req).organizationId);
-    const { car: current, meta } = await lockNumberedCarResponse(tx, settings, before.id, actor(req).id);
+    const { car: current, meta } = await lockNumberedCarResponse(tx, settings, before.id, context.delegatedOwner ?? actor(req).id);
     if (current.workflowState !== before.workflowState) throw new HttpError(409, "CAR changed while submitting. Reload and retry.");
+    if (context.delegatedOwner && !await auditDelegationPrincipal(req, [context.delegatedOwner], "car", current.id, context.audit.projectId, carResponseStage(current), tx))
+      throw new HttpError(403, "The CAR response delegation is no longer active.");
     if (!current.rootCause?.trim() || !current.correction?.trim() || !current.correctiveAction?.trim()) throw new HttpError(422, "Root cause, correction, and corrective action are required");
     meta.carApproval = submitCarApproval(await carReviewers(tx, actor(req).organizationId, context.audit.projectId, context.departmentId), actor(req).id, meta.carApproval);
     meta.carRecipientSignature = await captureCarSignature(
-      tx as unknown as typeof db, actor(req).organizationId, current.id, context.ownerId);
+      tx as unknown as typeof db, actor(req).organizationId, current.id, context.delegatedOwner ? actor(req).id : context.ownerId);
     const [saved] = await tx.update(correctiveActionReports).set({
       workflowState: "submitted", effectivenessNotes: JSON.stringify(meta),
       dueDate: carDueDate(context.item?.auditFinding || context.finding.classification, findingDateValue(context.item, context.finding), current.dueDate), updatedAt: new Date(),
@@ -4283,15 +4471,18 @@ router.post("/cars/:id/review", asyncHandler(async (req, res) => { const data = 
   if (!before) throw new HttpError(404, "CAR not found");
   const context = await carContext(req, before.id);
   if (!context.canReview) throw new HttpError(403, "Only an eligible reviewer at the pending CAR Approval Level (or the assigned Team Lead for a legacy submission) may review the CAR");
+  if (context.delegatedReviewer) req.auditDelegatedFor = context.delegatedReviewer;
   if (before.workflowState !== "submitted") throw new HttpError(409, "Only submitted CARs may be reviewed");
   const row = await db.transaction(async tx => {
     const [current] = await tx.select().from(correctiveActionReports).where(and(active(correctiveActionReports, actor(req).organizationId), eq(correctiveActionReports.id, before.id))).for("update");
     if (!current || current.workflowState !== "submitted" || current.effectivenessNotes !== before.effectivenessNotes)
       throw new HttpError(409, "This CAR has already changed. Reload to see its current approval level.");
+    if (context.delegatedReviewer && !await auditDelegationPrincipal(req, [context.delegatedReviewer], "car", current.id, context.audit.projectId, carReviewStage(current), tx))
+      throw new HttpError(403, "The CAR review delegation is no longer active.");
     const meta = carMeta(current);
     if (meta.carApproval) meta.carApproval = reviewCarApproval(meta.carApproval,
       await carReviewers(tx, actor(req).organizationId, context.audit.projectId, context.departmentId),
-      actor(req).id, actor(req).fullName, data.decision, data.comments ?? "");
+      actor(req).id, actor(req).fullName, data.decision, data.comments ?? "", context.delegatedReviewer ?? actor(req).id);
     const closed = data.decision === "accept" && (!meta.carApproval || meta.carApproval.status === "Approved");
     const [saved] = await tx.update(correctiveActionReports).set({
       ownerId: context.ownerId, workflowState: closed ? "closed" : data.decision === "accept" ? "submitted" : "rejected",
@@ -5293,11 +5484,15 @@ const delegationDto = (x: AnyRow, peopleById = new Map<string, AnyRow>()) => {
     ...personFields("delegator", x.delegatorId), ...personFields("delegate", x.delegateId),
     scope: typeof x.scope?.scope === "string" ? x.scope.scope : "audit",
     approvalTypes: x.scope?.approvalTypes ?? [], startDate: x.startsAt, endDate: x.endsAt,
-    status: x.status === "active" && x.endsAt < new Date() ? "expired" : x.status, revokedAt: x.deletedAt,
+    projectId: x.scope?.projectId ?? null, taskCount: x.scope?.tasks?.length ?? 0,
+    status: x.status === "revoked" ? "revoked" : x.endsAt < new Date() ? "expired" : x.startsAt > new Date() ? "pending" : "active", revokedAt: x.deletedAt,
   });
 };
 router.get("/admin/delegations", asyncHandler(async (req, res) => {
-  const { page, limit, offset } = pagination(req); const where = active(auditDelegations, actor(req).organizationId);
+  const { page, limit, offset } = pagination(req);
+  const scope = await getAppAdminScope(req, "audit");
+  const where = and(active(auditDelegations, actor(req).organizationId), scope?.unrestricted ? undefined
+    : inArray(sql<string>`${auditDelegations.scope}->>'projectId'`, scope?.projectIds ?? []));
   const [rows, [{ count }]] = await Promise.all([
     db.select().from(auditDelegations).where(where).orderBy(desc(auditDelegations.createdAt)).limit(limit).offset(offset),
     db.select({ count: sql<number>`count(*)` }).from(auditDelegations).where(where),
@@ -5316,15 +5511,65 @@ router.get("/admin/delegations", asyncHandler(async (req, res) => {
   const peopleById = new Map(people.map((person) => [person.id, person]));
   res.json(paginated(rows.map((row) => delegationDto(row, peopleById)), Number(count), page, limit));
 }));
+const delegationUuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+async function pendingScopedAuditDelegationTasks(req: Request, projectId: string, delegatorId: string, delegateId: string) {
+  if (![projectId, delegatorId, delegateId].every(id => delegationUuid.test(id)) || delegatorId === delegateId)
+    throw new HttpError(422, "Select a project and two different Audit users.");
+  const org = actor(req).organizationId;
+  const adminScope = await getAppAdminScope(req, "audit");
+  if (!adminScope || (!adminScope.unrestricted && !adminScope.projectIds.includes(projectId)))
+    throw new HttpError(403, "You can only delegate work in projects you administer.");
+  const [[project], people] = await Promise.all([
+    db.select({ id: projects.id }).from(projects).where(and(active(projects, org), eq(projects.status, "active"), eq(projects.id, projectId))),
+    db.select({ id: users.id }).from(users).where(and(active(users, org), eq(users.accessStatus, "active"), inArray(users.id, [delegatorId, delegateId]))),
+  ]);
+  if (!project || people.length !== 2) throw new HttpError(422, "Select an active project and active users in this organization.");
+  const [principal, delegate] = await Promise.all([requestForAuditDelegator(req, delegatorId), requestForAuditDelegator(req, delegateId)]);
+  if (!principal || !delegate) return [];
+  const pending = (await collectAuditMyActions(principal, true)).filter(item => item.delegationProjectId === projectId && item.delegationStage && item.delegationExcludedUserId !== delegateId);
+  const eligibility = await Promise.all(pending.map(item => delegateScopeCoversTask(delegate, projectId, item)));
+  return pending.filter((_, index) => eligibility[index]);
+}
+
+router.get("/admin/delegation-options", asyncHandler(async (req, res) => {
+  const org = actor(req).organizationId;
+  const scope = await getAppAdminScope(req, "audit");
+  if (!scope) throw new HttpError(403, "Audit administrator access is required.");
+  const [projectRows, people] = await Promise.all([
+    db.select({ id: projects.id, name: projects.name }).from(projects).where(and(active(projects, org), eq(projects.status, "active"),
+      scope.unrestricted ? undefined : inArray(projects.id, scope.projectIds))).orderBy(asc(projects.name)),
+    db.selectDistinct({ id: users.id, name: users.fullName }).from(users)
+      .innerJoin(auditUserWorkspaceRoles, and(eq(auditUserWorkspaceRoles.userId, users.id), active(auditUserWorkspaceRoles, org), eq(auditUserWorkspaceRoles.status, "active")))
+      .innerJoin(auditWorkspaceRoles, and(eq(auditWorkspaceRoles.id, auditUserWorkspaceRoles.workspaceRoleId), active(auditWorkspaceRoles, org), eq(auditWorkspaceRoles.status, "active")))
+      .where(and(active(users, org), eq(users.accessStatus, "active"))).orderBy(asc(users.fullName)),
+  ]);
+  res.json({ projects: projectRows, users: people });
+}));
+router.get("/admin/delegation-pending-tasks", asyncHandler(async (req, res) => {
+  const tasks = await pendingScopedAuditDelegationTasks(req, String(req.query.projectId ?? ""), String(req.query.delegatorId ?? ""), String(req.query.delegateId ?? ""));
+  res.json(tasks.map(item => ({ key: delegationKey(item), title: item.title, action: item.action })));
+}));
 router.post("/admin/delegations", asyncHandler(async (req, res) => {
-  const data = body<AnyRow>(Api.CreateAuditDelegationBody, req);
-  if (data.endDate <= data.startDate) throw new HttpError(422, "End date must be after start date");
-  const [row] = await db.insert(auditDelegations).values({ id: data.id, organizationId: actor(req).organizationId, delegatorId: data.delegatorId, delegateId: data.delegateId, startsAt: data.startDate, endsAt: data.endDate, scope: { scope: data.scope, approvalTypes: data.approvalTypes ?? [] }, status: data.status }).returning();
+  const data = body<{ projectId: string; delegatorId: string; delegateId: string; taskKeys: string[]; startDate: string; endDate: string }>(Api.CreateAuditDelegationBody, req);
+  const { projectId, delegatorId, delegateId } = data;
+  const pending = await pendingScopedAuditDelegationTasks(req, projectId, delegatorId, delegateId);
+  const selected = pending.filter(item => data.taskKeys.includes(delegationKey(item)));
+  if (!selected.length || selected.length !== data.taskKeys.length) throw new HttpError(409, "One or more selected tasks are no longer eligible. Reload the pending task list.");
+  const startsAt = new Date(`${data.startDate}T00:00:00.000Z`), endsAt = new Date(`${data.endDate}T23:59:59.999Z`);
+  if (![startsAt, endsAt].every(value => Number.isFinite(value.valueOf())) || startsAt.toISOString().slice(0, 10) !== data.startDate
+      || endsAt.toISOString().slice(0, 10) !== data.endDate || endsAt < startsAt || endsAt < new Date())
+    throw new HttpError(422, "Enter valid dates with expiry on or after the start and not in the past.");
+  const [row] = await db.insert(auditDelegations).values({ organizationId: actor(req).organizationId, delegatorId, delegateId, startsAt, endsAt,
+    scope: { scope: `${selected.length} selected Audit task${selected.length === 1 ? "" : "s"}`, projectId,
+      tasks: selected.map(item => ({ key: delegationKey(item), stage: item.delegationStage })) },
+    status: startsAt > new Date() ? "pending" : "active" }).returning();
   await auditLog(req, "create", "delegation", row.id, undefined, row); res.status(201).json(delegationDto(row));
 }));
 router.delete("/admin/delegations/:id", asyncHandler(async (req, res) => {
+  const scope = await getAppAdminScope(req, "audit");
   const [row] = await db.update(auditDelegations).set({ deletedAt: new Date(), status: "revoked", updatedAt: new Date() })
-    .where(and(active(auditDelegations, actor(req).organizationId), eq(auditDelegations.id, String(req.params.id)))).returning();
+    .where(and(active(auditDelegations, actor(req).organizationId), eq(auditDelegations.id, String(req.params.id)),
+      scope?.unrestricted ? undefined : inArray(sql<string>`${auditDelegations.scope}->>'projectId'`, scope?.projectIds ?? []))).returning();
   if (!row) throw new HttpError(404, "Delegation not found"); await auditLog(req, "revoke", "delegation", row.id, row); res.status(204).end();
 }));
 const ruleDto = (x: AnyRow, staffed?: Set<string>) => {
@@ -5421,7 +5666,7 @@ router.get("/admin/audit-log", asyncHandler(async (req, res) => {
     db.select().from(auditAuditLogEntries).where(where).orderBy(desc(auditAuditLogEntries.createdAt)).limit(limit).offset(offset),
     db.select({ count: sql<number>`count(*)` }).from(auditAuditLogEntries).where(where),
   ]);
-  res.json(paginated(rows.map((x) => ({ id: x.id, actorId: x.actorId ?? actor(req).id, delegatedForId: null, action: x.action, entityType: x.entityType, entityId: x.entityId ?? x.id, before: x.before, after: x.after, ipAddress: (x.after as AnyRow)?._requestIp ?? null, occurredAt: x.createdAt })), Number(count), page, limit));
+  res.json(paginated(rows.map((x) => ({ id: x.id, actorId: x.actorId ?? actor(req).id, delegatedForId: (x.after as AnyRow)?._delegatedForId ?? null, action: x.action, entityType: x.entityType, entityId: x.entityId ?? x.id, before: x.before, after: x.after, ipAddress: (x.after as AnyRow)?._requestIp ?? null, occurredAt: x.createdAt })), Number(count), page, limit));
 }));
 const templateDto = (x: AnyRow) => ({
   id: x.id, key: x.key, subject: x.subject, body: x.bodyTemplate,
