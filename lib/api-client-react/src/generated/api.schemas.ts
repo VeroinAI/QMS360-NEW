@@ -3503,6 +3503,14 @@ export const AuditScheduleL2ReviewStatus = {
   Send_Back: 'Send Back',
 } as const;
 
+export interface AuditPostApprovalAddition {
+  addedAt: string;
+  /** @nullable */
+  addedBy: string | null;
+  /** @nullable */
+  scheduleApprovedAt: string | null;
+}
+
 export interface AuditSchedule {
   id: string;
   /**
@@ -3521,6 +3529,7 @@ export interface AuditSchedule {
   title: string;
   /** Whether an active Audit Plan already exists for this schedule */
   hasPlan?: boolean;
+  readonly postApprovalAddition?: AuditPostApprovalAddition;
   /**
      * Latest infeasible audit decision
      * @nullable

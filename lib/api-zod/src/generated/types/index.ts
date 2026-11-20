@@ -120,6 +120,7 @@ export * from './auditPlanResendResult';
 export * from './auditPlanResendRole';
 export * from './auditPlanStatus';
 export * from './auditPlanUserOption';
+export * from './auditPostApprovalAddition';
 export * from './auditProgramme';
 export * from './auditProgrammeBody';
 export * from './auditProgrammeInput';

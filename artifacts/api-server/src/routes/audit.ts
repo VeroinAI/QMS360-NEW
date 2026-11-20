@@ -16,6 +16,7 @@ import { randomUUID } from "node:crypto";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { and, asc, desc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { getUserContext } from "../lib/auth";
 import { PDFDocument } from "pdf-lib";
@@ -23,6 +24,7 @@ import sharp from "sharp";
 import * as Api from "@workspace/api-zod";
 import { allocateReferenceNumber, hasNumberingPattern } from "../lib/numbering";
 import { scheduleActivityEntry } from "../lib/audit-schedule-activity";
+import { historicalPostApprovalAddition, scheduleApprovalAt, type AuditPostApprovalAddition } from "../lib/audit-post-approval-addition";
 import { auditPlanDateFields, validateAuditPlanDates, meetingDateError } from "@workspace/field-controls";
 import {
   applicationAccess,
@@ -326,6 +328,8 @@ const maybeCsv = (req: Request, res: Response, name: string, rows: AnyRow[]) => 
 type ScheduleMeta = {
   activityRoleAssignments?: ActivityRoleAssignment[];
   programme?: boolean; parentId?: string | null; fromDate?: string; toDate?: string;
+  lastApprovedAt?: string;
+  postApprovalAddition?: AuditPostApprovalAddition | null;
   teamLeadIds?: string[];
   approvalRoles?: Array<{ id: string; name: string }>; approvalIndex?: number;
   autoPromotedChildIds?: string[];
@@ -553,7 +557,7 @@ router.use(asyncHandler(async (req, _res, next) => {
   }
   next();
 }));
-const scheduleDto = (row: AnyRow, canReview = false, hasPlan = false, teamLeadIds: string[] | null = null) => {
+const scheduleDto = (row: AnyRow, canReview = false, hasPlan = false, teamLeadIds: string[] | null = null, historicalAddition?: AuditPostApprovalAddition) => {
   const meta = scheduleMeta(row);
   const currentApprovalRole = row.workflowState === "submitted"
     ? (meta.approvalRoles ?? [])[meta.approvalIndex ?? 0]?.name ?? null
@@ -580,6 +584,7 @@ const scheduleDto = (row: AnyRow, canReview = false, hasPlan = false, teamLeadId
     feasibilityFeedback: meta.feasibilityFeedback ?? null,
     feasibilityRecordedAt: meta.feasibilityRecordedAt ?? null,
     currentApprovalRole, approvalRoles: (meta.approvalRoles ?? []).map(role => role.name), canReview, hasPlan,
+    postApprovalAddition: meta.postApprovalAddition ?? historicalAddition,
   };
 };
 const scheduleValues = (data: AnyRow) => ({
@@ -610,7 +615,7 @@ const isMatchingScheduleCreate = (row: AnyRow, values: ReturnType<typeof schedul
   && row.projectId === values.projectId
   && (row.ownerId ?? null) === (values.ownerId ?? null)
   && row.workflowState === values.workflowState
-  && row.status === values.status;
+  && isDeepStrictEqual(parseJson(row.status, row.status), parseJson(values.status, values.status));
 
 /** Validate schedule fields against audit-scope master data; blank values are allowed (field controls govern requiredness). */
 async function assertScheduleLovs(organizationId: string, data: AnyRow, legacy?: ScheduleMeta) {
@@ -1086,14 +1091,53 @@ async function programmeResponse(req: Request, row: AnyRow, childCount: number) 
   };
 }
 
-async function scheduleResponse(req: Request, row: AnyRow, hasPlan = false, parent?: AnyRow) {
+function programmeWorkflowHistory(database: Pick<typeof db, "select">, orgId: string, parentIds: string[]) {
+  return database.select().from(auditAuditLogEntries).where(and(
+    eq(auditAuditLogEntries.organizationId, orgId), eq(auditAuditLogEntries.entityType, "audit_programme"),
+    inArray(auditAuditLogEntries.entityId, parentIds), inArray(auditAuditLogEntries.action, ["approve", "submit", "resubmit", "send_back"]),
+  )).orderBy(asc(auditAuditLogEntries.createdAt), asc(auditAuditLogEntries.id));
+}
+
+async function historicalAdditions(orgId: string, rows: AnyRow[]) {
+  const result = new Map<string, AuditPostApprovalAddition>();
+  const candidates = rows.filter(row => scheduleMeta(row).parentId && scheduleMeta(row).postApprovalAddition === undefined);
+  if (!candidates.length) return result;
+  const [creations, history] = await Promise.all([
+    db.select().from(auditAuditLogEntries).where(and(eq(auditAuditLogEntries.organizationId, orgId),
+      eq(auditAuditLogEntries.entityType, "audit_schedule"), eq(auditAuditLogEntries.action, "create"),
+      inArray(auditAuditLogEntries.entityId, candidates.map(row => row.id)))),
+    programmeWorkflowHistory(db, orgId, [...new Set(candidates.map(row => scheduleMeta(row).parentId!))]),
+  ]);
+  const group = <T extends { entityId: string | null }>(entries: T[]) => {
+    const byId = new Map<string, T[]>();
+    for (const entry of entries) {
+      if (!entry.entityId) continue;
+      const existing = byId.get(entry.entityId);
+      if (existing) existing.push(entry);
+      else byId.set(entry.entityId, [entry]);
+    }
+    return byId;
+  };
+  const creationsById = group(creations);
+  const historyById = group(history);
+  for (const row of candidates) {
+    const parentId = scheduleMeta(row).parentId!;
+    const recorded = creationsById.get(row.id);
+    const addition = recorded?.length === 1 ? historicalPostApprovalAddition(recorded[0], parentId, historyById.get(parentId) ?? []) : undefined;
+    if (addition) result.set(row.id, addition);
+  }
+  return result;
+}
+
+async function scheduleResponse(req: Request, row: AnyRow, hasPlan = false, parent?: AnyRow, additions?: Map<string, AuditPostApprovalAddition>) {
   const parentId = scheduleMeta(row).parentId;
   if (parentId && !parent) {
     [parent] = await db.select({ status: auditSchedules.status }).from(auditSchedules).where(and(
       active(auditSchedules, actor(req).organizationId), eq(auditSchedules.id, parentId),
     )).limit(1);
   }
-  return scheduleDto(row, await canReviewApproval(req, row), hasPlan, parent && isProgramme(parent) ? scheduleMeta(parent).teamLeadIds ?? null : null);
+  const historical = (additions ?? await historicalAdditions(actor(req).organizationId, [row])).get(row.id);
+  return scheduleDto(row, await canReviewApproval(req, row), hasPlan, parent && isProgramme(parent) ? scheduleMeta(parent).teamLeadIds ?? null : null, historical);
 }
 
 async function auditUsersWithMarker(organizationId: string, permissionKey: "audit_team_lead" | "product_process_owner", context?: ParticipantContext) {
@@ -1619,16 +1663,18 @@ router.post("/programmes/:id/review", asyncHandler(async (req, res) => {
         .filter(child => !isProgramme(child) && scheduleMeta(child).parentId === current.id);
       await assertActiveAuditDelegation(req, "programme", current.id, programmeDelegationProject(children), scheduleDelegationReviewStage(current), tx);
     }
+    const reviewedAt = new Date();
     const [updated] = await tx.update(auditSchedules).set({
       workflowState: data.decision === "send_back" ? "sent_back" : complete ? "approved" : "submitted",
       status: JSON.stringify({
         ...meta,
+        ...(complete ? { lastApprovedAt: reviewedAt.toISOString() } : {}),
         approvalIndex: data.decision === "send_back" ? 0 : nextIndex,
         autoPromotedChildIds: data.decision === "send_back" ? [] : meta.autoPromotedChildIds ?? [],
         reviewComments: data.comments ?? null,
         approvalParticipantIds: data.decision === "approve" ? participants.filter(id => id !== (meta.submissionUserId ?? before.ownerId)) : meta.approvalParticipantIds ?? [],
       }),
-      updatedAt: new Date(),
+      updatedAt: reviewedAt,
     }).where(eq(auditSchedules.id, before.id)).returning();
     if (!updated) throw new HttpError(409, "Programme changed while it was being reviewed");
     if (data.decision === "send_back") {
@@ -1725,8 +1771,10 @@ router.get("/schedules", asyncHandler(async (req, res) => {
   const plannedScheduleIds = new Set(planRows.map(plan => plan.scheduleId).filter(Boolean));
   const parents = new Map(allItems.filter(isProgramme).map(row => [row.id, row]));
   const offset = (page - 1) * limit;
-  res.json(paginated(await Promise.all(scoped.slice(offset, offset + limit).map(row =>
-    scheduleResponse(req, row, plannedScheduleIds.has(row.id), parents.get(scheduleMeta(row).parentId ?? "")))), scoped.length, page, limit));
+  const pageRows = scoped.slice(offset, offset + limit);
+  const additions = await historicalAdditions(actor(req).organizationId, pageRows);
+  res.json(paginated(await Promise.all(pageRows.map(row =>
+    scheduleResponse(req, row, plannedScheduleIds.has(row.id), parents.get(scheduleMeta(row).parentId ?? ""), additions))), scoped.length, page, limit));
 }));
 router.post("/schedules", asyncHandler(async (req, res) => {
   const data = body<AnyRow>(Api.CreateAuditScheduleBody, req);
@@ -1768,9 +1816,12 @@ router.post("/schedules", asyncHandler(async (req, res) => {
       const previousMeta = scheduleMeta(existingId);
       const requestedMeta = scheduleMeta({ status: requestedValues.status });
       const comparable = { ...requestedMeta, auditNumber: previousMeta.auditNumber, qaqcReference: previousMeta.qaqcReference,
-        auditNumberScope: previousMeta.auditNumberScope, auditNumberYear: previousMeta.auditNumberYear, auditNumberSequence: previousMeta.auditNumberSequence };
+        auditNumberScope: previousMeta.auditNumberScope, auditNumberYear: previousMeta.auditNumberYear, auditNumberSequence: previousMeta.auditNumberSequence,
+        postApprovalAddition: previousMeta.postApprovalAddition,
+        qaqcReferenceYear: previousMeta.qaqcReferenceYear, qaqcReferenceSequence: previousMeta.qaqcReferenceSequence };
       if (existingId.organizationId !== actor(req).organizationId || !isMatchingScheduleCreate(existingId, {
-        ...requestedValues, status: JSON.stringify(comparable),
+        ...requestedValues, workflowState: (previousMeta.postApprovalAddition && requestedMeta.parentId === previousMeta.parentId
+          ? "approved" : requestedValues.workflowState), status: JSON.stringify(comparable),
       })) throw new HttpError(409, "A schedule with this form identifier already exists.");
       if (existingId.deletedAt) {
         const [plan] = await tx.select({ id: auditPlans.id }).from(auditPlans).where(and(
@@ -1785,6 +1836,7 @@ router.post("/schedules", asyncHandler(async (req, res) => {
     }
     let workflowState = requestedValues.workflowState;
     let approvedParent = false;
+    let postApprovalAddition: AuditPostApprovalAddition | null = null;
     if (data.parentId) {
       const [parent] = await tx.select().from(auditSchedules).where(and(
         active(auditSchedules, actor(req).organizationId), eq(auditSchedules.id, String(data.parentId)),
@@ -1794,6 +1846,9 @@ router.post("/schedules", asyncHandler(async (req, res) => {
       if (parent.workflowState === "approved") {
         workflowState = "approved";
         approvedParent = true;
+        const scheduleApprovedAt = scheduleMeta(parent).lastApprovedAt
+          ?? scheduleApprovalAt(await programmeWorkflowHistory(tx, actor(req).organizationId, [parent.id]));
+        postApprovalAddition = { addedAt: new Date().toISOString(), addedBy: actor(req).fullName, scheduleApprovedAt };
       }
     }
     const scopeKey = projectIds[0] ? `project:${projectIds[0]}` : `department:${String(data.departmentProject ?? "").trim().toLocaleLowerCase()}`;
@@ -1810,7 +1865,7 @@ router.post("/schedules", asyncHandler(async (req, res) => {
       status: JSON.stringify({
         ...scheduleMeta({ status: requestedValues.status }),
         qaqcReference: "", auditNumber: formatAuditNumber(config.auditNumber, sequence),
-        auditNumberScope: scopeKey, auditNumberSequence: sequence,
+        auditNumberScope: scopeKey, auditNumberSequence: sequence, postApprovalAddition,
       }),
     };
     const [created] = await tx.insert(auditSchedules)
@@ -1943,6 +1998,7 @@ router.put("/schedules/:id", asyncHandler(async (req, res) => {
       ...scheduleMeta({ status: values.status }),
       qaqcReference: originalMeta.qaqcReference ?? "", ...numberMeta,
       qaqcReferenceYear: originalMeta.qaqcReferenceYear, qaqcReferenceSequence: originalMeta.qaqcReferenceSequence,
+      postApprovalAddition: originalMeta.postApprovalAddition,
     });
     return tx.update(auditSchedules).set({ ...values, id: undefined, updatedAt: new Date() })
       .where(eq(auditSchedules.id, current.id)).returning();

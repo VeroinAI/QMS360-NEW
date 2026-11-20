@@ -4696,6 +4696,7 @@ components:
         activityRoleAssignments: {type: array, maxItems: 200, items: {$ref: "#/components/schemas/AuditActivityRoleAssignment"}}
         title: {type: string}
         hasPlan: {type: boolean, description: Whether an active Audit Plan already exists for this schedule}
+        postApprovalAddition: {$ref: "#/components/schemas/AuditPostApprovalAddition", readOnly: true}
         feasibilityDecision: {type: [string, "null"], enum: [cancelled, reschedule, null], description: Latest infeasible audit decision}
         feasibilityFeedback: {type: [string, "null"], description: Mandatory remarks or feedback for the infeasible audit decision}
         feasibilityRecordedAt: {type: [string, "null"], format: date-time}
@@ -4730,6 +4731,13 @@ components:
         currentApprovalRole: {type: [string, "null"], readOnly: true}
         approvalRoles: {type: array, items: {type: string}, readOnly: true}
         canReview: {type: boolean, readOnly: true}
+    AuditPostApprovalAddition:
+      type: object
+      required: [addedAt, addedBy, scheduleApprovedAt]
+      properties:
+        addedAt: {type: string, format: date-time}
+        addedBy: {type: [string, "null"]}
+        scheduleApprovedAt: {type: [string, "null"], format: date-time}
     AuditScheduleNumbering:
       type: object
       required: [qaqcReference, auditNumber]

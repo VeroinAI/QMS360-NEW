@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { AuditActivityRoleAssignment } from './auditActivityRoleAssignment';
+import type { AuditPostApprovalAddition } from './auditPostApprovalAddition';
 import type { AuditScheduleFeasibilityDecision } from './auditScheduleFeasibilityDecision';
 import type { AuditScheduleL1ReviewStatus } from './auditScheduleL1ReviewStatus';
 import type { AuditScheduleL2ReviewStatus } from './auditScheduleL2ReviewStatus';
@@ -29,6 +30,7 @@ export interface AuditSchedule {
   title: string;
   /** Whether an active Audit Plan already exists for this schedule */
   hasPlan?: boolean;
+  readonly postApprovalAddition?: AuditPostApprovalAddition;
   /**
      * Latest infeasible audit decision
      * @nullable

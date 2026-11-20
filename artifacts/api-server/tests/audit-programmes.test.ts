@@ -4,7 +4,7 @@ import type { Server } from "node:http";
 import {
   applicationAccess, auditAuditLogEntries, auditNotifications, auditPermissions, auditPlans, auditSchedules, audits, organizationSettings,
   auditUserWorkspaceRoles, auditWorkspaceRolePermissions, auditWorkspaceRoles,
-  correctiveActionReports, auditFindings, db, masterDataGroups, masterDataValues, moduleFieldSettings, organizations, outboundEmails, platformRoles, projects, users,
+  correctiveActionReports, auditFindings, db, emailEventRules, masterDataGroups, masterDataValues, moduleFieldSettings, organizations, outboundEmails, platformRoles, projects, users,
 } from "@workspace/db";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import auditRouter from "../src/routes/audit";
@@ -12,6 +12,7 @@ import { issueToken } from "../src/lib/auth";
 import { writeFieldControls } from "../src/lib/field-controls";
 import { strFromU8, unzipSync } from "fflate";
 import { DOMParser } from "@xmldom/xmldom";
+import { randomUUID } from "node:crypto";
 
 let app: Express;
 let server: Server;
@@ -30,7 +31,7 @@ async function api(method: string, path: string, token: string, body?: unknown) 
       ? { teamLeadIds: [creator.id], ...(body as object) } : body),
   });
   const text = await response.text();
-  return { status: response.status, json: text ? JSON.parse(text) : null };
+  return { status: response.status, json: text && response.headers.get("content-type")?.includes("application/json") ? JSON.parse(text) : null, text };
 }
 
 async function carWord(path: string, token: string) {
@@ -1165,6 +1166,60 @@ describe("audit programme parent/child workflow", () => {
 
     await db.update(auditSchedules).set({ workflowState: "approved" }).where(eq(auditSchedules.id, populated.json.id));
     expect((await api("DELETE", `/programmes/${populated.json.id}`, creator.token)).status).toBe(409);
+  });
+
+  it("marks only audits added after schedule approval and keeps their original addition details on retry", async () => {
+    const programme = await api("POST", "/programmes", creator.token, {
+      title: "Post-approval additions", fromDate: "2026-01-01", toDate: "2026-12-31",
+    });
+    expect(programme.status).toBe(201);
+    const parentId = programme.json.id;
+    const [project] = await db.insert(projects).values({
+      organizationId: orgId, name: "Post-approval additions fixture", code: "POST-APPROVAL",
+    }).returning();
+    const input = {
+      id: randomUUID(), parentId, year: 2026, title: "Original audit", projectIds: [project!.id], auditCategory: "Internal",
+      plannedStartDate: "2026-11-10", plannedEndDate: "2026-11-11", workflowState: "Draft",
+      currentApprovalRole: null, approvalRoles: [], canReview: false,
+    };
+    const original = await api("POST", "/schedules", admin.token, input);
+    expect(original.status, JSON.stringify(original.json)).toBe(201);
+    expect(original.json.postApprovalAddition).toBeUndefined();
+    expect((await api("POST", `/programmes/${parentId}/submit`, creator.token, {
+      subject: "Schedule for review", mailBody: "Please review this schedule.",
+    })).status).toBe(200);
+    expect((await api("POST", `/programmes/${parentId}/review`, l1.token, { decision: "approve" })).status).toBe(200);
+    // This test exercises audit provenance, not final approval PDF generation.
+    const [rule] = await db.insert(emailEventRules).values({
+      organizationId: orgId, name: "Disable email for post-approval addition fixture",
+      eventType: "audit.audit_programme.approved_final", enabled: false,
+    }).returning();
+    const approved = await api("POST", `/programmes/${parentId}/review`, l2.token, { decision: "approve" })
+      .finally(() => db.delete(emailEventRules).where(eq(emailEventRules.id, rule!.id)));
+    expect(approved.status, approved.text).toBe(200);
+    expect(approved.json.workflowState).toBe("Approved");
+    const lateInput = { ...input, id: randomUUID(), title: "New audit after approval" };
+    const late = await api("POST", "/schedules", admin.token, lateInput);
+    expect(late.status, JSON.stringify(late.json)).toBe(201);
+    expect(late.json.workflowState).toBe("Approved");
+    const addition = late.json.postApprovalAddition;
+    expect(addition).toMatchObject({ addedBy: expect.any(String), addedAt: expect.any(String), scheduleApprovedAt: expect.any(String) });
+    expect(Date.parse(addition.addedAt)).toBeGreaterThanOrEqual(Date.parse(addition.scheduleApprovedAt));
+    const retry = await api("POST", "/schedules", admin.token, lateInput);
+    expect(retry.status, JSON.stringify(retry.json)).toBe(201);
+    expect(retry.json.postApprovalAddition).toEqual(addition);
+    const list = await api("GET", `/schedules?parentId=${parentId}`, admin.token);
+    expect(list.json.items).toContainEqual(expect.objectContaining({ id: lateInput.id, workflowState: "Approved", postApprovalAddition: addition }));
+    expect(list.json.items.find((item: { id: string }) => item.id === input.id)?.postApprovalAddition).toBeUndefined();
+    expect((await api("GET", `/schedules/${lateInput.id}`, admin.token)).json.postApprovalAddition).toEqual(addition);
+
+    // Simulate a row recorded before this feature with the original creation
+    // and approval events still available.
+    await db.update(auditSchedules).set({
+      status: sql`(${auditSchedules.status}::jsonb - 'postApprovalAddition')::text`,
+    }).where(eq(auditSchedules.id, lateInput.id));
+    expect((await api("GET", `/schedules/${lateInput.id}`, admin.token)).json.postApprovalAddition)
+      .toMatchObject({ addedBy: addition.addedBy, scheduleApprovedAt: addition.scheduleApprovedAt });
   });
 
   it("allows only one active Audit Plan for each Audit Schedule", async () => {

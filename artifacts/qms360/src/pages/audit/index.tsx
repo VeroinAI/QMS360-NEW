@@ -116,7 +116,7 @@ import { parseSpreadsheetDate } from "@workspace/spreadsheet-dates";
 import { importDateOptions } from "@/lib/import-date-options";
 import { auditPlanDateErrors, datedActivities, plannedDate, checklistDeletionBlockReason } from "@workspace/field-controls";
 import {
-  AlertTriangle, ArrowLeft, CalendarDays, CheckCircle2, ChevronDown, ClipboardCheck,
+  AlertTriangle, ArrowLeft, CalendarDays, CalendarPlus, CheckCircle2, ChevronDown, ClipboardCheck,
   Download, Eye, FileText, FolderOpen, Pencil, Plus, Search, Send, ShieldCheck,
   Check, Info, Trash2, Upload, XCircle,
 } from "lucide-react";
@@ -862,6 +862,13 @@ export function ScheduleForm({ initial, onClose, parentId, parentRange }: { init
   </div>;
 }
 
+function PostApprovalAdditionBadge({ schedule }: { schedule: AuditSchedule }) {
+  if (!schedule.postApprovalAddition) return null;
+  return <Badge variant="outline" className="w-fit max-w-full gap-1 whitespace-normal border-amber-400/70 bg-amber-400/10 text-foreground">
+    <CalendarPlus className="size-3.5 shrink-0" aria-hidden="true"/>Added after schedule approval
+  </Badge>;
+}
+
 function ScheduleGantt({ items, onDisplay, onEdit, onNewPlan, planCreationDisabled }: {
   items: AuditSchedule[];
   onDisplay: (item: AuditSchedule) => void;
@@ -919,6 +926,7 @@ function ScheduleGantt({ items, onDisplay, onEdit, onNewPlan, planCreationDisabl
               <div key={item.id} className="group flex min-h-24 transition-colors hover:bg-muted/30">
                 <div className="flex shrink-0 flex-col justify-center border-r p-3" style={{ width: fixedColumns[0].width }}>
                   <span className="font-medium">{item.auditCategory || "—"}</span>
+                  {item.postApprovalAddition && <div className="mt-1"><PostApprovalAdditionBadge schedule={item}/></div>}
                   {item.feasibilityDecision && <div className="mt-1"><FeasibilityBadge decision={item.feasibilityDecision}/></div>}
                   <div className="mt-2 flex flex-wrap gap-1">
                     <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => onDisplay(item)}>Display</Button>
@@ -1225,6 +1233,7 @@ function Schedules() {
   const [submitting, setSubmitting] = useState<ProgrammeSubmission>();
   const [sendingProgrammeBack, setSendingProgrammeBack] = useState<{ id: string; title: string }>();
   const [viewMode, setViewMode] = useState<"list" | "gantt">("list");
+  const [onlyPostApprovalAdditions, setOnlyPostApprovalAdditions] = useState(false);
   const [showProgrammeDetails, setShowProgrammeDetails] = useState(false);
   const [showLeadManager, setShowLeadManager] = useState(false);
   const [planning, setPlanning] = useState<AuditSchedule | undefined>();
@@ -1243,7 +1252,8 @@ function Schedules() {
   const occupiedScheduleIds = new Set((planSchedules.data?.items ?? []).map(plan => plan.scheduleId));
   const allItems = (register.schedules.data ?? [])
     .map(schedule => occupiedScheduleIds.has(schedule.id) ? { ...schedule, hasPlan: true } : schedule);
-  const filtered = filterSchedules(allItems, filters, register.lookups).filter(x => x.title.toLowerCase().includes(search.toLowerCase()));
+  const filtered = filterSchedules(allItems, filters, register.lookups).filter(x =>
+    x.title.toLowerCase().includes(search.toLowerCase()) && (!onlyPostApprovalAdditions || x.postApprovalAddition));
   const paged = paginate(filtered, page, PAGE_SIZE);
   const items = paged.rows;
   const done = (message: string) => { void refreshAuditScheduleQueries(qc, parentId); qc.invalidateQueries({ queryKey: ["/api/audit/my-actions"] }); toast({ title: message }); };
@@ -1399,9 +1409,10 @@ function Schedules() {
      <Dialog open={open} onOpenChange={setOpen}><DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto"><DialogHeader><DialogTitle>{editing ? "Edit audit" : "Create audit"}</DialogTitle></DialogHeader><ScheduleForm initial={editing} parentId={parentId === "legacy" ? undefined : parentId} parentRange={range} onClose={() => setOpen(false)}/></DialogContent></Dialog>
     <Dialog open={!!planning} onOpenChange={isOpen => !isOpen && setPlanning(undefined)}><DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto"><DialogHeader><DialogTitle>Create Audit Plan</DialogTitle></DialogHeader>{planning && <PlanForm schedules={[planning]} presetSchedule={planning} presetProgramme={programme.data} onClose={() => setPlanning(undefined)}/>}</DialogContent></Dialog>
     <Dialog open={!!displaying} onOpenChange={isOpen => !isOpen && setDisplaying(undefined)}><DialogContent className="max-h-[90vh] max-w-4xl overflow-y-auto">{displaying && <ScheduleDisplay schedule={displaying} onClose={() => setDisplaying(undefined)}/>}</DialogContent></Dialog>
-    {!register.loading && !register.error && <ScheduleRegisterFilters items={allItems} filters={filters} onChange={setFilters} lookups={register.lookups} typeLabels={register.typeLabels} categoryLabels={register.categoryLabels} masterErrors={register.masterErrors}/>}
+    {!register.loading && !register.error && <ScheduleRegisterFilters items={allItems} filters={filters} onChange={setFilters} lookups={register.lookups} typeLabels={register.typeLabels} categoryLabels={register.categoryLabels} masterErrors={register.masterErrors}
+      postApprovalFilter={parentId === "legacy" ? undefined : { checked: onlyPostApprovalAdditions, onChange: checked => { setOnlyPostApprovalAdditions(checked); setPage(1); } }}/>}
     {register.error ? <Card className="border-destructive"><CardContent className="flex flex-col items-center gap-3 py-10 text-center text-destructive"><p>{errorText(register.error)}</p><Button variant="outline" onClick={() => void register.schedules.refetch()}>Retry</Button></CardContent></Card> : <State loading={register.loading} error={null} empty={!items.length} label={allItems.length ? "No audits match these filters." : "No records found."}/>}
-    {items.length > 0 && viewMode === "list" && <Card className="overflow-hidden"><ScheduleRegisterTable rows={items} lookups={register.lookups} typeLabels={register.typeLabels} categoryLabels={register.categoryLabels} renderTitle={item => <><Button variant="link" className="h-auto p-0 text-left font-semibold" onClick={() => setDisplaying(item)}>{item.title}</Button><div className="text-xs text-muted-foreground">{item.currentApprovalRole ? `Pending ${item.currentApprovalRole}` : item.year}</div></>} renderStatus={item => <div className="flex flex-wrap gap-1"><Badge variant={workflowTone(item.workflowState)}>{item.workflowState}</Badge><FeasibilityBadge decision={item.feasibilityDecision}/></div>} renderActions={item => <div className="flex justify-end gap-1">
+    {items.length > 0 && viewMode === "list" && <Card className="overflow-hidden"><ScheduleRegisterTable rows={items} lookups={register.lookups} typeLabels={register.typeLabels} categoryLabels={register.categoryLabels} renderTitle={item => <><Button variant="link" className="h-auto p-0 text-left font-semibold" onClick={() => setDisplaying(item)}>{item.title}</Button><div className="text-xs text-muted-foreground">{item.currentApprovalRole ? `Pending ${item.currentApprovalRole}` : item.year}</div>{item.postApprovalAddition && <div className="mt-1"><PostApprovalAdditionBadge schedule={item}/></div>}</>} renderStatus={item => <div className="flex flex-wrap gap-1"><Badge variant={workflowTone(item.workflowState)}>{item.workflowState}</Badge><FeasibilityBadge decision={item.feasibilityDecision}/></div>} renderActions={item => <div className="flex justify-end gap-1">
       <Button size="sm" variant="outline" onClick={() => setDisplaying(item)}>Display</Button>
       <ScheduleActivityButton id={item.id} title={item.title}/>
       {item.workflowState === "Draft" && <Button disabled={!permissions.can("schedules", "create_edit")} size="sm" variant="outline" onClick={() => { setEditing(item); setOpen(true); }}>Edit</Button>}
@@ -1418,6 +1429,14 @@ function ScheduleDisplay({ schedule, onClose }: { schedule: AuditSchedule; onClo
   const Field = ({ label, value }: { label: string; value?: string | null }) => <div><p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</p><p className="mt-1 whitespace-pre-wrap text-sm">{value?.trim() || "—"}</p></div>;
   return <><DialogHeader><DialogTitle>Audit Schedule</DialogTitle><p className="text-sm text-muted-foreground">Read-only audit details.</p></DialogHeader>
     <div className="space-y-6 py-2"><div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-xl font-semibold">{schedule.title}</h2><p className="mt-1 text-sm text-muted-foreground">Schedule year {schedule.year}</p></div><Badge variant={workflowTone(schedule.workflowState)}>{schedule.workflowState}</Badge></div>
+      {schedule.postApprovalAddition && <div className="rounded-lg border bg-muted/30 p-4">
+        <PostApprovalAdditionBadge schedule={schedule}/>
+        <div className="mt-3 grid gap-3 sm:grid-cols-3">
+          <Field label="Audit added on" value={formatDateTime(schedule.postApprovalAddition.addedAt)}/>
+          <Field label="Audit added by" value={schedule.postApprovalAddition.addedBy ?? "Not recorded"}/>
+          <Field label="Schedule approved on" value={schedule.postApprovalAddition.scheduleApprovedAt ? formatDateTime(schedule.postApprovalAddition.scheduleApprovedAt) : "Not recorded"}/>
+        </div>
+      </div>}
       {schedule.feasibilityFeedback && <div className="rounded-lg border border-amber-200 bg-amber-50 p-4"><h3 className="font-medium text-amber-950">Audit feasibility feedback</h3><div className="mt-3 grid gap-3 sm:grid-cols-2"><Field label="Decision" value={schedule.feasibilityDecision === "cancelled" ? "Audit cancelled" : "Audit to be rescheduled"}/><Field label="Recorded at" value={schedule.feasibilityRecordedAt ? formatDateTime(schedule.feasibilityRecordedAt) : null}/><div className="sm:col-span-2"><Field label="Remarks / Feedback" value={schedule.feasibilityFeedback}/></div></div></div>}
       <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2"><Field label="Audit type" value={schedule.auditTypes?.join(", ")}/><Field label="Audit category" value={schedule.auditCategory}/><Field label="Department / project" value={schedule.departmentProject}/><Field label="Process / product owner" value={schedule.processProductOwner}/><Field label="Planned dates" value={`${date(schedule.plannedStartDate)} – ${date(schedule.plannedEndDate)}`}/><Field label="Location" value={schedule.location}/><Field label="QA/QC reference" value={schedule.qaqcReference}/><Field label="Audit number / site visit no." value={schedule.auditNumber}/><Field label="QA/QC scope" value={schedule.qaqcScope}/><Field label="QA/QC clauses" value={schedule.qaqcClauses}/><Field label="Remarks" value={schedule.remarks}/></div>
     </div>

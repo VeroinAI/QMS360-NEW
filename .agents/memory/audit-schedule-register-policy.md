@@ -14,3 +14,9 @@ The Dates filter uses inclusive overlap with the audit's planned period, includi
 **Why:** Audits can span multiple days; a start-date-only filter would hide audits taking place during the requested dates.
 
 **How to apply:** Support either date boundary independently, reject invalid ranges explicitly, and retain organization-format date entry with ISO values internally.
+
+An audit added while its parent schedule is approved keeps an “Added after schedule approval” badge independently of its Approved status or any later schedule approval cycle.
+
+**Why:** The badge explains when a child audit entered the schedule, not its approval status or when the row was last edited.
+
+**How to apply:** Capture the approval and addition details when creating the child. For historical rows, require matching creation and parent approval events; never infer provenance from a row’s current status or last updated time.

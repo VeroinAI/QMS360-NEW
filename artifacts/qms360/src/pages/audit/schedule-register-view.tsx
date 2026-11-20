@@ -4,6 +4,7 @@ import { listAuditSchedules, listPlatformProjects, useGetCurrentUser, type Audit
 import { formatDate } from "@workspace/spreadsheet-dates";
 import { AlertTriangle, FilterX } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -54,11 +55,11 @@ function FilterSelect({ id, label, value, options, onChange }: { id: string; lab
     </Select></div>;
 }
 
-export function ScheduleRegisterFilters({ items, filters, onChange, lookups, typeLabels, categoryLabels, masterErrors }: { items: AuditSchedule[]; filters: RegisterFilters; onChange: (next: RegisterFilters) => void; lookups: ScopeLookups; typeLabels: Map<string, string>; categoryLabels: Map<string, string>; masterErrors: { label: string; retry: () => void }[] }) {
+export function ScheduleRegisterFilters({ items, filters, onChange, lookups, typeLabels, categoryLabels, masterErrors, postApprovalFilter }: { items: AuditSchedule[]; filters: RegisterFilters; onChange: (next: RegisterFilters) => void; lookups: ScopeLookups; typeLabels: Map<string, string>; categoryLabels: Map<string, string>; masterErrors: { label: string; retry: () => void }[]; postApprovalFilter?: { checked: boolean; onChange: (checked: boolean) => void } }) {
   const options = useMemo(() => filterOptions(items, lookups, typeLabels, categoryLabels), [items, lookups, typeLabels, categoryLabels]);
   const set = (key: keyof RegisterFilters) => (value: string) => onChange({ ...filters, [key]: value });
   const rangeError = dateRangeError(filters.from, filters.to);
-  const active = Object.values(filters).some(Boolean);
+  const active = Object.values(filters).some(Boolean) || !!postApprovalFilter?.checked;
   return <div className="space-y-3 rounded-lg border bg-card p-4">
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
       <FilterSelect id="filter-audit-type" label="Audit Type" value={filters.auditType} options={options.types} onChange={set("auditType")}/>
@@ -70,8 +71,14 @@ export function ScheduleRegisterFilters({ items, filters, onChange, lookups, typ
       <FilterSelect id="filter-status" label="Status" value={filters.status} options={options.statuses} onChange={set("status")}/>
     </div>
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <p className="text-xs text-muted-foreground">Dates match any audit whose planned period overlaps the range (inclusive).</p>
-      <Button size="sm" variant="ghost" disabled={!active} data-testid="button-clear-filters" onClick={() => onChange(EMPTY_FILTERS)}><FilterX className="mr-2 size-4"/>Clear filters</Button>
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+        {postApprovalFilter && <label className="flex cursor-pointer items-center gap-2 text-sm">
+          <Checkbox checked={postApprovalFilter.checked} onCheckedChange={checked => postApprovalFilter.onChange(checked === true)}/>
+          Added after schedule approval only
+        </label>}
+        <p className="text-xs text-muted-foreground">Dates match any audit whose planned period overlaps the range (inclusive).</p>
+      </div>
+      <Button size="sm" variant="ghost" disabled={!active} data-testid="button-clear-filters" onClick={() => { onChange(EMPTY_FILTERS); postApprovalFilter?.onChange(false); }}><FilterX className="mr-2 size-4"/>Clear filters</Button>
     </div>
     {rangeError && <p role="alert" className="text-sm font-medium text-destructive" data-testid="text-date-range-error">{rangeError}</p>}
     {masterErrors.map(e => <div key={e.label} role="status" className="flex items-center justify-between gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950"><span className="flex items-center gap-2"><AlertTriangle className="size-4"/>Unable to load {e.label}; affected labels are shown as unavailable.</span><Button size="sm" variant="outline" onClick={e.retry}>Retry</Button></div>)}

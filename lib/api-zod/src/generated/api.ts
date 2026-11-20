@@ -8054,6 +8054,11 @@ export const ListAuditSchedulesResponse = zod.object({
 })).max(listAuditSchedulesResponseTwoItemsItemActivityRoleAssignmentsMax).optional(),
   "title": zod.string(),
   "hasPlan": zod.boolean().optional().describe('Whether an active Audit Plan already exists for this schedule'),
+  "postApprovalAddition": zod.object({
+  "addedAt": zod.coerce.date(),
+  "addedBy": zod.string().nullable(),
+  "scheduleApprovedAt": zod.coerce.date().nullable()
+}).optional(),
   "feasibilityDecision": zod.union([zod.literal('cancelled'),zod.literal('reschedule'),zod.literal(null)]).nullish().describe('Latest infeasible audit decision'),
   "feasibilityFeedback": zod.string().nullish().describe('Mandatory remarks or feedback for the infeasible audit decision'),
   "feasibilityRecordedAt": zod.coerce.date().nullish(),
@@ -8532,6 +8537,11 @@ export const GetAuditScheduleResponse = zod.object({
 })).max(getAuditScheduleResponseActivityRoleAssignmentsMax).optional(),
   "title": zod.string(),
   "hasPlan": zod.boolean().optional().describe('Whether an active Audit Plan already exists for this schedule'),
+  "postApprovalAddition": zod.object({
+  "addedAt": zod.coerce.date(),
+  "addedBy": zod.string().nullable(),
+  "scheduleApprovedAt": zod.coerce.date().nullable()
+}).optional(),
   "feasibilityDecision": zod.union([zod.literal('cancelled'),zod.literal('reschedule'),zod.literal(null)]).nullish().describe('Latest infeasible audit decision'),
   "feasibilityFeedback": zod.string().nullish().describe('Mandatory remarks or feedback for the infeasible audit decision'),
   "feasibilityRecordedAt": zod.coerce.date().nullish(),
@@ -8724,6 +8734,11 @@ export const RecordAuditScheduleFeasibilityResponse = zod.object({
 })).max(recordAuditScheduleFeasibilityResponseActivityRoleAssignmentsMax).optional(),
   "title": zod.string(),
   "hasPlan": zod.boolean().optional().describe('Whether an active Audit Plan already exists for this schedule'),
+  "postApprovalAddition": zod.object({
+  "addedAt": zod.coerce.date(),
+  "addedBy": zod.string().nullable(),
+  "scheduleApprovedAt": zod.coerce.date().nullable()
+}).optional(),
   "feasibilityDecision": zod.union([zod.literal('cancelled'),zod.literal('reschedule'),zod.literal(null)]).nullish().describe('Latest infeasible audit decision'),
   "feasibilityFeedback": zod.string().nullish().describe('Mandatory remarks or feedback for the infeasible audit decision'),
   "feasibilityRecordedAt": zod.coerce.date().nullish(),
@@ -8793,6 +8808,11 @@ export const GetAuditPlanSourceScheduleResponse = zod.object({
 })).max(getAuditPlanSourceScheduleResponseActivityRoleAssignmentsMax).optional(),
   "title": zod.string(),
   "hasPlan": zod.boolean().optional().describe('Whether an active Audit Plan already exists for this schedule'),
+  "postApprovalAddition": zod.object({
+  "addedAt": zod.coerce.date(),
+  "addedBy": zod.string().nullable(),
+  "scheduleApprovedAt": zod.coerce.date().nullable()
+}).optional(),
   "feasibilityDecision": zod.union([zod.literal('cancelled'),zod.literal('reschedule'),zod.literal(null)]).nullish().describe('Latest infeasible audit decision'),
   "feasibilityFeedback": zod.string().nullish().describe('Mandatory remarks or feedback for the infeasible audit decision'),
   "feasibilityRecordedAt": zod.coerce.date().nullish(),
@@ -14555,6 +14575,11 @@ export const GetAuditScheduleReportResponse = zod.object({
 })).max(getAuditScheduleReportResponseTwoItemsItemActivityRoleAssignmentsMax).optional(),
   "title": zod.string(),
   "hasPlan": zod.boolean().optional().describe('Whether an active Audit Plan already exists for this schedule'),
+  "postApprovalAddition": zod.object({
+  "addedAt": zod.coerce.date(),
+  "addedBy": zod.string().nullable(),
+  "scheduleApprovedAt": zod.coerce.date().nullable()
+}).optional(),
   "feasibilityDecision": zod.union([zod.literal('cancelled'),zod.literal('reschedule'),zod.literal(null)]).nullish().describe('Latest infeasible audit decision'),
   "feasibilityFeedback": zod.string().nullish().describe('Mandatory remarks or feedback for the infeasible audit decision'),
   "feasibilityRecordedAt": zod.coerce.date().nullish(),
