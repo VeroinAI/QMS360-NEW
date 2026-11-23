@@ -233,7 +233,7 @@ function EmailRulesList() {
                   </TableCell>
                   <TableCell>
                     {rule.eventType === AUDIT_PLAN_REMINDER_EVENT ? (
-                      <span className="text-sm">No Audit Plan, {rule.recipientConfig?.reminderDays ?? AUDIT_PLAN_REMINDER_DAYS} days before planned start</span>
+                      <span className="text-sm">Daily until a plan is created, starting {rule.recipientConfig?.reminderDays ?? AUDIT_PLAN_REMINDER_DAYS} days before planned start</span>
                     ) : rule.createdByUserId ? (
                       <span className="text-sm">If created by specific user</span>
                     ) : (
@@ -507,7 +507,7 @@ function RuleEditor({ rule, onClose }: { rule: EmailEventRule | null, onClose: (
                 <Label htmlFor="audit-plan-reminder-days">Calendar days before planned start</Label>
                 <Input id="audit-plan-reminder-days" type="number" min={1} max={365} step={1} value={draft.reminderDays}
                   aria-invalid={!reminderDaysValid} onChange={event => set({ reminderDays: event.target.value })} />
-                <p className="mt-1 text-xs text-muted-foreground">Checks approved individual audits at 9:00 AM in your organization’s time zone. An existing Audit Plan, even a draft, prevents the reminder.</p>
+                <p className="mt-1 text-xs text-muted-foreground">Sends once a day from 9:00 AM in your organization’s time zone for approved individual audits without a plan, including after the planned start. Creating a plan, even a draft, stops reminders.</p>
                 {!reminderDaysValid && <p className="text-xs text-destructive">Enter a whole number from 1 to 365.</p>}
               </div> : <div>
                 <Label>Triggered by user (Optional)</Label>
