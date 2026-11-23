@@ -92,7 +92,10 @@ describe("Original Audit PowerPoint report template", () => {
         // The CAR tracker alone extends its pristine eight-column template to
         // ten columns, with explicit padding and variable-height body rows.
         if (slide === 9 && tag === "tcPr") continue;
-        if ([11, 15].includes(slide) && ["tblGrid", "tcPr"].includes(tag)) continue;
+        // The summary's Good Practice column changes its grid, not its outer width.
+        if (slide === 7 && tag === "tblGrid") continue;
+        // Conforming and Good Practices already replaces the original three-column table.
+        if ([10, 11, 15].includes(slide) && ["tblGrid", "tcPr"].includes(tag)) continue;
         // Programme text boxes are intentionally widened/repositioned to fix overflow.
         // Conclusion sign-off is explicitly rearranged to the supplied three-row reference.
         if ([5, 7, 8, 9, 10, 11, 12, 13, 15, 17].includes(slide) && tag === "xfrm") continue;
@@ -104,7 +107,12 @@ describe("Original Audit PowerPoint report template", () => {
           // Summary body rows all use the body prototype; Total uses the branded final row.
           const cells = Array.from(source.getElementsByTagNameNS(A, "tr"));
           const cellProps = (index: number) => Array.from(cells[index]!.getElementsByTagNameNS(A, "tcPr")).map(n => n.toString());
-          expect(rendered).toEqual([...cellProps(0), ...cellProps(2), ...cellProps(2), ...cellProps(cells.length - 1)]);
+          const withGoodPractice = (styles: string[]) => [...styles.slice(0, 5), styles[4], styles[5]];
+          const withoutHeaderPadding = (part: string) => part.replace(/ mar[LR]="\d+"/g, "");
+          const header = withGoodPractice(cellProps(0));
+          header[5] = header[5]!.replace("2A9D8F", "1D4E70");
+          expect(rendered.slice(0, 7).map(withoutHeaderPadding)).toEqual(header.map(withoutHeaderPadding));
+          expect(rendered.slice(7)).toEqual([2, 2, cells.length - 1].flatMap(i => withGoodPractice(cellProps(i))));
         } else if (slide === 12 && tag === "tcPr") {
           const normalize = (part: string) => part.replace(/marT="\d+"|marB="\d+"|anchor="[^"]+"/g, "");
           expect(rendered.map(normalize)).toEqual(originalParts.slice(0, rendered.length).map(normalize));

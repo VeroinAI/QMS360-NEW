@@ -48,9 +48,11 @@ export function auditPptxMappings(sections: ReportSectionData[]): Map<number, Pp
     27: field("executive-summary", "Overall rating") === "Not effective" ? "☑" : "☐",
   });
   const themes = rows("findings-summary", 1);
+  const goodPracticeColumn = section("findings-summary")?.tables[0]?.columns.indexOf("Good Practice") ?? -1;
   put(7, Object.fromEntries([0, 1, 2].flatMap(i => [[10 + i * 4, themes[i]?.[0] ?? PPTX_EMPTY],
     [11 + i * 4, themes[i]?.slice(1).join(" · ") || PPTX_EMPTY]])),
-    [rows("findings-summary").map(r => [r[0]!, r[1]!, r[2]!, r[3]!, r[4]!, r[6]!])]);
+    [rows("findings-summary").map(r => [r[0]!, r[1]!, r[2]!, r[3]!, r[4]!,
+      goodPracticeColumn < 0 ? "0" : r[goodPracticeColumn]!, r.at(-1)!])]);
   put(8, {
     5: "", 7: "",
     13: field("project-progress", "Auditor comment"),

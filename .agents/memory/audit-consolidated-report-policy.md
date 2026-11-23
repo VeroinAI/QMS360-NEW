@@ -266,3 +266,10 @@ revision placeholders with the report's factual approval workflow details.
 original branding. Use missing-value dashes, retain recorded approval remarks
 and dates, and continue lengthy history in matching slides without losing text.
 Do not change PDF/JSON, report completion guards or the separate CAR workflow.
+
+The PowerPoint Findings summary by audit area counts saved Good Practices checklist
+entries in a Good Practice column immediately after OFI and includes them in its
+row and grand totals. This is a slide-only count, not a new NC or OFI category.
+
+**Why:** The request is specific to the PowerPoint summary; other classifications
+and the PDF/JSON counts must remain unchanged.

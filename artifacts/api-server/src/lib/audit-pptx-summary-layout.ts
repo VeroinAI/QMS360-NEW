@@ -8,6 +8,35 @@ const INSET = 73152;
 type SummaryRow = { cells: string[]; height: number; total: boolean };
 export type SummaryPage = SummaryRow[];
 
+/** Add a count column without extending the table into the adjacent themes box. */
+export function prepareSummaryTable(table: Element, setText: (cell: Element, value: string) => void) {
+  const columns = nodes(table, A, "gridCol");
+  const source = columns[4]!;
+  const newColumn = source.cloneNode(true) as Element;
+  const deductions = [246080, 97960, 0, 97240, 101520, 202200];
+  columns.forEach((column, index) => column.setAttribute("w", String(Number(column.getAttribute("w")) - deductions[index]!)));
+  newColumn.setAttribute("w", String(deductions.reduce((sum, width) => sum + width, 0)));
+  for (const id of Array.from(newColumn.getElementsByTagName("*")).filter(node => node.localName === "colId")) id.setAttribute("val", "20006");
+  source.parentNode!.insertBefore(newColumn, columns[5]!);
+  for (const [index, row] of nodes(table, A, "tr").entries()) {
+    const cells = nodes(row, A, "tc");
+    const cell = cells[4]!.cloneNode(true) as Element;
+    if (index === 0) {
+      setText(cell, "Good\nPractice");
+      for (const header of [cells[2]!, cell]) {
+        const props = nodes(header, A, "tcPr")[0]!;
+        props.setAttribute("marL", "30480");
+        props.setAttribute("marR", "30480");
+        const body = nodes(header, A, "bodyPr")[0]!;
+        for (const attr of ["lIns", "rIns", "tIns", "bIns"]) body.setAttribute(attr, "0");
+      }
+      const props = nodes(cell, A, "tcPr")[0]!;
+      nodes(props, A, "solidFill").at(-1)!.getElementsByTagNameNS(A, "srgbClr")[0]!.setAttribute("val", "1D4E70");
+    }
+    row.insertBefore(cell, cells[5]!);
+  }
+}
+
 /** Wrap without discarding spaces or characters in saved audit-area names. */
 function wrap(text: string, width: number): string[] {
   const capacity = Math.max(1, (width - INSET * 4) / (12 * 12700));

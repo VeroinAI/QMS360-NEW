@@ -6,7 +6,7 @@ import { auditPptxMappings, mappedText, PPTX_EMPTY, PPTX_UNMAPPED } from "./audi
 import { programmePages, programmeLines } from "./audit-programme-pptx-layout";
 import { photographicPages, renderPhotographicPage } from "./audit-pptx-photo-layout";
 import { ofiPages, renderOfiPage } from "./audit-pptx-ofi-layout";
-import { summaryPages, renderSummaryPage } from "./audit-pptx-summary-layout";
+import { prepareSummaryTable, summaryPages, renderSummaryPage } from "./audit-pptx-summary-layout";
 import { carPages, renderCarPage } from "./audit-pptx-car-layout";
 import { NCR_HEADERS, prepareNcrTable } from "./audit-pptx-ncr-layout";
 import { designProcurementPages, renderDesignProcurementPage } from "./audit-pptx-design-procurement-layout";
@@ -217,6 +217,7 @@ export async function renderConsolidatedAuditPptx(input: {
     const base = parse(sourceSlide);
     if (slideNumber === 8) removeProgressTotal(base);
     const tables = elements(base, A, "tbl");
+    if (slideNumber === 7) prepareSummaryTable(tables[0]!, setText);
     if (slideNumber === 11) prepareNcrTable(tables[0]!, setText);
     const mapping = mappings.get(slideNumber);
     const designProcurement = slideNumber === 9 ? designProcurementPages(mapping?.tables ?? [],
@@ -276,6 +277,7 @@ export async function renderConsolidatedAuditPptx(input: {
         if (/\[[^\]]*\]|Engr\. \(Name|E\.g\. Project Manager/.test(text)) setText(s, PPTX_UNMAPPED);
       }
       const slideTables = elements(doc, A, "tbl");
+      if (summary) prepareSummaryTable(slideTables[0]!, setText);
       if (ncr) prepareNcrTable(slideTables[0]!, setText);
       if (slideNumber === 8) removeProgressTotal(doc);
       for (const [id, text] of Object.entries(mapping?.shapes ?? {})) setShape(doc, Number(id), text);

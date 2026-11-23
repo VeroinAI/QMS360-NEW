@@ -154,12 +154,27 @@ export function buildConsolidatedAuditReport(input: {
   const summaryAreas = input.pptxWorkbookMappings
     ? [...new Set([...checklist.map(row => value(row.auditArea)), ...areaNumbers.keys()])]
     : [...areaNumbers.keys()];
+  const goodPracticesByArea = new Map<string, number>();
+  let goodPracticesTotal = 0;
+  if (input.pptxWorkbookMappings) {
+    for (const row of checklist) {
+      if (row.source === "finding" || row.auditFinding !== "Good Practices") continue;
+      const auditArea = value(row.auditArea);
+      goodPracticesByArea.set(auditArea, (goodPracticesByArea.get(auditArea) ?? 0) + 1);
+      goodPracticesTotal++;
+    }
+  }
+  const columns = ["Major", "Moderate", "Minor", "OFI",
+    ...(input.pptxWorkbookMappings ? ["Good Practice"] : []), "Unclassified NC"];
   const areaRows = summaryAreas.map(a => {
     const items = findings.filter(f => f.area === a);
-    return [a, ...["Major", "Moderate", "Minor", "OFI", "Unclassified NC"].map(grade => String(items.filter(f => f.grade === grade).length)), String(items.length)];
+    const goodPractices = goodPracticesByArea.get(a) ?? 0;
+    return [a, ...columns.map(grade => String(grade === "Good Practice" ? goodPractices : items.filter(f => f.grade === grade).length)),
+      String(items.length + goodPractices)];
   });
-  area.tables.push({ title: "Findings by audit area", columns: ["Audit area", "Major", "Moderate", "Minor", "OFI", "Unclassified NC", "Total"],
-    rows: [...areaRows, ["Total", ...["Major", "Moderate", "Minor", "OFI", "Unclassified NC"].map(grade => String(counts(grade))), String(findings.length)]] });
+  area.tables.push({ title: "Findings by audit area", columns: ["Audit area", ...columns, "Total"],
+    rows: [...areaRows, ["Total", ...columns.map(grade => String(grade === "Good Practice" ? goodPracticesTotal : counts(grade))),
+      String(findings.length + goodPracticesTotal)]] });
   collection(area, "recurringThemes");
   const progress = section("project-progress", "Overall project progress");
   const phaseRows = details.rows.progress ?? [];
