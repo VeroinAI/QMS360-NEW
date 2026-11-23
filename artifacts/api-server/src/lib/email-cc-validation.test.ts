@@ -1,6 +1,13 @@
 import {describe,it,expect} from 'vitest';
 import {CreateEmailRuleBody} from '@workspace/api-zod';
 import {emailCcTargetError,type CcTarget} from './email-cc-validation';
+import {AUDIT_PLAN_REMINDER_EVENT} from '@workspace/field-controls';
+
+it('accepts distinct explicit addresses in To and CC for the scheduled reminder without a display name', () => {
+  expect(emailCcTargetError('external_email', {mode:'external_email',email:'cc@example.test'}, AUDIT_PLAN_REMINDER_EVENT)).toBeUndefined();
+  expect(emailCcTargetError('external_email', {mode:'external_email',email:'bad-address'}, AUDIT_PLAN_REMINDER_EVENT)).toMatch(/valid CC email/);
+  expect(emailCcTargetError('external_email', {mode:'all_users'}, AUDIT_PLAN_REMINDER_EVENT)).toMatch(/specific user/);
+});
 const event='lessons.lesson_form.approve';
 const valid: CcTarget[]=[
   {mode:'all_users'}, {mode:'internal_user',userId:'12345678-1234-1234-1234-123456789012'},

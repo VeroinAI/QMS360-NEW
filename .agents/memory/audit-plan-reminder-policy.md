@@ -18,3 +18,10 @@ Lead before it exists.
 Plan creation; persist queue and send-once record together per audit and local day.
 Keep the actual planned start in the email. Legacy sends count only on their local
 queue date. Don't traverse unrelated project grants for department reminders.
+
+Configured To recipients replace the automatic audience; optional CC is independent.
+Audit role choices are scoped to the individual audit, while a named user or typed
+address is an explicit rule-admin destination. None of these settings changes the SMTP sender.
+
+**Why:** Business users need to route this event to particular people or roles without
+changing who receives other Audit workflow emails or risking a tenant-wide role broadcast.

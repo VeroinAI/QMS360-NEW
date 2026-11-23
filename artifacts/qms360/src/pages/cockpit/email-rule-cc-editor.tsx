@@ -4,6 +4,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { AUDIT_PLAN_REMINDER_EVENT, isAuditPlanReminderCustomMode } from '@workspace/field-controls';
 
 export type CcDraft = {
   mode: EmailCcRecipient['mode'] | 'none'; userId: string; name: string; email: string;
@@ -31,6 +32,8 @@ export function initialCcDraft(config: EmailEventRule['recipientConfig']): CcDra
 }
 export function ccModeError(mode: CcDraft['mode'], toMode: EmailEventRule['recipientMode'], eventType: string): string | undefined {
   if(mode==='none')return;
+  if(eventType===AUDIT_PLAN_REMINDER_EVENT)
+    return isAuditPlanReminderCustomMode(mode) ? undefined : 'Select a specific CC user, email address, or Audit workspace role.';
   if(mode===toMode&&mode!=='workspace_role')return 'CC recipient mode must differ from Recipient mode. Choose another CC mode or select No CC.';
   if((mode==='linked_approver'||mode==='linked_creator')&&!eventType.startsWith('lessons.lesson_form.'))
     return 'Linked Lessons CC modes are only available for Lessons Learned form events.';
@@ -66,17 +69,20 @@ export function EmailRuleCcEditor({value,onChange,toMode,eventType,users,project
   users:{id:string;fullName:string}[];projects:{id:string;name:string}[];roles:{id:string;name:string}[];
   rolesLoading?:boolean;rolesError?:string;
 }) {
+  const reminder = eventType === AUDIT_PLAN_REMINDER_EVENT;
   const error=ccModeError(value.mode,toMode,eventType);
   const unavailable = unavailableCcRoles(value.roleNames, roles);
   const roleError = ccRoleSelectionError(value, roles, rolesLoading, !!rolesError);
   return <section className="space-y-3 rounded-xl border p-4" aria-label="CC recipients">
     <div className="space-y-2">
       <Label>CC recipient mode (optional)</Label>
-      <p className="text-xs text-muted-foreground">Choose how CC recipients are determined. Application workspace roles can be used for both To and CC, with separate role selections. Other modes must differ from Recipient mode. A person included in both To and CC receives the email in To only.</p>
+      <p className="text-xs text-muted-foreground">{reminder
+        ? 'Choose a user, enter an email address, or select Audit workspace roles. Anyone already included in To is omitted from CC.'
+        : 'Choose how CC recipients are determined. Application workspace roles can be used for both To and CC, with separate role selections. Other modes must differ from Recipient mode. A person included in both To and CC receives the email in To only.'}</p>
       <Select value={value.mode} onValueChange={mode=>onChange({mode:mode as CcDraft['mode']})}>
         <SelectTrigger aria-label="CC recipient mode"><SelectValue placeholder="No CC" /></SelectTrigger>
         <SelectContent><SelectItem value="none">No CC</SelectItem>
-          {CC_MODES.map(mode=><SelectItem key={mode.value} value={mode.value} disabled={!!ccModeError(mode.value,toMode,eventType)}>{mode.label}</SelectItem>)}
+          {CC_MODES.filter(mode=>!reminder || isAuditPlanReminderCustomMode(mode.value)).map(mode=><SelectItem key={mode.value} value={mode.value} disabled={!!ccModeError(mode.value,toMode,eventType)}>{reminder && mode.value==='external_email' ? 'Specific email address' : mode.label}</SelectItem>)}
         </SelectContent>
       </Select>
       {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
@@ -85,12 +91,12 @@ export function EmailRuleCcEditor({value,onChange,toMode,eventType,users,project
       <Select value={value.userId} onValueChange={userId=>onChange({userId})}><SelectTrigger aria-label="Internal CC user"><SelectValue placeholder="Select user..." /></SelectTrigger>
         <SelectContent>{users.map(user=><SelectItem key={user.id} value={user.id}>{user.fullName}</SelectItem>)}</SelectContent></Select></div>}
     {value.mode==='external_email'&&<div className="grid gap-3 sm:grid-cols-2">
-      <div className="space-y-2"><Label>CC recipient name</Label><Input aria-label="CC recipient name" value={value.name} onChange={event=>onChange({name:event.target.value})}/></div>
+      <div className="space-y-2"><Label>CC recipient name{reminder ? ' (optional)' : ''}</Label><Input aria-label="CC recipient name" value={value.name} onChange={event=>onChange({name:event.target.value})}/></div>
       <div className="space-y-2"><Label>CC recipient email</Label><Input aria-label="CC recipient email" type="email" value={value.email} onChange={event=>onChange({email:event.target.value})}/></div>
     </div>}
     {value.mode==='workspace_role'&&<div className="space-y-2">
       <Label>CC application workspace roles</Label>
-      <p className="text-xs text-muted-foreground">Active users assigned the selected roles in this event's application receive a copy, including approval or send-back comments.</p>
+      <p className="text-xs text-muted-foreground">{reminder ? 'Members of the selected roles receive a copy only if their role covers the audit’s project or department.' : "Active users assigned the selected roles in this event's application receive a copy, including approval or send-back comments."}</p>
       {rolesLoading&&<p className="text-sm text-muted-foreground">Loading roles...</p>}
       {rolesError&&<p role="alert" className="text-sm text-destructive">{rolesError}</p>}
       {!rolesLoading&&!rolesError&&unavailable.length>0&&<div className="space-y-2 rounded-md border border-destructive/50 bg-destructive/5 p-3" aria-label="Unavailable saved CC roles">

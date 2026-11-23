@@ -4,11 +4,13 @@ import {
   auditWorkspaceRolePermissions, auditWorkspaceRoles, db, emailEventRules, organizations, organizationSettings, projects, users,
 } from "@workspace/db";
 import {
-  AUDIT_PLAN_REMINDER_ACTION, AUDIT_PLAN_REMINDER_DAYS, AUDIT_PLAN_REMINDER_EVENT, plannedDate, validAuditPlanReminderDays,
+  AUDIT_PLAN_REMINDER_ACTION, AUDIT_PLAN_REMINDER_DAYS, AUDIT_PLAN_REMINDER_EVENT, AUDIT_PLAN_REMINDER_CUSTOM_MODES,
+  isAuditPlanReminderCustomMode, plannedDate, validAuditPlanReminderDays,
 } from "@workspace/field-controls";
 import { auditDepartmentId } from "./audit-department-scope";
 import { auditeeAssignmentMatches, type ParticipantContext } from "./audit-participant-scope";
 import { enqueueEmail } from "./email-queue";
+import { configuredWorkspaceRoleNames, resolveEmailTarget } from "./email-rules";
 import { logger } from "./logger";
 import { roleDepartments } from "./role-departments";
 
@@ -22,6 +24,7 @@ type Rule = typeof emailEventRules.$inferSelect;
 const PROGRAM_MANAGER = "audit_program_manager";
 const TEAM_LEAD = "audit_team_lead";
 const PARTICIPANTS = "audit_reminder_participants";
+const reminderModes = [PARTICIPANTS, ...AUDIT_PLAN_REMINDER_CUSTOM_MODES];
 const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 
 function details(status: string): ScheduleDetails {
@@ -73,6 +76,32 @@ export function auditPlanReminderRecipients(rows: ScopedRecipient[], context: Pa
     .map(user => [user.email.trim().toLowerCase(), { email: user.email.trim(), name: user.name }])).values()];
 }
 
+async function configuredRecipients(
+  database: typeof db, org: string, context: ParticipantContext,
+  target: Parameters<typeof resolveEmailTarget>[2],
+) {
+  if (!isAuditPlanReminderCustomMode(target.recipientMode)) return [];
+  if (target.recipientMode !== "workspace_role") {
+    const { recipients } = await resolveEmailTarget(database, { organizationId: org, app: "audit" }, target);
+    return recipients.filter(row => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(row.email?.trim() ?? ""));
+  }
+  const names = configuredWorkspaceRoleNames(target.recipientConfig);
+  if (!names.length) return [];
+  const rows = await database.select({
+    email: users.email, name: users.fullName, projectIds: auditUserWorkspaceRoles.projectIds,
+    departmentIds: auditUserWorkspaceRoles.departmentIds, businessUnitIds: auditUserWorkspaceRoles.businessUnitIds,
+  }).from(auditUserWorkspaceRoles)
+    .innerJoin(auditWorkspaceRoles, and(eq(auditWorkspaceRoles.id, auditUserWorkspaceRoles.workspaceRoleId),
+      eq(auditWorkspaceRoles.organizationId, org), eq(auditWorkspaceRoles.status, "active"),
+      isNull(auditWorkspaceRoles.deletedAt), inArray(auditWorkspaceRoles.name, names)))
+    .innerJoin(users, and(eq(users.id, auditUserWorkspaceRoles.userId), eq(users.organizationId, org),
+      eq(users.accessStatus, "active"), eq(users.status, "active"), isNull(users.deletedAt)))
+    .where(and(eq(auditUserWorkspaceRoles.organizationId, org),
+      eq(auditUserWorkspaceRoles.status, "active"), isNull(auditUserWorkspaceRoles.deletedAt)));
+  return rows.filter(row => auditeeAssignmentMatches(row, context) && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(row.email?.trim() ?? ""))
+    .map(row => ({ email: row.email.trim(), name: row.name }));
+}
+
 async function sendReminder(rule: Rule, scheduleId: string, window: ReminderWindow, days: number, departments: Awaited<ReturnType<typeof roleDepartments>>) {
   const org = rule.organizationId;
   await db.transaction(async tx => {
@@ -96,18 +125,19 @@ async function sendReminder(rule: Rule, scheduleId: string, window: ReminderWind
       eq(emailEventRules.id, rule.id), eq(emailEventRules.organizationId, org),
       eq(emailEventRules.eventType, AUDIT_PLAN_REMINDER_EVENT), isNull(emailEventRules.deletedAt),
     )).limit(1);
-    if (!current?.enabled || current.recipientMode !== PARTICIPANTS || (current.recipientConfig?.reminderDays ?? AUDIT_PLAN_REMINDER_DAYS) !== days) return;
+    if (!current?.enabled || current.createdByUserId || !reminderModes.includes(current.recipientMode)
+      || (current.recipientConfig?.reminderDays ?? AUDIT_PLAN_REMINDER_DAYS) !== days) return;
     const meta = details(schedule.status);
     if (!meta.parentId || !UUID.test(meta.parentId)) return;
     const [parent] = await tx.select().from(auditSchedules).where(and(
       eq(auditSchedules.id, meta.parentId), eq(auditSchedules.organizationId, org), isNull(auditSchedules.deletedAt),
     )).limit(1);
     const programme = parent && details(parent.status);
-    if (!programme?.programme || !Array.isArray(programme.teamLeadIds)) return;
+    if (!programme?.programme) return;
     const departmentId = !schedule.projectId ? auditDepartmentId(meta.departmentProject, departments) : null;
     const context: ParticipantContext = { projectIds: schedule.projectId ? [schedule.projectId] : [],
       process: !schedule.projectId, departmentId };
-    const members = await tx.select({ id: users.id, email: users.email, name: users.fullName, permission: auditPermissions.key,
+    const members = current.recipientMode !== PARTICIPANTS ? [] : await tx.select({ id: users.id, email: users.email, name: users.fullName, permission: auditPermissions.key,
       projectIds: auditUserWorkspaceRoles.projectIds, departmentIds: auditUserWorkspaceRoles.departmentIds,
       businessUnitIds: auditUserWorkspaceRoles.businessUnitIds }).from(auditUserWorkspaceRoles)
       .innerJoin(auditWorkspaceRoles, and(eq(auditWorkspaceRoles.id, auditUserWorkspaceRoles.workspaceRoleId),
@@ -120,11 +150,20 @@ async function sendReminder(rule: Rule, scheduleId: string, window: ReminderWind
         eq(users.accessStatus, "active"), isNull(users.deletedAt)))
       .where(and(eq(auditUserWorkspaceRoles.organizationId, org),
         eq(auditUserWorkspaceRoles.status, "active"), isNull(auditUserWorkspaceRoles.deletedAt)));
-    const recipients = auditPlanReminderRecipients(members, context, programme.teamLeadIds);
+    const database = tx as unknown as typeof db;
+    const recipients = current.recipientMode === PARTICIPANTS
+      ? auditPlanReminderRecipients(members, context, Array.isArray(programme.teamLeadIds) ? programme.teamLeadIds : [])
+      : await configuredRecipients(database, org, context, current);
     if (!recipients.length) {
-      logger.warn({ organizationId: org, scheduleId }, "Missing Audit Plan reminder has no eligible Program Manager or Team Lead");
+      logger.warn({ organizationId: org, scheduleId }, "Missing Audit Plan reminder has no eligible To recipients");
       return;
     }
+    const cc = current.recipientConfig?.ccRecipient ?? (current.recipientConfig?.ccRoleNames?.length
+      ? { mode: "workspace_role" as const, roleNames: current.recipientConfig.ccRoleNames } : null);
+    const ccRecipients = cc ? await configuredRecipients(database, org, context, {
+      recipientMode: cc.mode, receiverUserId: cc.userId ?? null, receiverEmail: cc.email ?? null,
+      receiverName: cc.name ?? null, recipientConfig: { roleNames: cc.roleNames },
+    }) : [];
 
     const [project] = schedule.projectId ? await tx.select({ name: projects.name }).from(projects).where(and(
       eq(projects.id, schedule.projectId), eq(projects.organizationId, org), isNull(projects.deletedAt),
@@ -138,8 +177,8 @@ async function sendReminder(rule: Rule, scheduleId: string, window: ReminderWind
       `Planned start: ${start}`, meta.plannedEndDate && `Planned end: ${meta.plannedEndDate}`,
       "Please create the Audit Plan in QMS360 → QMS Audit → Plans.",
     ].filter(Boolean).join("\n");
-    const { queued } = await enqueueEmail(tx as unknown as typeof db, {
-      organizationId: org, recipientIds: [], recipients, subject, text,
+    const { queued } = await enqueueEmail(database, {
+      organizationId: org, recipientIds: [], recipients, ccRecipients, subject, text,
       ruleTemplate: current.recipientConfig,
       templateValues: { system_name: "QMS360", audit_name: schedule.title, audit_schedule_name: schedule.title,
         record_name: schedule.title, record_reference: reference, audit_start_date: start, audit_end_date: meta.plannedEndDate },
@@ -163,7 +202,7 @@ export async function runAuditPlanReminders(now = new Date(), organizationId?: s
       .from(emailEventRules).innerJoin(organizations, and(eq(organizations.id, emailEventRules.organizationId), isNull(organizations.deletedAt)))
       .leftJoin(organizationSettings, and(eq(organizationSettings.organizationId, emailEventRules.organizationId), isNull(organizationSettings.deletedAt)))
       .where(and(eq(emailEventRules.eventType, AUDIT_PLAN_REMINDER_EVENT), isNull(emailEventRules.deletedAt),
-        isNull(emailEventRules.createdByUserId), eq(emailEventRules.recipientMode, PARTICIPANTS),
+        isNull(emailEventRules.createdByUserId), inArray(emailEventRules.recipientMode, reminderModes),
         organizationId ? eq(emailEventRules.organizationId, organizationId) : undefined))
       .orderBy(asc(emailEventRules.priority), asc(emailEventRules.createdAt), asc(emailEventRules.id));
     const seen = new Set<string>();

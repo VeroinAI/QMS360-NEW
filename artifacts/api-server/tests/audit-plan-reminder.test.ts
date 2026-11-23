@@ -47,13 +47,14 @@ describe("Audit Plan reminder scheduler in PostgreSQL", () => {
   const due = "2041-01-11", today = new Date("2041-01-01T07:00:00Z");
   const id = { missing: randomUUID(), draftExists: randomUUID(), later: randomUUID(), cancelled: randomUUID(), legacy: randomUUID() };
   const people = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+  const roles = [randomUUID(), randomUUID()];
   const email = (i: number) => `${people[i]}@example.test`;
   const scheduleStatus = (plannedStartDate: string) => ({ parentId: parent, plannedStartDate, plannedEndDate: plannedStartDate });
   beforeAll(async () => {
     await db.insert(organizations).values({ id: org, name: "Isolated reminder fixture", code: org, timezone: "Asia/Riyadh" });
     await db.insert(projects).values([project, otherProject].map(code => ({ id: code, organizationId: org, code, name: code })));
     await db.insert(users).values(people.map((id, i) => ({ id, organizationId: org, username: id, email: email(i), fullName: `Fixture ${i}` })));
-    const roles = [randomUUID(), randomUUID()], permissions = [randomUUID(), randomUUID()];
+    const permissions = [randomUUID(), randomUUID()];
     await db.insert(auditWorkspaceRoles).values(roles.map(id => ({ id, organizationId: org, name: id })));
     await db.insert(auditPermissions).values(["audit_program_manager", "audit_team_lead"].map((key, i) => ({
       id: permissions[i]!, organizationId: org, key, label: key, category: "Audit",
@@ -111,5 +112,44 @@ describe("Audit Plan reminder scheduler in PostgreSQL", () => {
     await db.insert(auditPlans).values({ organizationId: org, auditScheduleId: id.missing, workflowState: "draft" });
     await runAuditPlanReminders(new Date("2041-01-13T07:00:00Z"), org);
     expect(sentIds().filter(x => x === id.missing)).toHaveLength(4);
+  });
+
+  it("resolves configured To and CC for the same email and scopes Audit roles to the audit", async () => {
+    vi.mocked(enqueueEmail).mockClear();
+    await db.update(auditSchedules).set({ status: JSON.stringify({ programme: true, teamLeadIds: [] }) })
+      .where(eq(auditSchedules.id, parent));
+    const setRule = (values: Partial<typeof emailEventRules.$inferInsert>) =>
+      db.update(emailEventRules).set({ enabled: true, ...values }).where(eq(emailEventRules.organizationId, org));
+    const mailFor = (scheduleId: string) => vi.mocked(enqueueEmail).mock.calls.find(([, input]) => input.context?.entityId === scheduleId)?.[1];
+
+    await setRule({
+      recipientMode: "workspace_role", recipientConfig: {
+        roleNames: [roles[0]!], ccRecipient: { mode: "external_email", email: "cc@example.test" },
+      },
+    });
+    await runAuditPlanReminders(new Date("2041-02-01T07:00:00Z"), org);
+    expect(mailFor(id.later)).toMatchObject({
+      recipients: [{ email: email(0) }], ccRecipients: [{ email: "cc@example.test" }],
+    });
+
+    vi.mocked(enqueueEmail).mockClear();
+    await setRule({
+      recipientMode: "external_email", receiverEmail: "to@example.test",
+      recipientConfig: { ccRecipient: { mode: "workspace_role", roleNames: [roles[0]!] } },
+    });
+    await runAuditPlanReminders(new Date("2041-02-02T07:00:00Z"), org);
+    expect(mailFor(id.later)).toMatchObject({
+      recipients: [{ email: "to@example.test" }], ccRecipients: [{ email: email(0) }],
+    });
+
+    vi.mocked(enqueueEmail).mockClear();
+    await setRule({
+      recipientMode: "internal_user", receiverUserId: people[0]!, receiverEmail: null,
+      recipientConfig: { ccRecipient: { mode: "internal_user", userId: people[1]! } },
+    });
+    await runAuditPlanReminders(new Date("2041-02-03T07:00:00Z"), org);
+    expect(mailFor(id.later)).toMatchObject({
+      recipients: [{ email: email(0) }], ccRecipients: [{ email: email(1) }],
+    });
   });
 });

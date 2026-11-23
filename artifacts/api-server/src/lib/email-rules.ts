@@ -115,7 +115,7 @@ export async function resolveAuditPlanCirculation(database: typeof db, event: Au
 type RecipientTarget = Pick<typeof emailEventRules.$inferSelect, "recipientMode" | "receiverEmail" | "receiverName" | "receiverUserId" | "recipientConfig">;
 type RecipientEvent = Pick<AuditEvent, "organizationId" | "app"> & Partial<AuditEvent>;
 /** Resolve To and explicit CC targets identically; only To can determine Reply-To. */
-async function resolveEmailTarget(database: typeof db, event: RecipientEvent, rule: RecipientTarget) {
+export async function resolveEmailTarget(database: typeof db, event: RecipientEvent, rule: RecipientTarget) {
   let recipients: Array<{ email: string; name?: string | null }> = [];
   let sender: { email: string; name?: string | null } | null = null;
   if (rule.recipientMode === "external_email" && rule.receiverEmail && emailPattern.test(rule.receiverEmail)) {

@@ -11,7 +11,7 @@ import { resolveEmailRule } from "../lib/email-rules";
 import { emailCcTargetError } from "../lib/email-cc-validation";
 import { listPlaceholderDefinitions, mutatePlaceholderRegistry, validateCustomRuleTemplate } from "../lib/email-placeholder-registry";
 import { CreateEmailPlaceholderBody, UpdateEmailPlaceholderBody, SetEmailPlaceholderActivationBody } from "@workspace/api-zod";
-import { AUDIT_PLAN_REMINDER_EVENT, AUDIT_PLAN_REMINDER_DAYS, validAuditPlanReminderDays, emailRichTextToPlain, validEmailReportSelection, validEmailReportSelections } from "@workspace/field-controls";
+import { AUDIT_PLAN_REMINDER_EVENT, AUDIT_PLAN_REMINDER_DAYS, isAuditPlanReminderCustomMode, validAuditPlanReminderDays, emailRichTextToPlain, validEmailReportSelection, validEmailReportSelections } from "@workspace/field-controls";
 import { finalApprovalEmailEvents, qaqcReportEmailEvents } from "../lib/approval-email-events";
 
 const router = Router();
@@ -72,9 +72,11 @@ async function validate(input: any, organizationId: string) {
   await validateCustomRuleTemplate(db, organizationId, input.eventType, template);
   if (!input || typeof input.name !== "string" || !input.name.trim() || typeof input.eventType !== "string" || !/^[a-z0-9_-]+\.[a-z0-9_-]+\.[a-z0-9_-]+$/.test(input.eventType)) throw new HttpError(422, "Invalid rule name or canonical eventType");
   if (!Number.isInteger(input.priority) || input.priority < 0) throw new HttpError(422, "Rule priority must be a non-negative whole number");
-  if (input.eventType === AUDIT_PLAN_REMINDER_EVENT) {
-    if (input.recipientMode !== "audit_reminder_participants" || input.createdByUserId || input.receiverUserId || input.receiverEmail || template.ccRecipient || template.ccRoleNames?.length)
-      throw new HttpError(422, "Scheduled reminders go only to the scoped Audit Program Managers and Programme Team Leads.");
+  const isReminder = input.eventType === AUDIT_PLAN_REMINDER_EVENT;
+  if (isReminder) {
+    if (input.recipientMode !== "audit_reminder_participants" && !isAuditPlanReminderCustomMode(input.recipientMode))
+      throw new HttpError(422, "Select automatic participants, a specific user or email, or Audit workspace roles.");
+    if (input.createdByUserId) throw new HttpError(422, "Scheduled reminders cannot be triggered by a specific user.");
     if (!validAuditPlanReminderDays(template.reminderDays ?? AUDIT_PLAN_REMINDER_DAYS))
       throw new HttpError(422, "Reminder lead time must be a whole number from 1 to 365.");
   } else if (!["all_users", "internal_user", "external_email", "workspace_role", "project_members", "project_role", "linked_approver", "linked_creator"].includes(input.recipientMode)) {
@@ -84,7 +86,8 @@ async function validate(input: any, organizationId: string) {
   if (input.recipientMode === "linked_approver" && !isLessonsFormEvent) throw new HttpError(422, "Linked Lessons approver is only available for Lessons Learned form events");
   if (input.recipientMode === "linked_creator" && !isLessonsFormEvent) throw new HttpError(422, "Linked Lessons creator is only available for Lessons Learned form events");
   if (input.recipientMode === "internal_user" && !input.receiverUserId) throw new HttpError(422, "Select an internal recipient");
-  if (input.recipientMode === "external_email" && (!input.receiverName?.trim() || !emailPattern.test(input.receiverEmail ?? ""))) throw new HttpError(422, "Enter a valid external recipient name and email");
+  if (input.recipientMode === "external_email" && ((!isReminder && !input.receiverName?.trim()) || !emailPattern.test(input.receiverEmail ?? "")))
+    throw new HttpError(422, isReminder ? "Enter a valid To email address." : "Enter a valid external recipient name and email");
   const roleNames = [...new Set([
     ...(input.recipientConfig?.roleNames ?? []),
     ...(input.recipientConfig?.roleName ? [input.recipientConfig.roleName] : []),
