@@ -22,6 +22,8 @@ queue date. Don't traverse unrelated project grants for department reminders.
 Configured To recipients replace the automatic audience; optional CC is independent.
 Audit role choices are scoped to the individual audit, while a named user or typed
 address is an explicit rule-admin destination. None of these settings changes the SMTP sender.
+The editor no longer offers the automatic audience. Existing rules retain it until
+an admin explicitly selects a new To option and saves.
 
 **Why:** Business users need to route this event to particular people or roles without
 changing who receives other Audit workflow emails or risking a tenant-wide role broadcast.
