@@ -1,4 +1,5 @@
 import * as XLSX from "xlsx";
+import { appendDailyColumnSheets, dailyColumnSheets, readDailyColumnSheets } from "./qaqc-daily-excel-columns";
 import { applyExcelDateFormats, spreadsheetWorkbookDateOptions } from "./excel-date-cells";
 import { getDateFormat, normalizeSpreadsheetDateHeader, parseSpreadsheetDate, parseSpreadsheetData, type SpreadsheetDateOptions } from "@workspace/spreadsheet-dates";
 
@@ -41,7 +42,7 @@ const TYPE_FIELDS: Record<ReportingType, Array<[string, string, string]>> = {
 };
 const DYNAMIC_SHEETS: Record<ReportingType, string[]> = {
   monthly: ["Meetings", "Manpower", "NCR Ageing", "QMS Reports"],
-  daily: ["Revisions"],
+  daily: ["Revisions", ...dailyColumnSheets.map(sheet => sheet.name)],
   csat: [],
 };
 
@@ -240,24 +241,32 @@ export function makeQaqcReportingTemplate(
 ): Buffer {
   const workbook = XLSX.utils.book_new();
   const instructions = [
-    ["QA/QC Reporting Import Template", "Complete the Values in the Report Data sheet, then upload for preview. Import never saves or submits."],
+    ["QA/QC Reporting Import Template", reportType === "daily"
+      ? "Complete the labelled columns in each worksheet, then upload for preview. Import never saves or submits."
+      : "Complete the Values in the Report Data sheet, then upload for preview. Import never saves or submits."],
     ["Report type", reportType],
     ["Period", "Set the reporting period in the application before importing."],
     ...(reportType === "daily" ? [
+      ["Column entry", "Enter whole-number counts in the labelled columns on Disciplines, Document Types, Revisions, Pending Days, Correspondence and Rejected Submissions. Keep row labels unchanged. Enter 0 for no items; blanks remain missing. No JSON is needed."],
+      ["Automatic fields", "Enter Current Date counts only. Till Yesterday is loaded by the application. Discipline, group, status and overall totals are calculated automatically; do not enter totals."],
+      ["Pending Days", "Client: Under Review only. Algihaz and Supplier: Status A–E only. Enter an end-of-day snapshot in the three ageing columns."],
       ["Drawings/Submittals by Discipline", "For new reports, enter cumulative figures through the selected date. Till yesterday is the previous day's submitted cumulative balance. It is not added to Current Date. Copy previous day data to start from the previous balance."],
       ["Legacy daily reports", "Existing cumulative-entry reports retain their original input meaning. Check the form's input guidance before importing. This workbook never changes historical report interpretation."],
       ["Other daily sections", "For new reports, Document Types, Approved status by Revision, Correspondence and Rejected Submissions contain cumulative figures through the selected date. Older reports retain their saved input meaning; check the form guidance before importing. Pending/ageing remains an end-of-day snapshot."],
     ] : []),
-    ["Date format", "DD/MM/YYYY. Use this format for all date cells and dates inside JSON values."],
+    ["Date format", reportType === "daily" ? "DD/MM/YYYY. Select the reporting date in the application." : "DD/MM/YYYY. Use this format for all date cells and dates inside JSON values."],
     ["Project", "Choose a project in the application. Do not enter or edit a project UUID in this workbook."],
-      ["Value format", "Use Yes/No for boolean fields. Dynamic meetings, manpower, ageing, QMS and revision entries have separate sheets."],
+    ["Value format", reportType === "daily" ? "Use Yes/No for No updates today in Report Data. Other inputs use the labelled columns on their worksheets." : "Use Yes/No for boolean fields. Dynamic meetings, manpower, ageing, QMS and revision entries have separate sheets."],
     ["", ""],
     ["Project code", "Project name", "Cost centre"],
     ...projects.map((project) => [project.code, project.name, project.costCentre ?? ""]),
   ];
   XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(instructions), "Instructions");
   const rows: unknown[][] = [["Field", "Description", "Value"]];
-  for (const [field, description] of TYPE_FIELDS[reportType]) rows.push([field, description, ""]);
+  for (const [field, description] of TYPE_FIELDS[reportType]) {
+    if(reportType === "daily" && field !== "noUpdates") continue;
+    rows.push([field, description, ""]);
+  }
   XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(rows), "Report Data");
   if (reportType === "monthly") {
     XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([
@@ -273,6 +282,9 @@ export function makeQaqcReportingTemplate(
       ["Department", "Type (Manual, Policy, SOP, Form)", "Document name", "Status", "Remarks"],
     ]), "QMS Reports");
   } else if (reportType === "daily") {
+    workbook.Sheets.Instructions!["!cols"] = [{ wch: 32 }, { wch: 110 }, { wch: 25 }];
+    workbook.Sheets["Report Data"]!["!cols"] = [{ wch: 20 }, { wch: 35 }, { wch: 20 }];
+    appendDailyColumnSheets(workbook);
     XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([
       ["Document type (Drawings or Submittals)", "Revision name (e.g. Rev 00)", "Approved status count"],
     ]), "Revisions");
@@ -330,9 +342,11 @@ export function parseQaqcReportingWorkbook(input: {
     }
   }
   readDynamicSheets(input.reportType, workbook, data, errors, sourceRows);
+  if(input.reportType === "daily") readDailyColumnSheets(workbook, data, errors, sourceRows);
   for (const message of input.validate(input.reportType, data, input.baseline ?? {}, true)) {
     const rootField = /^([A-Za-z][\w]*)/.exec(message)?.[1] ?? "data";
-    const location = sourceRows.get(rootField) ?? { sheet: "Report Data", row: 1 };
+    const path = /^([\w.]+)/.exec(message)?.[1] ?? rootField;
+    const location = sourceRows.get(path) ?? sourceRows.get(rootField) ?? { sheet: "Report Data", row: 1 };
     errors.push({
       sheet: location.sheet,
       row: location.row,

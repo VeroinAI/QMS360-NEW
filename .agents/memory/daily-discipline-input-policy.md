@@ -20,3 +20,9 @@ New Report UX must hide the blocked-entry banner for a blank project, show the p
 **Why:** The user requested these behaviors alongside the cumulative-entry change to avoid confusing initial errors and copying an older report as though it were yesterday.
 
 **How to apply:** Keep server-side sequence and duplicate protections. Copy business inputs only, never workflow or identity metadata. Display the organization-formatted selected date in Current Date headers. First reports can use the one-time go-live opening snapshot, but it is not a prior submitted report for enabling the copy button.
+
+Daily Submission Excel templates must allow business users to enter all counts in labelled columns, without authoring JSON.
+
+**Why:** The user requested column-based entry and upload instead of the technical JSON-cell template.
+
+**How to apply:** Keep cumulative Current Date semantics and the applicable Pending Days rows. Yesterday balances and calculated totals remain application-owned. Preserve compatibility with earlier templates, but reject conflicting values supplied through both layouts.
