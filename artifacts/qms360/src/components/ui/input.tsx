@@ -31,7 +31,7 @@ function parse(text: string, withTime: boolean, format: DateFormat = getDateForm
   return iso ? `${iso}T${m[1].padStart(2, '0')}:${m[2]}` : null;
 }
 
-type Props = React.ComponentProps<'input'>;
+type Props = React.ComponentProps<'input'> & { dateRangeHint?: string };
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const ISO_VALUE = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?/;
 
@@ -40,7 +40,7 @@ const ISO_VALUE = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?/;
  * Valid text emits ISO; invalid text emits the raw text (never an empty string)
  * so server validation rejects it, and native validity blocks form submission.
  */
-const DateInput = React.forwardRef<HTMLInputElement, Props>(({ className, type, value, defaultValue, onChange, onBlur, onFocus, min, max, disabled, ...props }, ref) => {
+const DateInput = React.forwardRef<HTMLInputElement, Props>(({ className, type, value, defaultValue, onChange, onBlur, onFocus, min, max, disabled, dateRangeHint, ...props }, ref) => {
   const withTime = type === 'datetime-local';
   const format = getDateFormat();
   const [uncontrolledValue, setUncontrolledValue] = React.useState(() => String(defaultValue ?? ''));
@@ -73,6 +73,7 @@ const DateInput = React.forwardRef<HTMLInputElement, Props>(({ className, type, 
   if (text.trim() && selectedIso === null) validityMessage = `Enter a valid date as ${activeFormat}${withTime ? ' HH:mm' : ''}.`;
   else if (selectedIso && min && selectedIso < String(min)) validityMessage = `Date must be on or after ${display(String(min), withTime)}.`;
   else if (selectedIso && max && selectedIso > String(max)) validityMessage = `Date must be on or before ${display(String(max), withTime)}.`;
+  if (validityMessage && dateRangeHint) validityMessage += ` ${dateRangeHint}`;
   React.useEffect(() => {
     inner.current?.setCustomValidity(validityMessage);
   }, [validityMessage]);
@@ -99,7 +100,8 @@ const DateInput = React.forwardRef<HTMLInputElement, Props>(({ className, type, 
         inputMode="numeric"
         autoComplete="off"
         disabled={disabled}
-        aria-invalid={text.trim() !== '' && selectedIso === null ? true : undefined}
+        aria-invalid={validityMessage ? true : props['aria-invalid']}
+        aria-describedby={[props['aria-describedby'], dateRangeHint ? `${timeId}-range` : undefined].filter(Boolean).join(' ') || undefined}
         placeholder={props.placeholder ?? (withTime ? `${activeFormat} HH:mm` : activeFormat)}
         className={cn(base, 'pr-9', className)}
         value={text}
@@ -131,9 +133,11 @@ const DateInput = React.forwardRef<HTMLInputElement, Props>(({ className, type, 
           }) as React.FocusEvent<HTMLInputElement>);
         }}
       />
+      {dateRangeHint && <p id={`${timeId}-range`} className="mt-1 text-xs text-muted-foreground">{dateRangeHint}</p>}
+      {dateRangeHint && validityMessage && <p role="alert" className="mt-1 text-xs text-destructive">{validityMessage}</p>}
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
-          <button type="button" disabled={disabled || props.readOnly} aria-label={withTime ? "Open date and time picker" : "Open calendar"} className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground disabled:opacity-50"><CalendarIcon className="h-4 w-4" /></button>
+          <button type="button" disabled={disabled || props.readOnly} aria-label={withTime ? "Open date and time picker" : "Open calendar"} className={cn("absolute right-2 -translate-y-1/2 text-muted-foreground hover:text-foreground disabled:opacity-50", dateRangeHint ? "top-[18px]" : "top-1/2")}><CalendarIcon className="h-4 w-4" /></button>
         </PopoverTrigger>
         <PopoverContent className="w-auto p-0" align="end">
           <Calendar
@@ -173,7 +177,7 @@ const DateInput = React.forwardRef<HTMLInputElement, Props>(({ className, type, 
               />
             </div>
             {!selectedIso && <p className="text-xs text-muted-foreground">Select a date to choose the time.</p>}
-            {validityMessage && <p role="alert" className="text-xs text-destructive">{validityMessage}</p>}
+            {validityMessage && !dateRangeHint && <p role="alert" className="text-xs text-destructive">{validityMessage}</p>}
             <button
               type="button"
               disabled={Boolean(validityMessage)}
@@ -188,8 +192,8 @@ const DateInput = React.forwardRef<HTMLInputElement, Props>(({ className, type, 
 });
 DateInput.displayName = 'DateInput';
 
-const Input = React.forwardRef<HTMLInputElement, Props>(({ className, type, ...props }, ref) => {
-  if (type === 'date' || type === 'datetime-local') return <DateInput ref={ref} type={type} className={className} {...props} />;
+const Input = React.forwardRef<HTMLInputElement, Props>(({ className, type, dateRangeHint, ...props }, ref) => {
+  if (type === 'date' || type === 'datetime-local') return <DateInput ref={ref} type={type} className={className} dateRangeHint={dateRangeHint} {...props} />;
   return <input type={type} className={cn(base, className)} ref={ref} {...props} />;
 });
 Input.displayName = 'Input';

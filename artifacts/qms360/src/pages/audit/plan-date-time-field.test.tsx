@@ -23,6 +23,15 @@ describe("Audit Plan per-field remarks", () => {
     expect(html).not.toContain('value="Opening agenda"');
   });
 
+  it("shows the linked audit range on each meeting and plan date field", () => {
+    for (const label of ["Start Date & Time", "End Date & Time", "Opening Meeting", "Closing Meeting"]) {
+      const html = renderToStaticMarkup(<PlanDateTimeField number={13} label={label}
+        onRemarkChange={() => {}} inputProps={{ dateRangeHint: "Allowed date range: From 04/10/2026 to 06/10/2026 (inclusive)." }}/>);
+      expect(html).toContain("Allowed date range: From 04/10/2026 to 06/10/2026 (inclusive).");
+      expect(html).toContain("aria-describedby");
+    }
+  });
+
   it("allows viewing remarks while dates are read-only", () => {
     const html = renderToStaticMarkup(<PlanDateTimeField number={14} label="Closing Meeting"
       remarkReadOnly remark="Closing agenda" onRemarkChange={() => {}} inputProps={{ disabled: true }}/>);
