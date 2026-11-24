@@ -25,6 +25,7 @@ export function DailyForm({ calc, baseline, period }: { calc: Calc; baseline: Ob
     <Section title="2. Daily Submission - Drawings and Submittals by Discipline" description={usesDailyAdditions(f.data)
       ? "Enter only the counts added on the selected day in Current Date. Yesterday is the cumulative balance through the prior reporting date, including historical opening balances. Next day’s Yesterday = Yesterday + Current Date. Total is calculated from the four status counts."
       : "Enter cumulative figures through the selected date in Current Date. Till Yesterday is the previous day's submitted cumulative balance (or the go-live opening balance for the first report). Do not add Till Yesterday again. Total is calculated from the four status counts."}>
+      <DailyDisciplineTotals category="overall" current={f.data} baseline={baseline} currentLabel={currentLabel} />
       {(['drawings', 'submittals'] as const).map(cat => {
         const categoryLabel = cat === 'drawings' ? 'Drawings' : 'Submittals';
         const overall = (source: Calc) => DISCIPLINES.reduce((total, discipline) => total + (source.disc[`${cat}.${discipline}`]?.total ?? 0), 0);
