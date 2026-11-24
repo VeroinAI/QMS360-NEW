@@ -14,6 +14,16 @@ function render(data: Obj = {}, baseline: Obj = {}, readOnly = false, fieldLocke
 }
 
 describe('Daily discipline submission layout', () => {
+  it('right-aligns all Yesterday and Current Date numeric fields in new, edit and read-only forms', () => {
+    const data = { disciplines: { drawings: { Civil: { approved: 12 } } },
+      revisions: { drawings: [{ name: 'Rev 0', value: 3 }], submittals: [{ name: 'Rev A', value: 4 }] } };
+    for (const html of [render(), render(data, data), render(data, data, true), render(data, data, false, true)]) {
+      const fields = (html.match(/<input\b[^>]*>/g) ?? []).filter(tag =>
+        /aria-label="[^"]*(?:yesterday|current|previous log approved)[^"]*"/.test(tag));
+      expect(fields.length).toBeGreaterThan(150);
+      for (const tag of fields) expect(tag).toMatch(/class="[^"]*\btext-right\b[^"]*"/);
+    }
+  });
   it('uses organization-formatted dates across every current column and labels prior balances Till Yesterday', () => {
     try {
       for (const [format, expected] of [['DD-MM-YYYY', '29-10-2026'], ['MM/DD/YYYY', '10/29/2026']] as const) {

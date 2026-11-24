@@ -57,7 +57,7 @@ export function ApprovedRevisions({ baseline, period }: { baseline: Obj; period?
             </NativeSelection></td>
             <td className="px-2 py-2"><Input data-report-field={`revisions.${cat}.${i}.name`} aria-label={`${label} number`} disabled={disabled} value={row.name ?? ''} placeholder="0"
               onChange={e => f.set(['revisions', cat, i, 'name'], e.target.value)} /></td>
-            <td className="px-2 py-2"><Input aria-label={`${label} yesterday approved`} readOnly className="bg-muted/50 text-muted-foreground" value={priorValue(cat, row.name)} /></td>
+            <td className="px-2 py-2"><Input aria-label={`${label} yesterday approved`} readOnly className="bg-muted/50 text-right text-muted-foreground" value={priorValue(cat, row.name)} /></td>
             <td className="px-2 py-2 [&_input]:h-9 [&_input]:w-full"><NumField bare path={['revisions', cat, i, 'value']} label={`${label} current approved`} /></td>
             <td className="px-2 py-2 font-medium" aria-live="polite">{total > 0 ? (num(snapshot.revisions?.[cat]?.find((item: Obj) => normalize(item.name) === normalize(row.name))?.value) / total * 100).toFixed(1) : '0.0'}%</td>
             <td className="px-2 py-2">{!disabled && <Button type="button" size="icon" variant="ghost" aria-label={`Remove ${label}`}
@@ -67,7 +67,7 @@ export function ApprovedRevisions({ baseline, period }: { baseline: Obj; period?
         {missing.map(({ cat, row }, i) => <tr key={`prior-${cat}-${i}`} className="border-t">
           <td className="px-2 py-2">{categoryLabel(cat)}</td>
           <td className="px-2 py-2">{row.name}</td>
-          <td className="px-2 py-2"><Input aria-label={`${categoryLabel(cat)} revision ${row.name} previous log approved`} readOnly className="bg-muted/50 text-muted-foreground" value={row.value ?? 0} /></td>
+          <td className="px-2 py-2"><Input aria-label={`${categoryLabel(cat)} revision ${row.name} previous log approved`} readOnly className="bg-muted/50 text-right text-muted-foreground" value={row.value ?? 0} /></td>
           <td className="px-2 py-2">{!disabled ? <Button type="button" variant="outline" size="sm" onClick={() => add(cat, { ...row, value: undefined })}>Enter current</Button> : '—'}</td>
           <td className="px-2 py-2">—</td><td />
         </tr>)}

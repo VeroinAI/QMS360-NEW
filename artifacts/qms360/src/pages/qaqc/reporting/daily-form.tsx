@@ -40,12 +40,12 @@ export function DailyForm({ calc, baseline, period }: { calc: Calc; baseline: Ob
               <thead><tr><th scope="col" className="w-2/5 px-2 py-2 text-left text-xs font-medium text-muted-foreground">Metric</th><th scope="col" className="px-2 py-2 text-left text-xs font-medium text-muted-foreground">Till Yesterday</th><th scope="col" className="px-2 py-2 text-left text-xs font-medium text-muted-foreground">{currentLabel} <span aria-hidden="true">*</span></th></tr></thead>
               <tbody>
                 <tr className="border-t bg-primary/5"><th scope="row" className="px-2 py-2 text-left font-medium">Total (auto)</th>
-                  <td className="px-2 py-2"><Input aria-label={`${d} ${cat} total yesterday`} readOnly className="bg-muted/50 text-muted-foreground" value={prevCalc.disc[`${cat}.${d}`]?.total ?? 0} /></td>
-                  <td className="px-2 py-2"><Input aria-label={`${d} ${cat} total current`} readOnly className="bg-muted/50 font-semibold" value={calc.disc[`${cat}.${d}`]?.total ?? 0} /></td>
+                  <td className="px-2 py-2"><Input aria-label={`${d} ${cat} total yesterday`} readOnly className="bg-muted/50 text-right text-muted-foreground" value={prevCalc.disc[`${cat}.${d}`]?.total ?? 0} /></td>
+                  <td className="px-2 py-2"><Input aria-label={`${d} ${cat} total current`} readOnly className="bg-muted/50 text-right font-semibold" value={calc.disc[`${cat}.${d}`]?.total ?? 0} /></td>
                 </tr>
                 {DISC_STATUSES.map(([s, l]) => <tr key={s} className="border-t">
                   <th scope="row" className="px-2 py-2 text-left font-normal">{s === 'underReview' ? 'Under Review' : l}</th>
-                  <td className="px-2 py-2"><Input aria-label={`${d} ${cat} ${l} yesterday`} readOnly className="bg-muted/50 text-muted-foreground" value={bp(['disciplines', cat, d, s]) ?? 0} /></td>
+                  <td className="px-2 py-2"><Input aria-label={`${d} ${cat} ${l} yesterday`} readOnly className="bg-muted/50 text-right text-muted-foreground" value={bp(['disciplines', cat, d, s]) ?? 0} /></td>
                   <td className="px-2 py-2 [&_input]:h-9 [&_input]:w-full"><NumField bare path={['disciplines', cat, d, s]} label={`${d} ${cat} ${l} current`} /></td>
                 </tr>)}
               </tbody>
@@ -75,7 +75,7 @@ export function DailyForm({ calc, baseline, period }: { calc: Calc; baseline: Ob
             const legacy = LEGACY_DOC_TYPES.includes(t);
             return <tr key={t} className="border-t">
               <th scope="row" className="px-2 py-2 text-left font-normal">{label}{legacy && <span className="ml-1 text-xs text-muted-foreground">(previously saved)</span>}</th>
-              <td className="px-2 py-2"><Input aria-label={`${label} yesterday`} readOnly className="bg-muted/50 text-muted-foreground" value={bp(['documentTypes', t]) ?? 0} /></td>
+              <td className="px-2 py-2"><Input aria-label={`${label} yesterday`} readOnly className="bg-muted/50 text-right text-muted-foreground" value={bp(['documentTypes', t]) ?? 0} /></td>
               <td className="px-2 py-2 [&_input]:h-9 [&_input]:w-full"><NumField bare path={['documentTypes', t]} label={`${label} current`} /></td>
             </tr>;
           })}</tbody>
