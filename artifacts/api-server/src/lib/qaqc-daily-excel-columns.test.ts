@@ -1,11 +1,22 @@
 import { describe, expect, it } from "vitest";
 import * as XLSX from "xlsx";
-import { dailyColumnSheets } from "./qaqc-daily-excel-columns";
-import { makeQaqcReportingTemplate, parseQaqcReportingWorkbook } from "./qaqc-reporting-excel";
+import { appendDailyColumnSheets, dailyColumnSheets } from "./qaqc-daily-excel-columns";
+import { parseQaqcReportingWorkbook } from "./qaqc-reporting-excel";
 import { calculateReport, validateReportData } from "./qaqc-reporting-model";
 
 const encode = (w: XLSX.WorkBook) => (XLSX.write(w, { type: "buffer", bookType: "xlsx" }) as Buffer).toString("base64");
-const workbook = () => XLSX.read(makeQaqcReportingTemplate("daily"), { type: "buffer" });
+// Compatibility fixture for column-entry workbooks downloaded before the single-sheet revision.
+const workbook = () => {
+  const w = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(w, XLSX.utils.aoa_to_sheet([
+    ["Field", "Description", "Value"], ["noUpdates", "No updates today?", ""],
+  ]), "Report Data");
+  appendDailyColumnSheets(w);
+  XLSX.utils.book_append_sheet(w, XLSX.utils.aoa_to_sheet([
+    ["Document type (Drawings or Submittals)", "Revision name (e.g. Rev 00)", "Approved status count"],
+  ]), "Revisions");
+  return w;
+};
 const parse = (w: XLSX.WorkBook, validate = false) => parseQaqcReportingWorkbook({
   reportType: "daily", base64: encode(w),
   validate: (type, data, baseline, submit) => validate ? validateReportData(type, data, baseline, submit).errors : [],

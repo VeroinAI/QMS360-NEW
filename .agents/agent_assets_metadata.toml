@@ -288,3 +288,17 @@ mtime_ms = 1795525458726
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:7a6ad7d9-a9e4-4447-9fd0-44c00478190b/7564352a-ef86-49a8-a8b8-5add6b871f6b/c3358c05-279e-47e0-b9af-ba27da4b329c"
 storage_version_token = "1795525532765813"
 content_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+[[outputs]]
+id = "IyYZRDeXQ9Ldp0CXOpXdT"
+uri = "file://generated-artifacts/daily-submission-single-sheet-template.xlsx"
+type = "table"
+title = "Daily Submission — Single-sheet Template"
+description = "One worksheet containing every input section. Yellow cells are entries; blue cells have native dropdowns. Pending status choices depend on the entity. Upload through Daily Submission."
+logical_id = "f9d2936e-7d71-4da4-89d5-4f99911c7092"
+content_hash = "sha256:55aa3d878fdf5a738df3745e8b54c0be812d49e3708a8e5680d1648eaa465d9f"
+size = 9584
+mtime_ms = 1795526089554
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:7a6ad7d9-a9e4-4447-9fd0-44c00478190b/f9d2936e-7d71-4da4-89d5-4f99911c7092/9f37317f-8253-4e8d-bfe2-9d8dece48fdf"
+storage_version_token = "1795526134910941"
+content_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
