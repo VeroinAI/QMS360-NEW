@@ -100,14 +100,46 @@ describe("Word-based Daily Submission download",()=>{
   });
   it("maps document-type aliases, rejected totals and pending-day rollups and highlights older reviews",async()=>{
     const result=await mapped(),pending=table(result,"EntityBucket");
-    expect(cells(pending,22).map(c=>c.textContent)).toEqual(["All parties","72","36","18","126"]);
-    expect(cells(pending,7).map(c=>c.textContent)).toEqual(["Client total","24","12","6","42"]);
-    expect(attr(child(child(cells(pending,1)[4]!,"tcPr"),"shd"),"fill")).toBe("FCE4EC");
+    expect(cells(pending,21).map(c=>c.textContent)).toEqual(["All parties","44","22","11","77"]);
+    expect(cells(pending,8).map(c=>c.textContent)).toEqual(["Client total","4","2","1","7"]);
+    expect(attr(child(child(cells(pending,7)[4]!,"tcPr"),"shd"),"fill")).toBe("FCE4EC");
     const docTypes=table(result,"Document typeYesterday");
     expect(cells(docTypes,4).map(c=>c.textContent)).toEqual(["ITP","8","10","▲ +2"]);
     expect(cells(docTypes,8).map(c=>c.textContent)).toEqual(["Vendor Documents","8","10","▲ +2"]);
     const rejected=result.blocks.find(b=>b.localName==="tbl"&&b.textContent!.includes("Total rejected"))!;
     expect(cells(rejected,5).map(c=>c.textContent)).toEqual(["Total rejected","10","10","● 0"]);
+  });
+  it("matches the new Pending Days input rows and status totals without counting retired historical fields or stale computed totals",async()=>{
+    const input=structuredClone(report);
+    const savedData=input.data as ReturnType<typeof make>;
+    savedData.pending.Client!.A!.upTo7=900;
+    savedData.pending.Algihaz!.underReview!.upTo7=800;
+    savedData.pending.Supplier!.underReview!.upTo7=700;
+    input.computed={...input.computed,pendingTotals:{Client:99999,Algihaz:99999,Supplier:99999}};
+    const before=JSON.stringify(input);
+    const result=await mapped(input),pending=table(result,"EntityBucket");
+    const rows=children(pending,"tr").map(row=>children(row,"tc").map(c=>c.textContent));
+    expect(rows).toHaveLength(22);
+    expect(rows.slice(1,7).map(row=>row.slice(0,2))).toEqual([
+      ["Overall Total","UNDER REVIEW"],["","STATUS A"],["","STATUS B"],["","STATUS C"],["","STATUS D"],["","STATUS E"],
+    ]);
+    expect(rows[1]).toEqual(["Overall Total","UNDER REVIEW","4","2","1","7"]);
+    expect(rows[2]).toEqual(["","STATUS A","8","4","2","14"]);
+    expect(rows[7]!.slice(0,2)).toEqual(["Client","UNDER REVIEW"]);
+    expect(rows[9]!.slice(0,2)).toEqual(["Algihaz","STATUS A"]);
+    expect(rows[15]!.slice(0,2)).toEqual(["Supplier","STATUS A"]);
+    expect(rows[21]).toEqual(["All parties","44","22","11","77"]);
+    expect(rows.flat().join(" ")).not.toContain("99,999");
+    expect(attr(child(child(cells(pending,1)[0]!,"tcPr"),"shd"),"fill")).toBe("DDF1EE");
+    expect(attr(child(child(cells(pending,7)[5]!,"tcPr"),"shd"),"fill")).toBe("E4DCEF");
+    expect(JSON.stringify(input)).toBe(before);
+  });
+  it("produces identical pending totals when retired rows are absent from a newly entered report",async()=>{
+    const input=structuredClone(report),savedData=input.data as ReturnType<typeof make>;
+    for(const entity of entities)for(const status of statuses)
+      if((entity==="Client")!==(status==="underReview"))delete savedData.pending[entity]![status];
+    const result=await mapped(input),original=await mapped();
+    expect(table(result,"EntityBucket").textContent).toBe(table(original,"EntityBucket").textContent);
   });
   it("never borrows sample identities/counts for missing fields or missing submission metadata",async()=>{
     const result=await mapped({...report,projectName:null,projectCode:null,costCentre:null,projectTeam:{},createdByName:null,submittedAt:null,referenceNumber:null,data:{},computed:{},baseline:{}});
