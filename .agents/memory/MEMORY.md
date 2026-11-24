@@ -1,4 +1,5 @@
 # Memory Index
+- [Daily Pending Days statuses](daily-pending-status-policy.md) — Client uses Under Review; Algihaz/Supplier use A–E; preserve excluded historical counts and align submission requirements.
 
 - [Monthly NCR ageing](monthly-ncr-ageing-policy.md) — one BU/Department and bucket pair per External/Internal NCR breakdown; disable used choices and reject duplicates.
 

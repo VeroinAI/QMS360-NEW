@@ -250,25 +250,27 @@ describe('Daily discipline submission layout', () => {
     expect(html).not.toContain('Pending with ');
     expect(html.match(/aria-label="Submission Review — Pending Days"/g)).toHaveLength(1);
     for (const label of ['≤7 days', '8–30 days', '≥31 days', 'UNDER REVIEW', 'STATUS A', 'STATUS E']) expect(html).toContain(label);
-    expect(html.match(/scope="rowgroup"/g)).toHaveLength(3);
-    for (const entity of ENTITIES) for (const [, status] of PEND_STATUSES) for (const [, bucket] of PEND_BUCKETS) {
-      expect(html).toContain(`aria-label="${entity} ${status} ${bucket} current"`);
+    expect(html.match(/scope="rowgroup"/g)).toHaveLength(4);
+    for (const entity of ENTITIES) for (const [key, status] of PEND_STATUSES) for (const [, bucket] of PEND_BUCKETS) {
+      const label = `aria-label="${entity} ${status} ${bucket} current"`;
+      if ((entity === 'Client') === (key === 'underReview')) expect(html).toContain(label);
+      else expect(html).not.toContain(label);
     }
   });
 
   it('preserves pending counts and row totals with role-based read-only inputs', () => {
     const data = { pending: {
-      Client: { A: { upTo7: 2, days8To30: 3, over30: 4 } },
-      Algihaz: { underReview: { upTo7: 5 } }, Supplier: { E: { over30: 6 } },
+      Client: { underReview: { upTo7: 2, days8To30: 3, over30: 4 } },
+      Algihaz: { A: { upTo7: 5 } }, Supplier: { E: { over30: 6 } },
     } };
     const html = render(data);
-    expect(html).toMatch(/aria-label="Client A Up to 7 days current"[^>]*value="2"/);
-    expect(html).toMatch(/aria-label="Client A total"[^>]*>9</);
-    expect(html).toMatch(/aria-label="Algihaz Under review total"[^>]*>5</);
-    expect(html).toMatch(/aria-label="Supplier E total"[^>]*>6</);
+    expect(html).toMatch(/aria-label="Client Under review Up to 7 days current"[^>]*value="2"/);
+    expect(html).toMatch(/aria-label="Client Under review total"[^>]*readOnly=""[^>]*value="9"/);
+    expect(html).toMatch(/aria-label="Algihaz A total"[^>]*readOnly=""[^>]*value="5"/);
+    expect(html).toMatch(/aria-label="Supplier E total"[^>]*readOnly=""[^>]*value="6"/);
     for (const lockedHtml of [render(data, {}, true), render(data, {}, false, true)]) {
       const pendingInputs = lockedHtml.match(/<input[^>]*aria-label="(?:Client|Algihaz|Supplier) [^"]+ current"[^>]*>/g) ?? [];
-      expect(pendingInputs).toHaveLength(54);
+      expect(pendingInputs).toHaveLength(33);
       for (const input of pendingInputs) expect(input).toContain('disabled=""');
     }
   });

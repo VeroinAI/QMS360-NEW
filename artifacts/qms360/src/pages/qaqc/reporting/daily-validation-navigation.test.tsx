@@ -31,10 +31,10 @@ function destination(path: string, disabled = false, readonly = false) {
 describe('Daily field-specific validation', () => {
   it('lists every missing required count separately with contextual labels and exact rendered targets', () => {
     const html=render(),issues=dailyValidationIssues({});
-    expect(issues).toHaveLength(108);
+    expect(issues).toHaveLength(87);
     expect(issues.map(issue=>issue.path).sort()).toEqual(dailyPaths().map(path=>path.join('.')).sort());
     const buttonTags: string[] = html.match(/<button\b[^>]*>/g)??[];
-    expect(buttonTags.filter(tag=>tag.includes('text-left underline'))).toHaveLength(108);
+    expect(buttonTags.filter(tag=>tag.includes('text-left underline'))).toHaveLength(87);
     for(const issue of issues)expect(html).toContain(`data-report-field="${issue.path}"`);
     for(const label of ['Drawings → Civil → Approved','Submittals → Electrical → Under review',
       'Document Types → Vendor Documents','Correspondence → Incoming','Rejected Submissions → Calculation','Pending Days → Client →'])
@@ -49,7 +49,7 @@ describe('Daily field-specific validation', () => {
   });
   it('accepts explicit zero and removes each corrected issue without hiding remaining ones',()=>{
     const data:Obj={disciplines:{drawings:{Civil:{approved:0}}}};
-    expect(dailyValidationIssues(data)).toHaveLength(107);
+    expect(dailyValidationIssues(data)).toHaveLength(86);
     expect(dailyValidationIssues(data).some(issue=>issue.path==='disciplines.drawings.Civil.approved')).toBe(false);
     expect(dailyValidationIssues(data).some(issue=>issue.path==='disciplines.submittals.Civil.approved')).toBe(true);
     expect(render(zeroFill('daily',data))).toContain('No issues found');

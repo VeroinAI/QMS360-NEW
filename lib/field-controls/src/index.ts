@@ -1,3 +1,4 @@
+export { dailyPendingStatusApplies } from "./daily-pending-status";
 export * from "./email-report-catalog";
 export * from "./daily-discipline-input";
 export * from "./ncr-ageing";
