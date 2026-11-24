@@ -7,6 +7,7 @@ import { calcDaily, DISCIPLINES, DISC_STATUSES, DOC_TYPES, DOC_TYPE_LABELS, LEGA
 import { ApprovedRevisions } from './approved-revisions';
 import { DailyCountTile } from './daily-count-tile';
 import { PendingDays } from './pending-days';
+import { DailyDisciplineTotals } from './daily-discipline-totals';
 
 type Calc = ReturnType<typeof calcDaily>;
 const disciplineOrder = ['Civil', 'Structural', 'Mechanical', 'Electrical', 'Instrumentation'];
@@ -32,6 +33,7 @@ export function DailyForm({ calc, baseline, period }: { calc: Calc; baseline: Ob
             <h3 className="text-base font-semibold">{categoryLabel}</h3>
             <p className="text-xs text-muted-foreground" aria-live="polite">{categoryLabel} overall total — Yesterday {overall(prevCalc)} · Current {overall(calc)}</p>
           </div>
+          <DailyDisciplineTotals category={cat} current={f.data} baseline={baseline} currentLabel={currentLabel} />
           {displayDisciplines.map(d => <div key={d} className="rounded-lg border bg-muted/10 p-3">
             <h4 className="mb-3 text-sm font-semibold text-primary">{d}</h4>
             <div className="overflow-x-auto"><table className="w-full min-w-[360px] table-fixed text-sm" aria-label={`${d} ${categoryLabel}`}>

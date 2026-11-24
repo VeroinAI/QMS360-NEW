@@ -19,8 +19,8 @@ describe('Daily discipline submission layout', () => {
       for (const [format, expected] of [['DD-MM-YYYY', '29-10-2026'], ['MM/DD/YYYY', '10/29/2026']] as const) {
         setDateFormatResolver(() => format);
         const html = render({}, {}, false, false, '2026-10-29');
-        expect(html.match(new RegExp(`Till Current Date \\(${expected}\\)`, 'g'))).toHaveLength(14);
-        expect(html.match(/>Till Yesterday</g)).toHaveLength(14);
+        expect(html.match(new RegExp(`Till Current Date \\(${expected}\\)`, 'g'))).toHaveLength(16);
+        expect(html.match(/>Till Yesterday</g)).toHaveLength(16);
         expect(html).not.toContain('Till yesterday');
         expect(html).not.toContain('Yesterday (auto)');
         expect(html).toContain('Enter cumulative figures through the selected date');
@@ -29,7 +29,7 @@ describe('Daily discipline submission layout', () => {
   });
   it('uses Till Current Date without an invented date when none is selected', () => {
     const html = render();
-    expect(html.match(/>Till Current Date(?:<| )/g)).toHaveLength(14);
+    expect(html.match(/>Till Current Date(?:<| )/g)).toHaveLength(16);
     expect(html).not.toContain('Till Current Date (');
   });
   it('explains daily additions while showing cumulative Yesterday and separate current counts', () => {
@@ -84,8 +84,8 @@ describe('Daily discipline submission layout', () => {
       expect(html).toContain(`aria-label="${d} ${cat === 'drawings' ? 'Drawings' : 'Submittals'}"`);
       for (const [, label] of DISC_STATUSES) expect(html).toContain(`aria-label="${d} ${cat} ${label} current"`);
     }
-    expect(html.match(/>Till Yesterday</g)).toHaveLength(14);
-    expect(html.match(/Total \(auto\)/g)).toHaveLength(10);
+    expect(html.match(/>Till Yesterday</g)).toHaveLength(16);
+    expect(html.match(/Total \(auto\)/g)).toHaveLength(12);
     for (const title of ['Approved status by Rivision', 'Document Types', 'Correspondence', 'Submission Review — Pending Days']) expect(html).toContain(title);
   });
 
