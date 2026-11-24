@@ -65,7 +65,12 @@ export function fillAuditPptxWorkbookFields(sections: ReportSectionData[], input
   fill("scope", "In scope", list((plan?.activities ?? []).map((row: Row) => row.section)));
   fill("scope", "Period and sample covered", list(evidence.map(file => file.fileName)));
   fill("scope", "Project phases covered", list((audit.checklist ?? []).map((row: Row) => row.auditArea)));
-  fill("scope", "Method", plan?.auditMethod || plan?.method);
+  // The Plan's numbered multi-selects are authoritative, not legacy report
+  // details, Audit Types (aliased as criteria), or Schedule clauses.
+  for (const [label, key] of [["Audit criteria", "auditCriteria"], ["Method", "auditMethods"]] as const) {
+    const target = field("scope", label);
+    if (target) target.value = list(Array.isArray(plan?.[key]) ? plan[key] : []) || PPTX_EMPTY;
+  }
   // The workbook maps this field to Plan Auditees, not meeting attendance.
   const auditees = field("programme", "Auditees present");
   if (auditees) auditees.value = (plan?.auditeeUserIds !== undefined

@@ -30,9 +30,10 @@ export function auditPptxMappings(sections: ReportSectionData[]): Map<number, Pp
       "Client", "Contractor", "Contract / project number", "Contract signed", "Contract period", "TCC", "PAC", "FAC"]));
   put(4, {
     6: field("scope", "Objective"),
-    11: ["In scope", "Not in scope / not audited, and why", "Period and sample covered", "Project phases covered"].map(l => `${l}: ${field("scope", l)}`).join("\n"),
-    16: field("scope", "Audit criteria"),
-    21: `Method: ${field("scope", "Method")}\nSampling basis: ${field("scope", "Sampling basis")}`,
+    11: ["In scope", "Period and sample covered", "Project phases covered"]
+      .map((label, index) => `${index + 1}. ${label}\n${field("scope", label).split(/\r?\n/).map(line => `• ${line}`).join("\n")}`).join("\n"),
+    16: field("scope", "Audit criteria").split(/\r?\n/).map(line => `• ${line}`).join("\n"),
+    21: field("scope", "Method").split(/\r?\n/).map(line => `• ${line}`).join("\n"),
   });
   put(5, {
     5: `${field("cover", "Audit reference")} | ${field("cover", "Project / process / site")}`,

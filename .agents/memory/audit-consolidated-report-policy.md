@@ -273,3 +273,14 @@ row and grand totals. This is a slide-only count, not a new NC or OFI category.
 
 **Why:** The request is specific to the PowerPoint summary; other classifications
 and the PDF/JSON counts must remain unchanged.
+
+The PowerPoint Objective/scope/criteria/method slide uses numbered bold Scope
+headings with normal-weight bulleted data, omitting Not in scope. Criteria and
+Method come exclusively from Audit Plan selections 9 and 8, one bullet per
+selection; never substitute Audit Types, Schedule clauses or old Report Details.
+
+**Why:** The user explicitly corrected these sources and the hierarchy of this
+slide. A mapped but empty Plan selection must remain missing, not show stale data.
+
+**How to apply:** Keep these overrides PowerPoint-only, preserve full content on
+continuations and leave PDF/JSON, saved records and unrelated slides unchanged.

@@ -4,6 +4,7 @@ import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import type { ReportSectionData } from "./audit-consolidated-report";
 import { auditPptxMappings, mappedText, PPTX_EMPTY, PPTX_UNMAPPED } from "./audit-pptx-mapping";
 import { programmePages, programmeLines } from "./audit-programme-pptx-layout";
+import { scopePages, type ScopeLine } from "./audit-pptx-scope-layout";
 import { photographicPages, renderPhotographicPage } from "./audit-pptx-photo-layout";
 import { ofiPages, renderOfiPage } from "./audit-pptx-ofi-layout";
 import { prepareSummaryTable, summaryPages, renderSummaryPage } from "./audit-pptx-summary-layout";
@@ -91,9 +92,25 @@ function removeProgressTotal(doc: Document) {
   }
 }
 /** Explicit wrapping and pagination prevent Office-dependent fitting or clipped scope sentences. */
-function scopeBox(doc: Document, id: number, text: string) {
-  programmeBox(doc, id, text, 1100, 1250);
+function scopeBox(doc: Document, id: number, lines: ScopeLine[]) {
+  programmeBox(doc, id, lines.map(line => line.text).join("\n"), 1100, 1250);
   plainParagraphs(doc, id);
+  for (const [index, paragraph] of elements(shape(doc, id)!, A, "p").entries()) {
+    const line = lines[index];
+    for (const tag of ["rPr", "endParaRPr", "defRPr"]) {
+      for (const props of elements(paragraph, A, tag)) props.setAttribute("b", line?.bold ? "1" : "0");
+    }
+    if (line && id !== 6 && !line.bold) {
+      const props = elements(paragraph, A, "pPr")[0]!;
+      props.setAttribute("marL", "114300");
+      if (line.bullet) {
+        props.setAttribute("indent", "-114300");
+        const bullet = doc.createElementNS(A, "a:buChar");
+        bullet.setAttribute("char", "•");
+        props.replaceChild(bullet, elements(props, A, "buNone")[0]!);
+      }
+    }
+  }
 }
 function plainParagraphs(doc: Document, id: number) {
   for (const props of elements(shape(doc, id)!, A, "pPr")) {
@@ -255,8 +272,7 @@ export async function renderConsolidatedAuditPptx(input: {
     const themeRows = (section("findings-summary")?.tables[1]?.rows ?? [])
       .filter(row => row.some(cell => ![PPTX_EMPTY, PPTX_UNMAPPED].includes(mappedText(cell))));
     const themes = chunks(themeRows, 3);
-    const scopeText = [6, 11, 16, 21].map(id => chunks(
-      programmeLines(mapping?.shapes[id] ?? PPTX_EMPTY, id === 6 ? 78 : 21), id === 6 ? 2 : 16));
+    const scopeText = [6, 11, 16, 21].map(id => scopePages(mapping?.shapes[id] ?? PPTX_EMPTY, id === 6));
     const count = Math.max(1, ...pages.map(p => p.length), slideNumber === 5 ? activities.length : 1,
       ofi?.length ?? 1,
       ncr?.length ?? 1,
@@ -328,7 +344,7 @@ export async function renderConsolidatedAuditPptx(input: {
           id === 38 ? { y: 5437512, width: 4206240, height: 685800 } : undefined));
         setShape(doc, 6, String(outputSlides.length + 1));
       }
-      if (slideNumber === 4) [6, 11, 16, 21].forEach((id, i) => scopeBox(doc, id, scopeText[i]?.[page]?.join("\n") ?? ""));
+      if (slideNumber === 4) [6, 11, 16, 21].forEach((id, i) => scopeBox(doc, id, scopeText[i]?.[page] ?? []));
       if (slideNumber === 7) {
         for (let i = 0; i < 3; i++) {
           const row = themes[page]?.[i];

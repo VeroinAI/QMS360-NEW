@@ -154,7 +154,8 @@ describe("Audit Report Conditions workbook: missing PPTX fields only", () => {
     const unchanged = buildConsolidatedAuditReport(data);
     const optedOut = buildConsolidatedAuditReport({ ...data, pptxWorkbookMappings: false });
     expect(optedOut).toEqual(unchanged);
-    for (const key of ["executive-summary", "findings-summary", "ofi", "photographs", "grading", "conclusion"]) {
+    // Findings summary has a separately tested PPTX-only Good Practice column.
+    for (const key of ["executive-summary", "ofi", "photographs", "grading", "conclusion"]) {
       expect(sections.find(row => row.key === key)).toEqual(JSON.parse(JSON.stringify(unchanged.find(row => row.key === key)).replaceAll("Not recorded", "-")));
     }
     expect(JSON.stringify(data)).toBe(before);
@@ -181,7 +182,7 @@ describe("Audit Report Conditions workbook: missing PPTX fields only", () => {
         { id: "unlinked", fileName: "unrelated.png", mimeType: "image/png" },
       ] };
     data.audit.checklist.push({ id: "unclassified", findingId: "", auditArea: "Design", auditFinding: "Not applicable", description: "Not a finding", clause: "9" });
-    expect(auditPptxMappings(build(data)).get(7)!.tables[0]).toContainEqual(["Design", "0", "0", "0", "0", "0"]);
+    expect(auditPptxMappings(build(data)).get(7)!.tables[0]).toContainEqual(["Design", "0", "0", "0", "0", "0", "0"]);
   });
   it("includes only NC/OFI image evidence in PPTX and never treats upload time or classification as capture date", () => {
     const data = { ...fixture(), audit: { ...fixture().audit, checklist: [{ ...fixture().audit.checklist[0], evidenceIds: ["linked"] }] },

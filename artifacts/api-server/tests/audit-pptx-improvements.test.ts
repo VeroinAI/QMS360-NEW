@@ -67,11 +67,11 @@ describe("Requested Audit PowerPoint report corrections", () => {
     // Physical parts use source slide4 followed by newly allocated continuation parts.
     for (const id of [6, 11, 16, 21]) {
       const retained = docs.map(doc => text(shape(doc, id))).join(" ");
-      expect(noSpaces(retained)).toBe(noSpaces(mappings.get(4)!.shapes[id]!));
+      expect(noSpaces(retained)).toBe(noSpaces(mappings.get(4)!.shapes[id]!.replace(/• /g, "")));
       for (const doc of docs) {
         const box = shape(doc, id)!;
         expect(els(box, A, "p").length).toBeLessThanOrEqual(id === 6 ? 2 : 16);
-        expect(els(box, A, "buChar")).toHaveLength(0);
+        if (id === 6) expect(els(box, A, "buChar")).toHaveLength(0);
         expect(els(box, A, "buAutoNum")).toHaveLength(0);
         expect(els(box, A, "buNone").length).toBeGreaterThan(0);
         const body = els(box, A, "bodyPr")[0]!;
