@@ -31,7 +31,7 @@ function parse(text: string, withTime: boolean, format: DateFormat = getDateForm
   return iso ? `${iso}T${m[1].padStart(2, '0')}:${m[2]}` : null;
 }
 
-type Props = React.ComponentProps<'input'> & { dateRangeHint?: string };
+type Props = React.ComponentProps<'input'> & { dateRangeHint?: string; calendarStartDate?: string };
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const ISO_VALUE = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?/;
 
@@ -40,7 +40,7 @@ const ISO_VALUE = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?/;
  * Valid text emits ISO; invalid text emits the raw text (never an empty string)
  * so server validation rejects it, and native validity blocks form submission.
  */
-const DateInput = React.forwardRef<HTMLInputElement, Props>(({ className, type, value, defaultValue, onChange, onBlur, onFocus, min, max, disabled, dateRangeHint, ...props }, ref) => {
+const DateInput = React.forwardRef<HTMLInputElement, Props>(({ className, type, value, defaultValue, onChange, onBlur, onFocus, min, max, disabled, dateRangeHint, calendarStartDate, ...props }, ref) => {
   const withTime = type === 'datetime-local';
   const format = getDateFormat();
   const [uncontrolledValue, setUncontrolledValue] = React.useState(() => String(defaultValue ?? ''));
@@ -51,6 +51,13 @@ const DateInput = React.forwardRef<HTMLInputElement, Props>(({ className, type, 
   // A preference refresh must not reinterpret a valid, ambiguous date mid-edit.
   const activeFormat = editing || (text.trim() !== '' && !ISO_VALUE.test(current)) ? entryFormat : format;
   const [open, setOpen] = React.useState(false);
+  const [calendarMonth, setCalendarMonth] = React.useState<Date>();
+  const startDay = calendarStartDate && parseSpreadsheetDate(calendarStartDate, { dateFormat: 'YYYY-MM-DD' });
+  const openCalendar = (next: boolean) => {
+    // Navigate only: opening a Plan picker must never populate or change its value.
+    if (next && startDay) setCalendarMonth(new Date(`${startDay}T12:00:00`));
+    setOpen(next);
+  };
   const timeId = React.useId();
   const inner = React.useRef<HTMLInputElement | null>(null);
   const lastEmitted = React.useRef(current);
@@ -135,7 +142,7 @@ const DateInput = React.forwardRef<HTMLInputElement, Props>(({ className, type, 
       />
       {dateRangeHint && <p id={`${timeId}-range`} className="mt-1 text-xs text-muted-foreground">{dateRangeHint}</p>}
       {dateRangeHint && validityMessage && <p role="alert" className="mt-1 text-xs text-destructive">{validityMessage}</p>}
-      <Popover open={open} onOpenChange={setOpen}>
+      <Popover open={open} onOpenChange={openCalendar}>
         <PopoverTrigger asChild>
           <button type="button" disabled={disabled || props.readOnly} aria-label={withTime ? "Open date and time picker" : "Open calendar"} className={cn("absolute right-2 -translate-y-1/2 text-muted-foreground hover:text-foreground disabled:opacity-50", dateRangeHint ? "top-[18px]" : "top-1/2")}><CalendarIcon className="h-4 w-4" /></button>
         </PopoverTrigger>
@@ -144,6 +151,8 @@ const DateInput = React.forwardRef<HTMLInputElement, Props>(({ className, type, 
             mode="single"
             selected={selected}
             defaultMonth={selected}
+            month={startDay ? calendarMonth : undefined}
+            onMonthChange={setCalendarMonth}
             disabled={(day) => {
               const iso = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
               return Boolean((min && iso < String(min).slice(0, 10)) || (max && iso > String(max).slice(0, 10)));
@@ -192,8 +201,8 @@ const DateInput = React.forwardRef<HTMLInputElement, Props>(({ className, type, 
 });
 DateInput.displayName = 'DateInput';
 
-const Input = React.forwardRef<HTMLInputElement, Props>(({ className, type, dateRangeHint, ...props }, ref) => {
-  if (type === 'date' || type === 'datetime-local') return <DateInput ref={ref} type={type} className={className} dateRangeHint={dateRangeHint} {...props} />;
+const Input = React.forwardRef<HTMLInputElement, Props>(({ className, type, dateRangeHint, calendarStartDate, ...props }, ref) => {
+  if (type === 'date' || type === 'datetime-local') return <DateInput ref={ref} type={type} className={className} dateRangeHint={dateRangeHint} calendarStartDate={calendarStartDate} {...props} />;
   return <input type={type} className={cn(base, className)} ref={ref} {...props} />;
 });
 Input.displayName = 'Input';

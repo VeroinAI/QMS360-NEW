@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Input } from "./input";
 
 afterEach(cleanup);
@@ -34,5 +34,35 @@ describe("Audit Plan date range guidance", () => {
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "invalid" } });
     expect((screen.getByRole("textbox") as HTMLInputElement).validationMessage).not.toContain("Allowed date range");
     expect(screen.queryByText(hint)).toBeNull();
+  });
+});
+
+describe("Audit Plan calendar opening month", () => {
+  it.each(["", "2027-07-10T14:30", "invalid"])("opens at the Audit From date without changing input %s", value => {
+    const onChange = vi.fn();
+    render(<Input type="datetime-local" calendarStartDate="2027-06-01" value={value} onChange={onChange} />);
+    const before = (screen.getByRole("textbox") as HTMLInputElement).value;
+    fireEvent.click(screen.getByRole("button", { name: "Open date and time picker" }));
+    expect(screen.getByText("June 2027")).toBeDefined();
+    expect((screen.getByRole("textbox") as HTMLInputElement).value).toBe(before);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+  it("allows navigation but resets to the From month on every reopen and uses updated audit bounds", () => {
+    const { rerender } = render(<Input type="datetime-local" calendarStartDate="2027-06-01" />);
+    fireEvent.click(screen.getByRole("button", { name: "Open date and time picker" }));
+    fireEvent.click(screen.getByRole("button", { name: /next month/i }));
+    expect(screen.getByText("July 2027")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open date and time picker" }));
+    expect(screen.getByText("June 2027")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    rerender(<Input type="datetime-local" calendarStartDate="2028-09-02" />);
+    fireEvent.click(screen.getByRole("button", { name: "Open date and time picker" }));
+    expect(screen.getByText("September 2028")).toBeDefined();
+  });
+  it("preserves selected-date month behavior in unrelated fields", () => {
+    render(<Input type="datetime-local" value="2028-02-05T09:00" onChange={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Open date and time picker" }));
+    expect(screen.getByText("February 2028")).toBeDefined();
   });
 });

@@ -1673,6 +1673,7 @@ function PlanForm({ schedules, onClose, initial, presetSchedule, presetProgramme
     id: `legacy-${form.id}`, section: form.activitySection, remarks: form.activityRemarks, auditeeId: form.activityAuditeeId,
   }];
   const dateBounds = {
+    calendarStartDate: planDateRange?.from,
     dateRangeHint: planDateRange
       ? `Allowed date range: From ${formatDate(planDateRange.from)} 00:00 to ${formatDate(planDateRange.to)} 23:59 (inclusive).`
       : selectedSchedule ? "The linked Audit needs valid From and To dates before Plan dates can be entered." : "Select an individual Audit to see the allowed date range.",

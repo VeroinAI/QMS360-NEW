@@ -18,3 +18,13 @@ explicitly requested both required fields back at their original sequence number
 **How to apply:** Follow this latest requirement rather than the superseded
 removal request. Never invent meeting dates from Plan dates to satisfy validation.
 Preserve existing meeting data and the linked Audit date boundaries.
+
+On the New Plan screen, every Plan and activity date picker opens at the
+individual Audit's From-date month and year, even when the field already has
+a date. Opening the picker only changes the visible calendar, not the input.
+
+**Why:** The user requested direct access to the scheduled Audit period rather
+than navigating from the current month or entering the date manually.
+
+**How to apply:** Use the linked individual Audit's actual From Date on each
+opening; retain existing date values, time selection and inclusive validation.
