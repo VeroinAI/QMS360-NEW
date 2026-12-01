@@ -11173,7 +11173,7 @@ export const CreateAuditChecklistItemParams = zod.object({
 export const CreateAuditChecklistItemBody = zod.object({
   "clause": zod.string().min(1),
   "auditArea": zod.string().min(1).describe('Value in the Audit Area master-data group'),
-  "question": zod.string().min(1),
+  "question": zod.string().min(1).optional(),
   "description": zod.string().optional(),
   "auditFinding": zod.enum(['Minor NC', 'Moderate NC', 'Major NC', 'OFI', 'Not applicable', 'Good Practices']).optional(),
   "riskLevel": zod.enum(['Low', 'Medium', 'High']),
@@ -11390,7 +11390,7 @@ export const EditAuditChecklistItemParams = zod.object({
 export const EditAuditChecklistItemBody = zod.object({
   "clause": zod.string().min(1),
   "auditArea": zod.string().min(1).describe('Value in the Audit Area master-data group'),
-  "question": zod.string().min(1),
+  "question": zod.string().min(1).optional(),
   "description": zod.string().optional(),
   "auditFinding": zod.enum(['Minor NC', 'Moderate NC', 'Major NC', 'OFI', 'Not applicable', 'Good Practices']).optional(),
   "riskLevel": zod.enum(['Low', 'Medium', 'High']),

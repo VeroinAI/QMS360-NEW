@@ -3507,7 +3507,7 @@ async function checklistEvidenceIds(organizationId: string, auditId: string, ids
 }
 
 const checklistItemValues = (data: AnyRow, evidenceIds: string[]) => ({
-  clause: data.clause.trim(), auditArea: data.auditArea.trim(), question: data.question.trim(),
+  clause: data.clause.trim(), auditArea: data.auditArea.trim(), question: data.question?.trim() ?? "",
   description: data.description?.trim() || null, auditFinding: data.auditFinding || null, evidenceIds,
   ...(data.riskLevel !== undefined ? { riskLevel: data.riskLevel } : {}),
 });
@@ -3516,7 +3516,10 @@ router.post("/audits/:id/checklist/items", asyncHandler(async (req, res) => {
   const data = body<AnyRow>(Api.CreateAuditChecklistItemBody, req);
   const organizationId = actor(req).organizationId;
   const auditId = String(req.params.id);
-  if (!data.clause.trim() || !data.auditArea.trim() || !data.question.trim()) throw new HttpError(422, "Clause, Audit Area and Audit Question are required");
+  const question = data.question?.trim() ?? "";
+  if (!data.clause.trim() || !data.auditArea.trim() || (!question && data.auditFinding !== "Good Practices")) {
+    throw new HttpError(422, "Clause and Audit Area are required; Audit Question is required unless Audit Findings is Good Practices");
+  }
   await assertLovValue(db, organizationId, "Audit Area", data.auditArea.trim());
   const evidenceIds = await checklistEvidenceIds(organizationId, auditId, data.evidenceIds ?? []);
   const { before, row } = await db.transaction(async tx => {
@@ -3543,7 +3546,10 @@ router.put("/audits/:id/checklist/items/:itemId", asyncHandler(async (req, res) 
   const organizationId = actor(req).organizationId;
   const auditId = String(req.params.id);
   const itemId = String(req.params.itemId);
-  if (!data.clause.trim() || !data.auditArea.trim() || !data.question.trim()) throw new HttpError(422, "Clause, Audit Area and Audit Question are required");
+  const question = data.question?.trim() ?? "";
+  if (!data.clause.trim() || !data.auditArea.trim() || (!question && data.auditFinding !== "Good Practices")) {
+    throw new HttpError(422, "Clause and Audit Area are required; Audit Question is required unless Audit Findings is Good Practices");
+  }
   const { before, row } = await db.transaction(async tx => {
     const [before] = await tx.select().from(audits).where(and(active(audits, organizationId), eq(audits.id, auditId))).for("update");
     if (!before) throw new HttpError(404, "Audit not found");

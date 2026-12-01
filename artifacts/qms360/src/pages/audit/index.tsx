@@ -2300,8 +2300,8 @@ function Checklist({ auditId, initial = [], goodPracticeOnly = false, locked = f
   };
   const save = async () => {
     if (readOnly || saving) return;
-    if (!draft.clause.trim() || !draft.auditArea || !draft.question.trim()) {
-      toast({ title: "Clause, Audit Area and Audit Question are required", variant: "destructive" });
+    if (!draft.clause.trim() || !draft.auditArea || (!goodPracticeOnly && !draft.question.trim())) {
+      toast({ title: goodPracticeOnly ? "Clause and Audit Area are required" : "Clause, Audit Area and Audit Question are required", variant: "destructive" });
       return;
     }
     if (!["Low", "Medium", "High"].includes(draft.riskLevel)) {
@@ -2325,7 +2325,8 @@ function Checklist({ auditId, initial = [], goodPracticeOnly = false, locked = f
         return upload.id;
       });
       const data = {
-        clause: draft.clause.trim(), auditArea: draft.auditArea, question: draft.question.trim(),
+        clause: draft.clause.trim(), auditArea: draft.auditArea,
+        ...(!goodPracticeOnly ? { question: draft.question.trim() } : {}),
         riskLevel: draft.riskLevel as "Low" | "Medium" | "High",
         description: draft.description.trim(), auditFinding: goodPracticeOnly ? "Good Practices" as const : checklistFindings.find(value => value === draft.auditFinding),
         evidenceIds: [...new Set([...draft.evidenceIds, ...fileIds])],
@@ -2422,7 +2423,7 @@ function Checklist({ auditId, initial = [], goodPracticeOnly = false, locked = f
         <div className="space-y-4">
           <div><Label htmlFor="checklist-clause">Clause *</Label><Input id="checklist-clause" value={draft.clause} onChange={event => update("clause", event.target.value)} placeholder="Enter audit clause"/></div>
           <div><Label>Audit Area *</Label><Select value={draft.auditArea} onValueChange={value => update("auditArea", value)} disabled={areas.isLoading || !!areas.error}><SelectTrigger><SelectValue placeholder="Select Audit Area"/></SelectTrigger><SelectContent>{areas.options.map(area => <SelectItem key={area.value} value={area.value}>{area.label}</SelectItem>)}</SelectContent></Select>{areas.error && <p className="mt-1 text-sm text-destructive">Unable to load Audit Area master data. <button type="button" className="underline" onClick={() => areas.refetch()}>Retry</button></p>}{!areas.isLoading && !areas.error && !areas.options.length && <p className="mt-1 text-sm text-muted-foreground">No active Audit Area values are configured in master data.</p>}</div>
-          <div><Label htmlFor="checklist-question">Audit Question *</Label><Input id="checklist-question" value={draft.question} onChange={event => update("question", event.target.value)} placeholder="Enter the audit question"/></div>
+          {!goodPracticeOnly && <div><Label htmlFor="checklist-question">Audit Question *</Label><Input id="checklist-question" value={draft.question} onChange={event => update("question", event.target.value)} placeholder="Enter the audit question"/></div>}
           <div><Label htmlFor="checklist-description">Description</Label><Textarea id="checklist-description" rows={4} value={draft.description} onChange={event => update("description", event.target.value)} placeholder="Description or findings"/></div>
           <div><Label>Audit Findings</Label>{goodPracticeOnly ? <p className="mt-1 text-sm">Good Practices</p> : <><Select value={draft.auditFinding} onValueChange={value => update("auditFinding", value)}><SelectTrigger><SelectValue placeholder="Select a finding (optional)"/></SelectTrigger><SelectContent>{findings.map(value => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent></Select>{draft.auditFinding && <button type="button" className="mt-1 text-xs text-muted-foreground underline" onClick={() => update("auditFinding", "")}>Clear selection</button>}</>}</div>
           <div><Label htmlFor="checklist-risk-level">Risk Level *</Label><Select value={draft.riskLevel || undefined} onValueChange={value => update("riskLevel", value)}><SelectTrigger id="checklist-risk-level" data-testid="select-checklist-risk-level" aria-required="true"><SelectValue placeholder="Select risk level"/></SelectTrigger><SelectContent>{["Low", "Medium", "High"].map(value => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent></Select></div>

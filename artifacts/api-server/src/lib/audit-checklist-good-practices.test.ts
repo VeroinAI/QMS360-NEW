@@ -17,3 +17,14 @@ it("accepts Good Practices when creating, editing or importing checklist items",
   expect(EditAuditChecklistItemBody.parse(item).auditFinding).toBe("Good Practices");
   expect(ImportAuditChecklistItemsBody.parse([item])[0]?.auditFinding).toBe("Good Practices");
 });
+
+it("allows the Audit Question to be omitted from a Good Practice checklist item", () => {
+  const item = {
+    clause: "9.2",
+    auditArea: "QMS",
+    auditFinding: "Good Practices",
+    riskLevel: "Low",
+  };
+  expect(CreateAuditChecklistItemBody.parse(item)).toEqual(item);
+  expect(EditAuditChecklistItemBody.parse(item)).toEqual(item);
+});

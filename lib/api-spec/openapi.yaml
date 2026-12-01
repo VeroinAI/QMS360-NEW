@@ -5062,7 +5062,7 @@ components:
         recommendedPriorityAction: {$ref: "#/components/schemas/FindingPriorityAction", description: "Required if the finding has no existing priority action; saved together with the Action Taker"}
     AuditChecklistItemInput:
       type: object
-      required: [clause, auditArea, question, riskLevel]
+      required: [clause, auditArea, riskLevel]
       properties:
         clause: {type: string, minLength: 1}
         auditArea: {type: string, minLength: 1, description: "Value in the Audit Area master-data group"}

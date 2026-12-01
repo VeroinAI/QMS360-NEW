@@ -4215,7 +4215,7 @@ export interface AuditChecklistItemInput {
      */
   auditArea: string;
   /** @minLength 1 */
-  question: string;
+  question?: string;
   description?: string;
   auditFinding?: AuditChecklistItemInputAuditFinding;
   riskLevel: AuditChecklistItemInputRiskLevel;
