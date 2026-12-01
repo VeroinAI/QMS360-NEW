@@ -33,6 +33,10 @@ import { EMPTY_FINDING_FILTERS, filterFindingRows, findingFilterOptions, type Fi
 import { FINDING_TAB_COLUMNS, FINDING_TAB_FILTERS, projectFindingTab } from "./finding-tab-projection";
 
 const findingOptions = checklistFindings.filter(value => value !== "Not applicable" && value !== "Good Practices");
+const systemDate = () => {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+};
 const findingSchema = z.object({
   findingDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Finding Date is required"),
   clause: z.string().trim().min(1, "Clause is required"),
@@ -50,7 +54,7 @@ const findingSchema = z.object({
 });
 type FindingForm = z.infer<typeof findingSchema>;
 const emptyForm = (): FindingForm => ({
-  findingDate: "",
+  findingDate: systemDate(),
   clause: "", auditArea: "", description: "", auditFinding: undefined as unknown as FindingForm["auditFinding"], riskLevel: undefined as unknown as FindingForm["riskLevel"], actionTakerId: "", recommendedPriorityAction: "",
 });
 const errorText = (error: unknown) => error instanceof Error ? error.message : "Please try again.";
@@ -238,7 +242,7 @@ export function FindingsGrid({ auditId, items, auditTitle = "", registerRows, aw
   return <Card>
     <CardHeader className="flex-row flex-wrap items-start justify-between gap-3">
       <div><CardTitle>Findings</CardTitle><CardDescription>Clause-level findings and the people responsible for action.</CardDescription></div>
-      <Button disabled={readOnly} type="button" data-testid="button-add-finding" onClick={() => setOpen(true)}><Plus className="mr-2 size-4" aria-hidden="true"/>Add Finding</Button>
+      <Button disabled={readOnly} type="button" data-testid="button-add-finding" onClick={() => { form.reset(emptyForm()); setOpen(true); }}><Plus className="mr-2 size-4" aria-hidden="true"/>Add Finding</Button>
     </CardHeader>
     <CardContent>
       <div className="mb-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-7" data-testid="finding-filters">
@@ -344,7 +348,7 @@ export function FindingsGrid({ auditId, items, auditTitle = "", registerRows, aw
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl" onEscapeKeyDown={event => { if (saving) event.preventDefault(); }} onInteractOutside={event => { if (saving) event.preventDefault(); }}>
         <DialogHeader><DialogTitle>Add Finding</DialogTitle><DialogDescription>Record a finding against a clause. Fields marked * are required. CAR due dates use Finding Date: Major NC +2 days, Minor NC +3 days, OFI +4 days. Finding numbers continue separately for each finding type and project or department, without a year or annual reset.</DialogDescription></DialogHeader>
         <Form {...form}><form onSubmit={event => void save(event)} className="space-y-4">
-          <FormField control={form.control} name="findingDate" render={({ field }) => <FormItem><FormLabel>Finding Date *</FormLabel><FormControl><Input {...field} type="date" required data-testid="input-finding-date"/></FormControl><FormMessage/></FormItem>}/>
+          <FormField control={form.control} name="findingDate" render={({ field }) => <FormItem><FormLabel>Finding Date *</FormLabel><FormControl><Input {...field} type="date" required readOnly data-testid="input-finding-date"/></FormControl><FormMessage/></FormItem>}/>
           <FormField control={form.control} name="clause" render={({ field }) => <FormItem><FormLabel>Clause *</FormLabel><FormControl><Input {...field} data-testid="input-finding-clause" placeholder="Enter audit clause" autoFocus/></FormControl><FormMessage/></FormItem>}/>
           <FormField control={form.control} name="auditArea" render={({ field, fieldState }) => <FormItem><FormLabel>Audit Area *</FormLabel><Select value={field.value || undefined} onValueChange={field.onChange} disabled={areas.isLoading || !!areas.error || !areas.options.length}><FormControl><SelectTrigger data-testid="select-finding-audit-area" aria-invalid={!!fieldState.error}><SelectValue placeholder="Select Audit Area"/></SelectTrigger></FormControl><SelectContent>{areas.options.map(area => <SelectItem key={area.value} value={area.value}>{area.label}</SelectItem>)}</SelectContent></Select><FormMessage/>{areas.error && <p className="text-sm text-destructive">Unable to load Audit Areas. <button type="button" data-testid="button-retry-audit-areas" className="underline" onClick={() => void areas.refetch()}>Retry</button></p>}{!areas.isLoading && !areas.error && !areas.options.length && <p className="text-sm text-muted-foreground">No active Audit Areas are configured.</p>}</FormItem>}/>
           <FormField control={form.control} name="description" render={({ field }) => <FormItem><FormLabel>Description</FormLabel><FormControl><Textarea {...field} data-testid="input-finding-description" rows={3} placeholder="Describe what was observed"/></FormControl><FormMessage/></FormItem>}/>

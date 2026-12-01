@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render as renderApp, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AuditFindingRegisterItem, ChecklistItem } from "@workspace/api-client-react";
 import { FINDING_TAB_COLUMNS } from "./finding-tab-projection";
 
@@ -41,6 +42,7 @@ const registry: AuditFindingRegisterItem = {
   description: "Saved description", findingType: "Major NC", riskLevel: "High",
   auditTeamLeadId: "lead", auditTeamLeadName: "Saved Lead", actionTakers: [{ id: "owner", name: "Current owner" }],
 };
+afterEach(cleanup);
 function render(rows: AuditFindingRegisterItem[] = [registry], items: ChecklistItem[] = [current], awaitingSubmission = true) {
   const doc = document.implementation.createHTMLDocument();
   doc.body.innerHTML = renderToStaticMarkup(<FindingsGrid auditId="execution" auditTitle="Selected audit"
@@ -102,5 +104,16 @@ describe("Audit Execution Findings tab", () => {
     expect(doc.querySelector('[data-testid="button-add-finding"]')?.hasAttribute("disabled")).toBe(true);
     expect(doc.querySelector('[data-testid="select-action-taker-item"]')?.hasAttribute("disabled")).toBe(true);
     permission.edit = true;
+  });
+  it("sets Finding Date to the current local system date and makes it read-only when adding", () => {
+    permission.edit = true;
+    renderApp(<FindingsGrid auditId="execution" items={[]} registerRows={[]}/>);
+    fireEvent.click(screen.getByTestId("button-add-finding"));
+    const date = screen.getByTestId("input-finding-date") as HTMLInputElement;
+    const now = new Date();
+    const expected = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    expect(document.querySelector<HTMLInputElement>('input[type="hidden"][name="findingDate"]')?.value).toBe(expected);
+    expect(date.value).not.toBe("");
+    expect(date.readOnly).toBe(true);
   });
 });
