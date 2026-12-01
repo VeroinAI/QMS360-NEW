@@ -105,7 +105,7 @@ describe("Audit Execution Findings tab", () => {
     expect(doc.querySelector('[data-testid="select-action-taker-item"]')?.hasAttribute("disabled")).toBe(true);
     permission.edit = true;
   });
-  it("sets Finding Date to the current local system date and makes it read-only when adding", () => {
+  it("prefills Finding Date with the current local system date and allows editing", () => {
     permission.edit = true;
     renderApp(<FindingsGrid auditId="execution" items={[]} registerRows={[]}/>);
     fireEvent.click(screen.getByTestId("button-add-finding"));
@@ -114,6 +114,6 @@ describe("Audit Execution Findings tab", () => {
     const expected = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
     expect(document.querySelector<HTMLInputElement>('input[type="hidden"][name="findingDate"]')?.value).toBe(expected);
     expect(date.value).not.toBe("");
-    expect(date.readOnly).toBe(true);
+    expect(date.readOnly).toBe(false);
   });
 });
