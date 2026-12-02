@@ -1185,8 +1185,12 @@ async function auditUsersWithMarker(organizationId: string, permissionKey: "audi
     .map(({ projectIds, businessUnitIds, departmentIds, ...row }) => [row.id, row] as const)).values()];
 }
 
-async function eligibleMeetingAttendees(organizationId: string) {
-  return db.selectDistinct({ id: users.id, fullName: users.fullName, designation: users.designation }).from(users)
+async function eligibleMeetingAttendees(organizationId: string, context?: ParticipantContext) {
+  const rows = await db.selectDistinct({
+    id: users.id, fullName: users.fullName, designation: users.designation,
+    projectIds: auditUserWorkspaceRoles.projectIds, businessUnitIds: auditUserWorkspaceRoles.businessUnitIds,
+    departmentIds: auditUserWorkspaceRoles.departmentIds,
+  }).from(users)
     .innerJoin(auditUserWorkspaceRoles, and(
       eq(auditUserWorkspaceRoles.userId, users.id), eq(auditUserWorkspaceRoles.organizationId, organizationId),
       eq(auditUserWorkspaceRoles.status, "active"), isNull(auditUserWorkspaceRoles.deletedAt),
@@ -1198,6 +1202,18 @@ async function eligibleMeetingAttendees(organizationId: string) {
     ))
     .where(and(eq(users.organizationId, organizationId), eq(users.accessStatus, "active"), isNull(users.deletedAt)))
     .orderBy(asc(users.fullName));
+  return [...new Map(rows.filter(row => !context || participantAssignmentMatches(row, context))
+    .map(({ projectIds, businessUnitIds, departmentIds, ...user }) => [user.id, user] as const)).values()];
+}
+
+async function meetingParticipantContext(req: Request, audit: Pick<AnyRow, "projectId" | "auditPlanId">): Promise<ParticipantContext> {
+  if (audit.projectId) return { projectIds: [audit.projectId] };
+  const process = await isProcessPlanId(req, audit.auditPlanId);
+  return {
+    projectIds: [],
+    process,
+    departmentId: process ? await planDepartmentId(req, audit.auditPlanId) : null,
+  };
 }
 
 const auditTeamLeadUsers = (organizationId: string) => auditUsersWithMarker(organizationId, "audit_team_lead");
@@ -3416,9 +3432,10 @@ router.delete("/audits/:id", asyncHandler(async (req, res) => {
 router.get("/audits/:id/attendee-options", asyncHandler(async (req, res) => {
   const auditId = String(req.params.id);
   await assertAuditRecordAccess(req, "audit", auditId);
-  const eligible = await eligibleMeetingAttendees(actor(req).organizationId);
   const [row] = await db.select().from(audits).where(and(active(audits, actor(req).organizationId), eq(audits.id, auditId)));
-  const meta = row ? auditMeta(row) : {};
+  if (!row) throw new HttpError(404, "Audit not found");
+  const eligible = await eligibleMeetingAttendees(actor(req).organizationId, await meetingParticipantContext(req, row));
+  const meta = auditMeta(row);
   const savedIds = [...(meta.openingMeeting?.attendees ?? []), ...(meta.closingMeeting?.attendees ?? [])]
     .filter((id: string) => /^[0-9a-f-]{36}$/i.test(id) && !eligible.some(user => user.id.toLowerCase() === id.toLowerCase()));
   // Retained names remain visible even after a role is removed or a user is deleted.
@@ -3431,7 +3448,8 @@ async function updateMeeting(req: Request, kind: "opening" | "closing", schema: 
   const data = body<AnyRow>(schema, req);
   const [before] = await db.select().from(audits).where(and(active(audits, actor(req).organizationId), eq(audits.id, String(req.params.id))));
   if (!before) throw new HttpError(404, "Audit not found");
-  const eligibleIds = new Set((await eligibleMeetingAttendees(actor(req).organizationId)).map(user => user.id));
+  const participantContext = await meetingParticipantContext(req, before);
+  const eligibleIds = new Set((await eligibleMeetingAttendees(actor(req).organizationId, participantContext)).map(user => user.id));
   // Existing free-text minutes remain editable without forcing a retrospective user match.
   const previous = new Set((auditMeta(before)[`${kind}Meeting`]?.attendees ?? []) as string[]);
   if (data.attendees.some((id: string) => !eligibleIds.has(id) && !previous.has(id))) {
