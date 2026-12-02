@@ -30,6 +30,37 @@ export function programmeLines(text: string, ems: number): string[] {
   return lines;
 }
 
+/** Keep each participant on a fresh line and keep wrapped names within a card page. */
+export function programmeParticipantPages(text: string, maxLines: number, ems: number): string[][] {
+  if (!Number.isInteger(maxLines) || maxLines < 1) throw new Error("Participant card line limit must be positive");
+  const names = text.split(/\r?\n/).map(name => name.trim()).filter(Boolean);
+  if (!names.length) return [[PPTX_EMPTY]];
+  const pages: string[][] = [[]];
+  for (const name of names) {
+    const lines = programmeLines(name, ems).filter(Boolean);
+    let offset = 0;
+    while (offset < lines.length) {
+      let page = pages.at(-1)!;
+      if (page.length && (page.length >= maxLines || page.length + lines.length - offset > maxLines)) {
+        pages.push([]);
+        page = pages.at(-1)!;
+      }
+      const count = Math.min(maxLines - page.length, lines.length - offset);
+      page.push(...lines.slice(offset, offset + count));
+      offset += count;
+      if (offset < lines.length) pages.push([]);
+    }
+  }
+  return pages.filter(page => page.length);
+}
+
+/** Size participation text boxes to their content without exceeding the template card. */
+export function programmeParticipantBoxHeight(lineCount: number, maxHeight: number, lineHeight = 1250): number {
+  const lines = Math.max(1, Math.floor(lineCount));
+  const contentHeight = lines * lineHeight * 127 + 36576;
+  return Math.min(maxHeight, contentHeight);
+}
+
 export function programmeEntries(rows: string[][]): Array<{ times: string; details: string }> {
   return rows.map(row => {
     const times = `Start: ${programmeDate(row[0])}\nEnd: ${programmeDate(row[1])}`;

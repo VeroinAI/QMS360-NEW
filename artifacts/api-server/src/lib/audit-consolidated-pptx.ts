@@ -3,7 +3,7 @@ import { DOMParser, XMLSerializer, type Document, type Element, type Node } from
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import type { ReportSectionData } from "./audit-consolidated-report";
 import { auditPptxMappings, mappedText, PPTX_EMPTY, PPTX_UNMAPPED } from "./audit-pptx-mapping";
-import { programmePages, programmeLines } from "./audit-programme-pptx-layout";
+import { programmePages, programmeLines, programmeParticipantBoxHeight, programmeParticipantPages } from "./audit-programme-pptx-layout";
 import { scopePages, type ScopeLine } from "./audit-pptx-scope-layout";
 import { photographicPages, renderPhotographicPage } from "./audit-pptx-photo-layout";
 import { ofiPages, renderOfiPage } from "./audit-pptx-ofi-layout";
@@ -151,6 +151,17 @@ function programmeBox(doc: Document, id: number, text: string, size: number, lin
     for (const tag of ["rPr", "endParaRPr"]) for (const r of elements(p, A, tag)) r.setAttribute("sz", String(size));
   }
 }
+function programmeParticipantBox(doc: Document, id: number, lines: string[]) {
+  const node = shape(doc, id)!;
+  const transform = elements(node, A, "xfrm")[0]!;
+  const offset = elements(transform, A, "off")[0]!;
+  const extent = elements(transform, A, "ext")[0]!;
+  const maxHeight = Number(extent.getAttribute("cy"));
+  programmeBox(doc, id, lines.join("\n") || PPTX_EMPTY, 1100, 1250, {
+    y: Number(offset.getAttribute("y")), width: Number(extent.getAttribute("cx")),
+    height: programmeParticipantBoxHeight(lines.length, maxHeight),
+  });
+}
 function setTable(table: Element, rows: string[][], start: number, capacity: number, trimUnused = false, emptyRow?: string[]) {
   const templateRows = elements(table, A, "tr").slice(start, start + capacity);
   if (trimUnused && !rows.length && emptyRow) rows = [emptyRow];
@@ -268,7 +279,11 @@ export async function renderConsolidatedAuditPptx(input: {
     // The timeline is exclusively the Audit Plan activities. Recorded meetings
     // contribute to participation, not additional programme milestones.
     const activities = programmePages(activityRows);
-    const participation = [28, 33, 38].map(id => chunks(programmeLines(mapping?.shapes[id] ?? PPTX_EMPTY, 26), id === 33 ? 5 : 4));
+    const participation = [
+      programmeParticipantPages(mapping?.shapes[28] ?? PPTX_EMPTY, 4, 26),
+      programmeParticipantPages(mapping?.shapes[33] ?? PPTX_EMPTY, 5, 26),
+      chunks(programmeLines(mapping?.shapes[38] ?? PPTX_EMPTY, 26), 4),
+    ];
     const themeRows = (section("findings-summary")?.tables[1]?.rows ?? [])
       .filter(row => row.some(cell => ![PPTX_EMPTY, PPTX_UNMAPPED].includes(mappedText(cell))));
     const themes = chunks(themeRows, 3);
@@ -340,8 +355,10 @@ export async function renderConsolidatedAuditPptx(input: {
           elements(connector, A, "off")[0]!.setAttribute("y", String(markerCenters[0]));
           elements(connector, A, "ext")[0]!.setAttribute("cy", String(markerCenters.at(-1)! - markerCenters[0]!));
         }
-        [28, 33, 38].forEach((id, i) => programmeBox(doc, id, participation[i]?.[page]?.join("\n") ?? PPTX_EMPTY, 1100, 1250,
-          id === 38 ? { y: 5437512, width: 4206240, height: 685800 } : undefined));
+        programmeParticipantBox(doc, 28, participation[0]?.[page] ?? [PPTX_EMPTY]);
+        programmeParticipantBox(doc, 33, participation[1]?.[page] ?? [PPTX_EMPTY]);
+        programmeBox(doc, 38, participation[2]?.[page]?.join("\n") ?? PPTX_EMPTY, 1100, 1250,
+          { y: 5437512, width: 4206240, height: 685800 });
         setShape(doc, 6, String(outputSlides.length + 1));
       }
       if (slideNumber === 4) [6, 11, 16, 21].forEach((id, i) => scopeBox(doc, id, scopeText[i]?.[page] ?? []));

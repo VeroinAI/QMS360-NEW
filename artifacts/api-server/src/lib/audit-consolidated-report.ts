@@ -39,7 +39,8 @@ export function buildConsolidatedAuditReport(input: {
     return Number.isFinite(d.getTime()) ? formatDateInTimeZone(d, input.timeZone ?? "Asia/Riyadh") : missing;
   };
   const name = (id?: string) => value(id ? names.get(id) ?? (/^[0-9a-f-]{36}$/i.test(id) ? undefined : id) : undefined);
-  const namesOf = (ids: string[] = []) => ids.length ? ids.map(name).join(", ") : missing;
+  const namesOf = (ids: string[] = [], separator = ", ") => ids.length ? ids.map(name).join(separator) : missing;
+  const participantSeparator = input.pptxWorkbookMappings ? "\n" : ", ";
   const projectField = (...keys: string[]) => {
     const fields = project?.customFields ?? {};
     for (const key of keys) {
@@ -117,7 +118,8 @@ export function buildConsolidatedAuditReport(input: {
       value(a.section), value(a.remarks), a.auditeeIds !== undefined ? namesOf(a.auditeeIds) : name(a.auditeeId)]) });
   fields(programme, [
     ["Opening meeting", date(audit.openingMeeting?.heldAt)], ["Opening minutes", audit.openingMeeting?.minutes],
-    ["Audit team", namesOf(plan?.teamMemberIds)], ["Auditees present", namesOf(audit.openingMeeting?.attendees)],
+    ["Audit team", namesOf(plan?.teamMemberIds, participantSeparator)],
+    ["Auditees present", namesOf(audit.openingMeeting?.attendees, participantSeparator)],
     [NOT_REPRESENTED_CLOSING, Array.isArray(audit.openingMeeting?.attendees) && Array.isArray(audit.closingMeeting?.attendees)
       ? notRepresentedClosingAttendees(audit.openingMeeting.attendees, audit.closingMeeting.attendees)
         .map(id => meetingAttendeeLabel(id, Array.from(names, ([id, fullName]) => ({ id, fullName })))).join(", ") || "None"
