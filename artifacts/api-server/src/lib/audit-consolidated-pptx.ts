@@ -242,7 +242,7 @@ export async function renderConsolidatedAuditPptx(input: {
       elements(shape(base, 10)!, A, "t").map(node => node.textContent ?? "").join("")) : undefined;
     const ncr = slideNumber === 11 ? ofiPages(tables[0]!, mapping?.tables[0] ?? [],
       { labels: NCR_HEADERS, findingType: "non-conformity" }) : undefined;
-    const ofi = slideNumber === 12 ? ofiPages(tables[0]!, mapping?.tables[0] ?? []) : undefined;
+    const ofi = slideNumber === 12 ? ofiPages(tables[0]!, mapping?.tables[0] ?? [], { singleLineReference: true }) : undefined;
     const summary = slideNumber === 7 ? summaryPages(tables[0]!, mapping?.tables[0] ?? []) : undefined;
     const cars = slideNumber === 15 ? carPages(mapping?.tables[0] ?? []) : undefined;
     const control = slideNumber === 2 ? documentControlPages(section("document-control")) : undefined;

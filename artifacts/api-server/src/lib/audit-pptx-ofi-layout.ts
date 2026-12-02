@@ -5,8 +5,11 @@ const P = "http://schemas.openxmlformats.org/presentationml/2006/main";
 const nodes = (node: Element, ns: string, tag: string) => Array.from(node.getElementsByTagNameNS(ns, tag));
 const LINE = 177800; // 14pt at an explicit 11pt font.
 const INSET = 73152;
+const REF_MIN_WIDTH = 1508760; // 1.65in
+const FINDING_MIN_WIDTH = 2743200; // 3in
+const REF_FONT_SIZE = 900; // 9pt
 type OfiRow = { cells: string[]; height: number };
-export type OfiPage = { rows: OfiRow[]; continuation?: { reference: string; lines: string[] } };
+export type OfiPage = { rows: OfiRow[]; continuation?: { reference: string; lines: string[] }; referenceFontSize?: number };
 
 /** Conservative wrapping, preserving every character (including unbroken identifiers). */
 export function auditTableLines(text: string, width: number): string[] {
@@ -31,23 +34,56 @@ export function auditTableLines(text: string, width: number): string[] {
   });
 }
 
-export function ofiPages(table: Element, rows: string[][], options?: { labels: string[]; findingType: string }): OfiPage[] {
+function referenceWidth(text: string): number {
+  const glyphUnits = (char: string) => /[MW@%]/u.test(char) ? 0.82
+    : /[A-Z]/u.test(char) ? 0.62
+    : /[a-z]/u.test(char) ? 0.52
+    : /[0-9]/u.test(char) ? 0.56
+    : /[._\-\/]/u.test(char) ? 0.36 : 0.86;
+  const textWidth = Array.from(text).reduce((sum, char) => sum + glyphUnits(char), 0)
+    * (REF_FONT_SIZE / 100) * 12700;
+  // Office readers can apply both table-cell margins and text-body insets.
+  return Math.ceil(textWidth + INSET * 4);
+}
+
+function fitReferenceColumn(table: Element, rows: string[][]): number {
+  const columns = nodes(table, A, "tblGrid")[0] ? nodes(nodes(table, A, "tblGrid")[0]!, A, "gridCol") : [];
+  if (columns.length < 2) throw new Error("OFI table is missing its Ref or Finding column");
+  const refWidth = Number(columns[0]!.getAttribute("w"));
+  const findingWidth = Number(columns[1]!.getAttribute("w"));
+  const maxRefWidth = refWidth + findingWidth - FINDING_MIN_WIDTH;
+  const desiredWidth = Math.max(REF_MIN_WIDTH, ...rows.map(row => referenceWidth(row[0] ?? "")));
+  const fittedWidth = Math.max(refWidth, Math.min(desiredWidth, maxRefWidth));
+  const increase = fittedWidth - refWidth;
+  columns[0]!.setAttribute("w", String(fittedWidth));
+  columns[1]!.setAttribute("w", String(findingWidth - increase));
+  return fittedWidth;
+}
+
+export function ofiPages(table: Element, rows: string[][], options?: {
+  labels?: string[]; findingType?: string; singleLineReference?: boolean;
+}): OfiPage[] {
+  if (options?.singleLineReference) fitReferenceColumn(table, rows);
   const templateRows = nodes(table, A, "tr");
   const budget = templateRows.slice(2).reduce((sum, row) => sum + Number(row.getAttribute("h")), 0);
   const widths = nodes(table, A, "gridCol").map(col => Number(col.getAttribute("w")));
   const maxLines = Math.floor((budget - INSET * 2) / LINE);
   // Reserve one line for a continuation notice only for exceptional, page-sized cells.
-  const pages: OfiPage[] = [{ rows: [] }];
+  const pages: OfiPage[] = [{ rows: [], ...(options?.singleLineReference ? { referenceFontSize: REF_FONT_SIZE } : {}) }];
   let used = 0;
   for (const row of rows) {
-    const wrapped = row.map((cell, i) => auditTableLines(cell, widths[i]!));
+    const wrapped = row.map((cell, i) => i === 0 && options?.singleLineReference
+      ? [cell] : auditTableLines(cell, widths[i]!));
     const overflow = wrapped.some(cell => cell.length > maxLines);
     const limit = overflow ? maxLines - 1 : maxLines;
     const cells = wrapped.map(cell => [
       ...cell.slice(0, limit), ...(cell.length > limit ? ["(Text continues)"] : []),
     ].join("\n"));
     const height = Math.max(676656, Math.max(...wrapped.map(cell => Math.min(cell.length, limit) + (cell.length > limit ? 1 : 0))) * LINE + INSET * 2);
-    if (used + height > budget && pages.at(-1)!.rows.length) { pages.push({ rows: [] }); used = 0; }
+    if (used + height > budget && pages.at(-1)!.rows.length) {
+      pages.push({ rows: [], ...(options?.singleLineReference ? { referenceFontSize: REF_FONT_SIZE } : {}) });
+      used = 0;
+    }
     pages.at(-1)!.rows.push({ cells, height }); used += height;
     if (overflow) {
       const labels = options?.labels ?? ["Finding reference", "Audit area / finding", "Objective evidence", "Requirement", "Grade"];
@@ -57,9 +93,10 @@ export function ofiPages(table: Element, rows: string[][], options?: { labels: s
       const capacity = Math.max(1, maxLines - heading.length);
       for (let i = 0; i < rest.length; i += capacity) pages.push({
         rows: [], continuation: { reference: row[0]!, lines: [...heading, ...rest.slice(i, i + capacity)] },
+        ...(options?.singleLineReference ? { referenceFontSize: REF_FONT_SIZE } : {}),
       });
       // A following finding starts on its own table page, never inside continuation text.
-      pages.push({ rows: [] }); used = 0;
+      pages.push({ rows: [], ...(options?.singleLineReference ? { referenceFontSize: REF_FONT_SIZE } : {}) }); used = 0;
     }
   }
   if (pages.length > 1 && !pages.at(-1)!.rows.length && !pages.at(-1)!.continuation) pages.pop();
@@ -67,7 +104,7 @@ export function ofiPages(table: Element, rows: string[][], options?: { labels: s
 }
 
 /** Explicit spacing is inserted BEFORE template bullet/default-run properties. */
-export function formatAuditTableText(container: Element) {
+export function formatAuditTableText(container: Element, fontSize = 1100) {
   const doc = container.ownerDocument!;
   for (const body of nodes(container, A, "bodyPr")) {
     for (const tag of ["normAutofit", "spAutoFit", "noAutofit"]) for (const child of nodes(body, A, tag)) body.removeChild(child);
@@ -85,7 +122,7 @@ export function formatAuditTableText(container: Element) {
       value.setAttribute("val", tag === "lnSpc" ? "1400" : "0");
       spacing.appendChild(value); props.insertBefore(spacing, props.firstChild);
     }
-    for (const tag of ["rPr", "endParaRPr"]) for (const run of nodes(paragraph, A, tag)) run.setAttribute("sz", "1100");
+    for (const tag of ["rPr", "endParaRPr"]) for (const run of nodes(paragraph, A, tag)) run.setAttribute("sz", String(fontSize));
   }
 }
 
@@ -96,7 +133,7 @@ export function renderOfiPage(doc: Document, table: Element, page: OfiPage, setT
   for (const item of page.rows) {
     const row = prototype.cloneNode(true) as Element; row.setAttribute("h", String(item.height));
     nodes(row, A, "tc").forEach((cell, i) => {
-      setText(cell, item.cells[i]!); formatAuditTableText(cell);
+      setText(cell, item.cells[i]!); formatAuditTableText(cell, i === 0 ? page.referenceFontSize ?? 1100 : 1100);
       const props = nodes(cell, A, "tcPr")[0]!;
       props.setAttribute("marT", String(INSET)); props.setAttribute("marB", String(INSET)); props.setAttribute("anchor", "t");
     });
