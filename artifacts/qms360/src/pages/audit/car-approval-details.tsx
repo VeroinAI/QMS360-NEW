@@ -1,5 +1,6 @@
 import type { CorrectiveActionReport } from "@workspace/api-client-react";
 import { formatDateTime } from "@workspace/spreadsheet-dates";
+import {auditUserLabel} from "./audit-user-label";
 
 export function CarApprovalDetails({ car }: { car: CorrectiveActionReport }) {
   const approval = car.approval;
@@ -12,7 +13,7 @@ export function CarApprovalDetails({ car }: { car: CorrectiveActionReport }) {
     {approval.status === "Sent back" && <p>The Action Taker can revise and resubmit. Resubmission restarts the configured Approval Levels.</p>}
     {approval.history.length > 0 && <div className="space-y-2"><h3 className="font-medium">Decision history</h3>
       {approval.history.map((entry, index) => <div key={`${entry.at}-${index}`} className="border-t pt-2">
-        <p>Level {entry.level} — {entry.decision === "accept" ? "Accepted" : entry.decision === "query" ? "Query" : "Rework"} — {entry.userName}</p>
+        <p>Level {entry.level} — {entry.decision === "accept" ? "Accepted" : entry.decision === "query" ? "Query" : "Rework"} — {auditUserLabel(entry.userName,entry.userEmail)}</p>
         <p className="text-xs text-muted-foreground">{formatDateTime(entry.at)}</p>
         {entry.remarks && <p className="whitespace-pre-wrap">{entry.remarks}</p>}
       </div>)}

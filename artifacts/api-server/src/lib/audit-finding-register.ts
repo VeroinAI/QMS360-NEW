@@ -34,9 +34,10 @@ export async function auditFindingRegisterRows(organizationId: string, viewerId:
         && registerText((item as Record<string, unknown>).actionTakerId)
         ? [String((item as Record<string, unknown>).actionTakerId)] : []) : []),
   ])].filter(uuid);
-  const people = personIds.length ? await db.select({ id: users.id, name: users.fullName }).from(users)
+  const people = personIds.length ? await db.select({ id: users.id, name: users.fullName, email: users.email }).from(users)
     .where(and(eq(users.organizationId, organizationId), inArray(users.id, personIds))) : [];
   const names = new Map(people.map(person => [person.id, person.name]));
+  const emails = new Map(people.map(person => [person.id, person.email]));
   const owners = new Map<string, string[]>();
   for (const car of cars) if (car.ownerId) owners.set(car.findingId, [...(owners.get(car.findingId) ?? []), car.ownerId]);
   const byPlan = new Map(plans.map(plan => [plan.id, plan]));
@@ -48,9 +49,10 @@ export async function auditFindingRegisterRows(organizationId: string, viewerId:
       auditTitle: registerText(metadata.title) ?? audit.referenceNumber,
       projectDepartment: summary?.projectDepartment ?? null,
       auditTeamLeadId: summary?.auditLeadId ?? null, auditTeamLeadName: summary?.auditLeadName ?? null,
+      auditTeamLeadEmail: summary?.auditLeadEmail ?? null,
       fullVisibility: fullAuditIds.has(audit.id), viewerId,
       teamIds: audit.auditPlanId ? byPlan.get(audit.auditPlanId)?.teamMemberIds ?? [] : [],
-      names, owners,
+      names, emails, owners,
       label: (group, value) => value ? labels.find(label =>
         label.group === group && [label.id, label.value, label.label].includes(value))?.label ?? value : null,
     });

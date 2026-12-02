@@ -28,6 +28,7 @@ import { ALL, buildCarRegisterParams, CAR_FILTERS, EMPTY_CAR_FILTERS, filterOpti
 import type { CarFilterKey, CarFilterState, CarRegisterPageWithOptions } from "./car-register-filters";
 import { useAuditCapabilities } from "@/lib/use-audit-capabilities";
 import { CarApprovalDetails } from "./car-approval-details";
+import { auditUserLabel } from "./audit-user-label";
 
 const LIMIT = 10;
 const EDITABLE = ["Open", "Draft", "Rejected", "Returned for query", "Returned for rework"];
@@ -205,7 +206,7 @@ export function CarRegister() {
           <Label htmlFor={`car-filter-${f.testId}`} className="text-xs font-medium text-[hsl(268_40%_30%)]">{f.label}</Label>
           <Select value={filters[f.key]} onValueChange={v => setFilter(f.key, v)}>
             <SelectTrigger id={`car-filter-${f.testId}`} aria-label={f.label} className="w-full bg-background" data-testid={`select-car-${f.testId}`}><SelectValue/></SelectTrigger>
-            <SelectContent><SelectItem value={ALL}>All</SelectItem>{filterOptions(data, f.option).map(o => <SelectItem key={o.id} value={o.id}>{o.name}</SelectItem>)}</SelectContent>
+            <SelectContent><SelectItem value={ALL}>All</SelectItem>{filterOptions(data, f.option).map(o => <SelectItem key={o.id} value={o.id}>{auditUserLabel(o.name, o.email)}</SelectItem>)}</SelectContent>
           </Select>
         </div>)}
       </div>

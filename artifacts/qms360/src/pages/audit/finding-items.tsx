@@ -29,6 +29,7 @@ import { useLov } from "@/lib/use-lov";
 import { checklistFindings } from "./checklist-workbook";
 import { useAuditCapabilities } from "@/lib/use-audit-capabilities";
 import { FindingDate } from "./finding-date";
+import { auditUserLabel } from "./audit-user-label";
 import { EMPTY_FINDING_FILTERS, filterFindingRows, findingFilterOptions, type FindingFilters } from "./finding-register";
 import { FINDING_TAB_COLUMNS, FINDING_TAB_FILTERS, projectFindingTab } from "./finding-tab-projection";
 
@@ -96,9 +97,11 @@ export function FindingsGrid({ auditId, items, auditTitle = "", registerRows, aw
   const eligibleUsers = users.data ?? [];
   const userName = (id: string) => {
     const user = eligibleUsers.find(option => option.id === id);
-    const recordedName = registerRows?.filter(row => row.auditExecutionId === auditId)
-      .flatMap(row => row.actionTakers).find(person => person.id === id)?.name;
-    return user?.fullName || recordedName || `Assigned user ID: ${id} (not in active users)`;
+    const recorded = registerRows?.filter(row => row.auditExecutionId === auditId)
+      .flatMap(row => row.actionTakers).find(person => person.id === id);
+    return user ? auditUserLabel(user.fullName, user.email)
+      : recorded ? auditUserLabel(recorded.name, recorded.email) || `Assigned user ID: ${id} (not in active users)`
+      : `Assigned user ID: ${id} (not in active users)`;
   };
   const rows = useMemo(() => projectFindingTab({
     auditId, auditTitle, items, registerRows,
@@ -276,13 +279,13 @@ export function FindingsGrid({ auditId, items, auditTitle = "", registerRows, aw
                 <td data-testid={`text-description-${row.key}`} className={`${cell} min-w-64 max-w-sm whitespace-pre-wrap`}>{r.description || dash}</td>
                 <td data-testid={`text-finding-${row.key}`} className={`${cell} w-32 font-medium`}>{r.findingType || dash}</td>
                 <td data-testid={`text-risk-${row.key}`} className={`${cell} w-28`}>{r.riskLevel || dash}</td>
-                <td className={`${cell} min-w-40`}>{r.auditTeamLeadName || dash}</td>
+                <td className={`${cell} min-w-40`}>{auditUserLabel(r.auditTeamLeadName, r.auditTeamLeadEmail) || dash}</td>
               </>;
               if (row.kind === "legacy") return <tr key={row.key} data-testid={`row-legacy-finding-${row.key}`} className="bg-muted/20">
                 <td data-testid={`text-finding-number-${row.key}`} className={`${cell} w-40 whitespace-nowrap font-mono text-xs`}>{r.findingNumber || dash}
                   <span className="mt-1 flex items-center gap-1 font-sans text-[11px] text-muted-foreground"><Lock className="size-3" aria-hidden="true"/>Legacy, read-only</span></td>
                 {common}
-                <td className={`${cell} min-w-56`}>{r.actionTakers.length ? r.actionTakers.map(a => a.name || a.id).join(", ") : dash}</td>
+                <td className={`${cell} min-w-56`}>{r.actionTakers.length ? r.actionTakers.map(a => auditUserLabel(a.name, a.email) || a.id).join(", ") : dash}</td>
                 <td className={cell}>{dash}</td><td className={cell}>{dash}</td><td className="border-b border-border/60 px-3 py-2 align-top">{dash}</td>
               </tr>;
               const item = row.item;
@@ -299,7 +302,7 @@ export function FindingsGrid({ auditId, items, auditTitle = "", registerRows, aw
                   <SelectContent>
                     {item.actionTakerId && !eligibleUsers.some(user => user.id === item.actionTakerId) &&
                       <SelectItem value={item.actionTakerId} disabled>{userName(item.actionTakerId)}</SelectItem>}
-                    {eligibleUsers.map(user => <SelectItem key={user.id} value={user.id}>{user.fullName}{user.designation ? ` — ${user.designation}` : ""}</SelectItem>)}
+                    {eligibleUsers.map(user => <SelectItem key={user.id} value={user.id}>{auditUserLabel(user.fullName, user.email)}{user.designation ? ` — ${user.designation}` : ""}</SelectItem>)}
                   </SelectContent>
                 </Select>
                 {assigningId === item.id && <span role="status" className="mt-1 block text-xs text-muted-foreground">Saving assignment…</span>}
@@ -354,7 +357,7 @@ export function FindingsGrid({ auditId, items, auditTitle = "", registerRows, aw
           <FormField control={form.control} name="description" render={({ field }) => <FormItem><FormLabel>Description</FormLabel><FormControl><Textarea {...field} data-testid="input-finding-description" rows={3} placeholder="Describe what was observed"/></FormControl><FormMessage/></FormItem>}/>
           <FormField control={form.control} name="auditFinding" render={({ field, fieldState }) => <FormItem><FormLabel>Audit Findings *</FormLabel><Select value={field.value} onValueChange={field.onChange}><FormControl><SelectTrigger data-testid="select-finding-classification" aria-invalid={!!fieldState.error}><SelectValue placeholder="Select a finding"/></SelectTrigger></FormControl><SelectContent>{findingOptions.map(value => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent></Select><FormMessage/></FormItem>}/>
           <FormField control={form.control} name="riskLevel" render={({ field }) => <FormItem><FormLabel>Risk Level *</FormLabel><Select value={field.value || undefined} onValueChange={field.onChange}><FormControl><SelectTrigger data-testid="select-finding-risk-level" aria-required="true"><SelectValue placeholder="Select risk level"/></SelectTrigger></FormControl><SelectContent>{["Low", "Medium", "High"].map(value => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent></Select><FormMessage/></FormItem>}/>
-          <FormField control={form.control} name="actionTakerId" render={({ field, fieldState }) => <FormItem><FormLabel>Action Taker *</FormLabel><Select value={field.value || undefined} onValueChange={field.onChange} disabled={users.isLoading || !!users.error || !eligibleUsers.length}><FormControl><SelectTrigger data-testid="select-finding-action-taker" aria-invalid={!!fieldState.error}><SelectValue placeholder={users.isLoading ? "Loading Audit users…" : "Select an Audit user"}/></SelectTrigger></FormControl><SelectContent>{eligibleUsers.map(user => <SelectItem key={user.id} value={user.id}>{user.fullName}{user.designation ? ` — ${user.designation}` : ""}</SelectItem>)}</SelectContent></Select><FormMessage/>{users.error && <p className="text-sm text-destructive">Unable to load Audit users. <button type="button" data-testid="button-retry-audit-users" className="underline" onClick={() => void users.refetch()}>Retry</button></p>}{!users.isLoading && !users.error && !eligibleUsers.length && <p className="text-sm text-muted-foreground">No eligible Audit users are available.</p>}</FormItem>}/>
+          <FormField control={form.control} name="actionTakerId" render={({ field, fieldState }) => <FormItem><FormLabel>Action Taker *</FormLabel><Select value={field.value || undefined} onValueChange={field.onChange} disabled={users.isLoading || !!users.error || !eligibleUsers.length}><FormControl><SelectTrigger data-testid="select-finding-action-taker" aria-invalid={!!fieldState.error}><SelectValue placeholder={users.isLoading ? "Loading Audit users…" : "Select an Audit user"}/></SelectTrigger></FormControl><SelectContent>{eligibleUsers.map(user => <SelectItem key={user.id} value={user.id}>{auditUserLabel(user.fullName, user.email)}{user.designation ? ` — ${user.designation}` : ""}</SelectItem>)}</SelectContent></Select><FormMessage/>{users.error && <p className="text-sm text-destructive">Unable to load Audit users. <button type="button" data-testid="button-retry-audit-users" className="underline" onClick={() => void users.refetch()}>Retry</button></p>}{!users.isLoading && !users.error && !eligibleUsers.length && <p className="text-sm text-muted-foreground">No eligible Audit users are available.</p>}</FormItem>}/>
           <FormField control={form.control} name="recommendedPriorityAction" render={({ field, fieldState }) => <FormItem>
             <FormLabel>Recommended priority actions{form.watch("actionTakerId") ? " *" : ""}</FormLabel>
             <Select value={field.value} onValueChange={field.onChange} disabled={!form.watch("actionTakerId") || saving}>

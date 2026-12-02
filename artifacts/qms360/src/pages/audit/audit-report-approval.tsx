@@ -7,6 +7,7 @@ import {Textarea} from "@/components/ui/textarea";
 import {Label} from "@/components/ui/label";
 import {Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription,DialogFooter} from "@/components/ui/dialog";
 import {useToast} from "@/hooks/use-toast";
+import {auditUserLabel} from "./audit-user-label";
 
 export function AuditReportApprovalControls({audit}:{audit:{id:string;reportApproval?:AuditReportApproval}}){
   const [open,setOpen]=useState(false),[remarks,setRemarks]=useState("");
@@ -26,7 +27,7 @@ export function AuditReportApprovalControls({audit}:{audit:{id:string;reportAppr
   });
   return <>
     <div className="flex flex-wrap items-center gap-2" data-testid={`audit-report-approval-${audit.id}`}>
-      <Badge variant={approval.status==="Approved"?"default":"outline"} title={approval.pendingApprovers.map(user=>user.name).join(", ")}>
+      <Badge variant={approval.status==="Approved"?"default":"outline"} title={approval.pendingApprovers.map(user=>auditUserLabel(user.name,user.email)).join(", ")}>
         Report approval: {approval.status}{approval.pendingLevel!=null?` · Level ${approval.pendingLevel}`:""}
       </Badge>
       {approval.status!=="Not submitted"&&<Button variant={approval.canReview?"default":"outline"} size="sm" onClick={()=>{setRemarks("");setOpen(true);}}>
@@ -35,11 +36,11 @@ export function AuditReportApprovalControls({audit}:{audit:{id:string;reportAppr
     </div>
     <Dialog open={open} onOpenChange={setOpen}><DialogContent className="max-h-[85vh] overflow-y-auto">
       <DialogHeader><DialogTitle>Audit Report approval</DialogTitle><DialogDescription>
-        {approval.status==="Pending approval"?`Awaiting Level ${approval.pendingLevel}: ${approval.pendingApprovers.map(user=>user.name).join(", ")}. Only the final level completes approval.`:approval.status}
+        {approval.status==="Pending approval"?`Awaiting Level ${approval.pendingLevel}: ${approval.pendingApprovers.map(user=>auditUserLabel(user.name,user.email)).join(", ")}. Only the final level completes approval.`:approval.status}
       </DialogDescription></DialogHeader>
       {approval.history.length>0&&<div className="space-y-2 text-sm" data-testid="audit-report-approval-history">
         {approval.history.map((entry,i)=><div key={`${entry.at}-${i}`} className="rounded border p-2">
-          <p className="font-medium">Level {entry.level} · {entry.userName} · {entry.decision==="send_back"?"Sent back":"Approved"}</p>
+          <p className="font-medium">Level {entry.level} · {auditUserLabel(entry.userName,entry.userEmail)} · {entry.decision==="send_back"?"Sent back":"Approved"}</p>
           {entry.remarks&&<p className="whitespace-pre-wrap">{entry.remarks}</p>}
         </div>)}
       </div>}

@@ -7,6 +7,7 @@ import type { CarRegisterEntry } from "@workspace/api-client-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { CarApprovalDetails } from "./car-approval-details";
+import {auditUserLabel} from "./audit-user-label";
 
 export function CarResponseDetails({ entry, auditAreaLabel, evidence }: { entry: CarRegisterEntry; auditAreaLabel: string; evidence: ReactNode }) {
   const fields: [string, ReactNode][] = [
@@ -14,7 +15,7 @@ export function CarResponseDetails({ entry, auditAreaLabel, evidence }: { entry:
     ["Audit Type", entry.auditTypes?.join(", ")], ["Project / Department", entry.department || entry.projectName],
     ["Audit Area", auditAreaLabel], ["Clause", entry.clause], ["Description", entry.description],
     ["Audit Findings", entry.classification], ["Status", entry.status],
-    ["Action Taker", entry.actionTakerName], ["Evidence", evidence],
+    ["Action Taker", auditUserLabel(entry.actionTakerName, entry.actionTakerEmail)], ["Evidence", evidence],
     ["Corrective Action Recorded", entry.car?.correctiveAction?.trim() ? "Yes" : "No"],
   ];
   return <section aria-label="Read-only CAR register details" className="rounded-md border bg-muted/20 p-4">
@@ -32,7 +33,7 @@ export function CarDisplayDialog({ entry, onClose, reviewNotes }: { entry: CarRe
     ["Audit Schedule", entry.scheduleName], ["Audit Title", entry.auditTitle],
     ["Audit Type", entry.auditTypes?.join(", ")], ["Project / Department", entry.department || entry.projectName],
     ["Audit Area", entry.auditArea], ["Clause", entry.clause], ["Description", entry.description],
-    ["Audit Findings", entry.classification], ["Action Taker", entry.actionTakerName],
+    ["Audit Findings", entry.classification], ["Action Taker", auditUserLabel(entry.actionTakerName, entry.actionTakerEmail)],
     ["Status", entry.status], ["Root cause", car?.rootCause], ["Correction", car?.correction],
     ["Corrective action recorded", car?.correctiveAction],
   ];
@@ -65,7 +66,7 @@ function RecordedCarLog({ carId }: { carId: string }) {
       <tbody>{query.data.items.length === 0 && <tr><td colSpan={5} className="p-4 text-center text-muted-foreground">No recorded CAR actions.</td></tr>}
         {query.data.items.map(event => <tr key={event.id}>
           <td className="whitespace-nowrap border p-2">{formatDateTime(event.createdAt)}</td>
-          <td className="border p-2">{LABELS[event.action] || event.action}</td><td className="border p-2">{event.actorName}</td>
+          <td className="border p-2">{LABELS[event.action] || event.action}</td><td className="border p-2">{auditUserLabel(event.actorName,event.actorEmail)}</td>
           <td className="border p-2">{event.status || "—"}</td><td className="whitespace-pre-wrap border p-2">{event.comments || "—"}</td>
         </tr>)}</tbody>
     </table></div><div className="flex items-center justify-between text-sm"><span>{query.data.total} recorded actions</span><div className="flex gap-2">

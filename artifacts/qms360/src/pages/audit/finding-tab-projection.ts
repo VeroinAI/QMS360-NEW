@@ -50,7 +50,11 @@ export function projectFindingTab(opts: {
       findingType: (item.auditFinding || item.result) ?? null,
       riskLevel: item.riskLevel ?? m?.riskLevel ?? null,
       auditTeamLeadId: m?.auditTeamLeadId ?? null, auditTeamLeadName: m?.auditTeamLeadName ?? null,
-      actionTakers: takerId ? [{ id: takerId, name: takerName }] : [],
+      auditTeamLeadEmail: m?.auditTeamLeadEmail ?? null,
+      actionTakers: takerId ? [{
+        id: takerId, name: takerName,
+        email: m?.actionTakers.find(a => a.id === takerId)?.email ?? null,
+      }] : [],
     };
     return { kind: "current", key: item.id, item, reg };
   });

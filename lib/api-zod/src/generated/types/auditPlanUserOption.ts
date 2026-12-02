@@ -12,5 +12,7 @@ export interface AuditPlanUserOption {
   id: string;
   fullName: string;
   /** @nullable */
+  email?: string | null;
+  /** @nullable */
   designation?: string | null;
 }

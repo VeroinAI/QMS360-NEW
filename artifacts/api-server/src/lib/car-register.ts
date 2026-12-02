@@ -96,7 +96,7 @@ export async function carRegister(req: Request, dto: (row: any) => any) {
     db.select().from(auditSchedules).where(active(auditSchedules, org)),
     db.select().from(auditFindings).where(active(auditFindings, org)),
     db.select().from(correctiveActionReports).where(active(correctiveActionReports, org)),
-    db.select({ id: users.id, name: users.fullName }).from(users).where(eq(users.organizationId, org)),
+    db.select({ id: users.id, name: users.fullName, email: users.email }).from(users).where(eq(users.organizationId, org)),
     db.select().from(projects).where(active(projects, org)),
     getAuthorizedFullProjectScope(req, "audit", { module: "cars", action: "select" }), carLeadMarker(org, userId),
   ]);
@@ -146,15 +146,24 @@ export async function carRegister(req: Request, dto: (row: any) => any) {
         const classification = item.auditFinding || item.result || "";
         const dueDate = carDueDate(classification, item.findingDate, car?.dueDate);
         const response = car ? { ...dto({ ...car, dueDate, classification }), canRespond, canReview } : undefined;
+        const savedApprovalHistory = car ? carJson(car.effectivenessNotes).carApproval?.history ?? [] : [];
+        if (response?.approval?.history) {
+          response.approval.history = response.approval.history.map((entry: any, index: number) => ({
+            ...entry, userEmail: entry.userEmail ?? people.find(person => person.id === savedApprovalHistory[index]?.userId)?.email ?? null,
+          }));
+        }
         const ownerName = people.find(p => p.id === ownerId)?.name || null;
+        const ownerEmail = people.find(p => p.id === ownerId)?.email || null;
+        const lead = people.find(p => p.id === pm.leadAuditorId);
         const carMeta = carJson(car?.effectivenessNotes);
         entries.push({ id: car?.id || `${audit.id}:${item.id}`, auditId: audit.id, itemId: item.id,
           ...carFindingDisplay(item, source.finding),
           actionTakerId: ownerId || null,
           ...carRegisterDates(car ? { ...car, closedAt: carMeta.closedAt } : undefined),
-          pendingWith: inactiveSource ? null : carPendingWith(car?.workflowState || "open", ownerName,
-            people.find(p => p.id === pm.leadAuditorId)?.name || null, Boolean(route),
-            eligibleCarReviewers(route, liveReviewers).map(reviewer => reviewer.userName)),
+          pendingWith: inactiveSource ? null : carPendingWith(car?.workflowState || "open",
+            ownerName ? `${ownerName}${ownerEmail ? ` (${ownerEmail})` : ""}` : null,
+            lead?.name ? `${lead.name}${lead.email ? ` (${lead.email})` : ""}` : null, Boolean(route),
+            eligibleCarReviewers(route, liveReviewers).map(reviewer => `${reviewer.userName}${reviewer.userEmail ? ` (${reviewer.userEmail})` : ""}`)),
           auditTitle: schedule?.title || carJson(audit.status).title || audit.referenceNumber, scheduleId: programme?.id || null,
           auditTypes: Array.isArray(sm.auditTypes) ? sm.auditTypes.filter((type: unknown) => typeof type === "string" && type.trim()) : [],
           department: process && !audit.projectId ? sm.departmentProject || null : null,
@@ -167,6 +176,7 @@ export async function carRegister(req: Request, dto: (row: any) => any) {
               || !!audit.projectId && adminScope.projectIds.includes(audit.projectId)
               || !audit.projectId && process && processDepartmentAllowed(adminScope, departmentId))),
           actionTakerName: ownerName || "Not assigned",
+          actionTakerEmail: ownerEmail,
           evidenceIds: item.evidenceIds || [], status: response?.status || "Open", canRespond, canReview,
           legacy: source.legacy, ...(response ? { car: response } : {}) });
       }
@@ -180,9 +190,10 @@ export async function carRegister(req: Request, dto: (row: any) => any) {
     && (!req.query.department || entry.department === req.query.department)
     && (!req.query.status || entry.status === req.query.status));
   // Options are scoped to authorized findings, not the current page or other filters.
-  const options = (rows: any[], id: (row: any) => string | null, name: (row: any) => string) =>
-    [...new Map(rows.filter(row => id(row)).map(row => [id(row)!, name(row)])).entries()]
-      .map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
+  const options = (rows: any[], id: (row: any) => string | null, name: (row: any) => string,
+    email?: (row: any) => string | null) =>
+    [...new Map(rows.filter(row => id(row)).map(row => [id(row)!, { name: name(row), email: email?.(row) ?? null }])).entries()]
+      .map(([id, person]) => ({ id, ...person })).sort((a, b) => a.name.localeCompare(b.name));
   const typeEntries = entries.filter(entry => !req.query.auditType || entry.auditTypes.includes(req.query.auditType));
   const page = Math.max(1, Number(req.query.page) || 1), limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
   return { items: filtered.slice((page - 1) * limit, page * limit), total: filtered.length, page, limit,

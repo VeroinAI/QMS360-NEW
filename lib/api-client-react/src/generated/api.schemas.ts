@@ -2738,6 +2738,8 @@ export interface LessonDelegationForm {
 export interface LessonDelegationOption {
   id: string;
   name: string;
+  /** @nullable */
+  email?: string | null;
 }
 
 export interface LessonDelegationOptions {
@@ -3205,6 +3207,8 @@ export interface AuditScheduleActivityEntry {
   /** @nullable */
   actorId: string | null;
   actorName: string;
+  /** @nullable */
+  actorEmail?: string | null;
   action: string;
   recordId: string;
   recordTitle: string;
@@ -3240,6 +3244,8 @@ export interface AuditLogEntry {
   actorId: string;
   /** @nullable */
   actorName?: string | null;
+  /** @nullable */
+  actorEmail?: string | null;
   /** @nullable */
   delegatedForId?: string | null;
   action: string;
@@ -3480,6 +3486,8 @@ export interface AuditPlanUserOption {
   id: string;
   fullName: string;
   /** @nullable */
+  email?: string | null;
+  /** @nullable */
   designation?: string | null;
 }
 
@@ -3656,11 +3664,13 @@ export interface AuditProgramme {
   teamLeadIds: string[];
   /** Names of the currently selected Audit Team Leads */
   readonly teamLeadNames: readonly string[];
+  readonly teamLeadUsers?: readonly AuditPlanUserOption[];
   workflowState: WorkflowState;
   childCount: number;
   /** @nullable */
   currentApprovalRole: string | null;
   readonly currentApproverNames: readonly string[];
+  readonly currentApproverUsers?: readonly AuditPlanUserOption[];
   approvalRoles: string[];
   readonly canReview: boolean;
   readonly canSubmit: boolean;
@@ -4429,6 +4439,8 @@ export interface AuditExecutionSummary {
   readonly auditLeadId: string | null;
   /** @nullable */
   readonly auditLeadName: string | null;
+  /** @nullable */
+  readonly auditLeadEmail?: string | null;
   /** @minimum 0 */
   readonly findingCount: number;
   /** @minimum 0 */
@@ -4447,6 +4459,8 @@ export type AuditFindingRegisterItemActionTakersItem = {
   id: string;
   /** @nullable */
   name: string | null;
+  /** @nullable */
+  email?: string | null;
 };
 
 export interface AuditFindingRegisterItem {
@@ -4474,6 +4488,8 @@ export interface AuditFindingRegisterItem {
   readonly auditTeamLeadId: string | null;
   /** @nullable */
   readonly auditTeamLeadName: string | null;
+  /** @nullable */
+  readonly auditTeamLeadEmail?: string | null;
   readonly actionTakers: AuditFindingRegisterItemActionTakersItem[];
 }
 
@@ -4490,11 +4506,15 @@ export const AuditReportApprovalStatus = {
 export type AuditReportApprovalPendingApproversItem = {
   id: string;
   name: string;
+  /** @nullable */
+  email?: string | null;
 };
 
 export type AuditReportApprovalHistoryItem = {
   decision: string;
   userName: string;
+  /** @nullable */
+  userEmail?: string | null;
   level: number;
   remarks: string;
   at: string;
@@ -4657,6 +4677,8 @@ export const CarApprovalStatus = {
 export type CarApprovalHistoryItem = {
   decision: string;
   userName: string;
+  /** @nullable */
+  userEmail?: string | null;
   level: number;
   remarks: string;
   at: string;
@@ -4781,6 +4803,8 @@ export type CarActivityPageItemsItem = {
   id: string;
   action: string;
   actorName: string;
+  /** @nullable */
+  actorEmail?: string | null;
   createdAt: string;
   /** @nullable */
   status?: string | null;
@@ -4798,6 +4822,8 @@ export interface CarActivityPage {
 export interface CarRegisterOption {
   id: string;
   name: string;
+  /** @nullable */
+  email?: string | null;
 }
 
 export interface CarRegisterEntry {
@@ -4836,6 +4862,8 @@ export interface CarRegisterEntry {
   dueDate?: string | null;
   canNumber?: boolean;
   actionTakerName: string;
+  /** @nullable */
+  actionTakerEmail?: string | null;
   evidenceIds: string[];
   status: string;
   canRespond: boolean;

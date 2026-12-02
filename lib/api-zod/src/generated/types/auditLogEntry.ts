@@ -14,6 +14,8 @@ export interface AuditLogEntry {
   /** @nullable */
   actorName?: string | null;
   /** @nullable */
+  actorEmail?: string | null;
+  /** @nullable */
   delegatedForId?: string | null;
   action: string;
   entityType: string;

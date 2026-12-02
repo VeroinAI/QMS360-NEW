@@ -22,6 +22,8 @@ export interface AuditExecutionSummary {
   readonly auditLeadId: string | null;
   /** @nullable */
   readonly auditLeadName: string | null;
+  /** @nullable */
+  readonly auditLeadEmail?: string | null;
   /** @minimum 0 */
   readonly findingCount: number;
   /** @minimum 0 */

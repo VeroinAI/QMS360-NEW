@@ -8,12 +8,13 @@ vi.mock("@/components/ui/input", () => ({ Input: (props: React.ComponentProps<"i
 describe("Closing meeting attendance display", () => {
   const alice = "aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa";
   const bob = "bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb";
-  const users = [{ id: alice, fullName: "Same Name" }, { id: bob, fullName: "Same Name" }];
+  const users = [{ id: alice, fullName: "Same Name", email: "alice@example.test" }, { id: bob, fullName: "Same Name", email: "bob@example.test" }];
   it("shows the exact heading and distinct missing identities once", () => {
     const html = renderToStaticMarkup(<NotRepresentedClosingAttendees opening={[alice, bob, bob, "Legacy attendee"]} closing={[alice]} users={users}/>);
     expect(html).toContain("Not represented in Closing meeting");
     expect(html).toContain("2 automatically selected");
     expect(html).toContain("Same Name");
+    expect(html).toContain("Same Name (bob@example.test)");
     expect(html).toContain("Legacy attendee");
     expect(html).not.toContain(bob);
   });

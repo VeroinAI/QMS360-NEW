@@ -4394,6 +4394,7 @@ components:
       properties:
         id: {type: string}
         name: {type: string}
+        email: {type: [string, "null"]}
     LessonDelegationOptions:
       type: object
       required: [projects, users]
@@ -4569,6 +4570,7 @@ components:
         id: {type: string}
         actorId: {type: [string, "null"]}
         actorName: {type: string}
+        actorEmail: {type: [string, "null"]}
         action: {type: string}
         recordId: {type: string}
         recordTitle: {type: string}
@@ -4589,7 +4591,7 @@ components:
     AuditLogEntry:
       type: object
       required: [id, actorId, action, entityType, entityId, occurredAt]
-      properties: {id: {type: string}, actorId: {type: string}, actorName: {type: [string, "null"]}, delegatedForId: {type: [string, "null"]}, action: {type: string}, entityType: {type: string}, entityId: {type: string}, before: {type: [object, "null"], additionalProperties: true}, after: {type: [object, "null"], additionalProperties: true}, ipAddress: {type: [string, "null"]}, occurredAt: {type: string, format: date-time}}
+      properties: {id: {type: string}, actorId: {type: string}, actorName: {type: [string, "null"]}, actorEmail: {type: [string, "null"]}, delegatedForId: {type: [string, "null"]}, action: {type: string}, entityType: {type: string}, entityId: {type: string}, before: {type: [object, "null"], additionalProperties: true}, after: {type: [object, "null"], additionalProperties: true}, ipAddress: {type: [string, "null"]}, occurredAt: {type: string, format: date-time}}
     AISuggestionLog:
       type: object
       required: [id, userId, feature, prompt, status, createdAt]
@@ -4793,10 +4795,12 @@ components:
         toDate: {type: string, format: date}
         teamLeadIds: {type: array, items: {type: string}}
         teamLeadNames: {type: array, items: {type: string}, readOnly: true, description: Names of the currently selected Audit Team Leads}
+        teamLeadUsers: {type: array, items: {$ref: "#/components/schemas/AuditPlanUserOption"}, readOnly: true}
         workflowState: {$ref: "#/components/schemas/WorkflowState"}
         childCount: {type: number}
         currentApprovalRole: {type: [string, "null"]}
         currentApproverNames: {type: array, items: {type: string}, readOnly: true}
+        currentApproverUsers: {type: array, items: {$ref: "#/components/schemas/AuditPlanUserOption"}, readOnly: true}
         approvalRoles: {type: array, items: {type: string}}
         canReview: {type: boolean, readOnly: true}
         canSubmit: {type: boolean, readOnly: true}
@@ -4844,6 +4848,7 @@ components:
         canSelect: {type: boolean, description: False for retained former meeting attendees shown for display only}
         id: {type: string}
         fullName: {type: string}
+        email: {type: [string, "null"]}
         designation: {type: [string, "null"]}
     AuditTeamLeadOption:
       allOf:
@@ -5217,12 +5222,13 @@ components:
         riskLevel: {type: [string, "null"]}
         auditTeamLeadId: {type: [string, "null"]}
         auditTeamLeadName: {type: [string, "null"]}
+        auditTeamLeadEmail: {type: [string, "null"]}
         actionTakers:
           type: array
           items:
             type: object
             required: [id, name]
-            properties: {id: {type: string}, name: {type: [string, "null"]}}
+            properties: {id: {type: string}, name: {type: [string, "null"]}, email: {type: [string, "null"]}}
     AuditExecutionSummary:
       type: object
       readOnly: true
@@ -5234,6 +5240,7 @@ components:
         projectDepartment: {type: [string, "null"]}
         auditLeadId: {type: [string, "null"]}
         auditLeadName: {type: [string, "null"]}
+        auditLeadEmail: {type: [string, "null"]}
         findingCount: {type: number, minimum: 0, multipleOf: 1}
         openFindingCount: {type: number, minimum: 0, multipleOf: 1}
     AuditReportApprovalDecisionInput:
@@ -5254,7 +5261,7 @@ components:
           items:
             type: object
             required: [id, name]
-            properties: {id: {type: string}, name: {type: string}}
+            properties: {id: {type: string}, name: {type: string}, email: {type: [string, "null"]}}
         canReview: {type: boolean}
         history:
           type: array
@@ -5264,6 +5271,7 @@ components:
             properties:
               decision: {type: string}
               userName: {type: string}
+              userEmail: {type: [string, "null"]}
               level: {type: number}
               remarks: {type: string}
               at: {type: string}
@@ -5303,6 +5311,7 @@ components:
             properties:
               decision: {type: string}
               userName: {type: string}
+              userEmail: {type: [string, "null"]}
               level: {type: number}
               remarks: {type: string}
               at: {type: string}
@@ -5369,6 +5378,7 @@ components:
               id: {type: string}
               action: {type: string}
               actorName: {type: string}
+              actorEmail: {type: [string, "null"]}
               createdAt: {type: string, format: date-time}
               status: {type: [string, "null"]}
               comments: {type: [string, "null"]}
@@ -5378,6 +5388,7 @@ components:
       properties:
         id: {type: string}
         name: {type: string}
+        email: {type: [string, "null"]}
     CarRegisterEntry:
       type: object
       required: [id, auditId, itemId, auditTitle, clause, auditArea, description, classification, actionTakerName, status, canRespond, canReview, evidenceIds]
@@ -5406,6 +5417,7 @@ components:
         dueDate: {type: [string, "null"], format: date}
         canNumber: {type: boolean}
         actionTakerName: {type: string}
+        actionTakerEmail: {type: [string, "null"]}
         evidenceIds: {type: array, items: {type: string}}
         status: {type: string}
         canRespond: {type: boolean}

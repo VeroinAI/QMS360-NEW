@@ -9,4 +9,6 @@
 export type AuditReportApprovalPendingApproversItem = {
   id: string;
   name: string;
+  /** @nullable */
+  email?: string | null;
 };

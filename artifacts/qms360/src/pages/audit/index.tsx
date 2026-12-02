@@ -6,6 +6,7 @@ import { newPlanActivity, selectPlanActivity } from "@/lib/audit-plan-activities
 import { activityRoleDefaults, activityAuditeeDefaults, activityAuditeeIds, withActivityAuditees } from "@/lib/audit-activity-defaults";
 import { ActivityMultiSelect } from "./activity-role-fields";
 import { auditTeamLeadLabel } from "./team-lead-label";
+import { auditUserLabel } from "./audit-user-label";
 import { ScheduleActivityButton } from "./schedule-activity";
 import { AuditOverviewReferences } from "./overview-references";
 import { getAuditPlanDateRange, hasAuditActivityAuditeeSelection, meetingDateError } from "@workspace/field-controls";
@@ -678,8 +679,8 @@ export function ScheduleForm({ initial, onClose, parentId, parentRange }: { init
   const auditTypes = useLov("audit_types");
   const auditCategories = useLov("audit_categories");
   const processOwners = useListAuditProcessProductOwners();
-  const processOwnerOptions = [...new Set((processOwners.data ?? []).map(user => user.fullName))]
-    .map(name => ({ value: name, label: name }));
+  const processOwnerOptions = [...new Map((processOwners.data ?? []).map(user => [user.fullName, user])).values()]
+    .map(user => ({ value: user.fullName, label: auditUserLabel(user.fullName, user.email) }));
   const departments = useLov("departments");
   const projects = useListPlatformProjects({ page: 1, limit: 200 });
   const projectRows = projects.data?.items ?? [];
@@ -1175,7 +1176,9 @@ function ProgrammeDetailsDialog({ item, onClose }: { item: AuditProgramme; onClo
         <div className="sm:col-span-2">
           <dt className="text-sm text-muted-foreground">Audit Team Leads</dt>
           <dd className="mt-1">{item.teamLeadNames.length
-            ? <ul className="list-inside list-disc space-y-1">{item.teamLeadNames.map((name, index) => <li key={`${index}-${name}`}>{name}</li>)}</ul>
+            ? <ul className="list-inside list-disc space-y-1">{(item.teamLeadUsers?.length
+              ? item.teamLeadUsers.map(user => auditUserLabel(user.fullName, user.email))
+              : item.teamLeadNames).map((name, index) => <li key={`${index}-${name}`}>{name}</li>)}</ul>
             : <span className="text-muted-foreground">Not recorded for this older schedule</span>}</dd>
         </div>
       </dl>
@@ -1192,9 +1195,13 @@ function ProgrammeTeamLeadsDialog({ item, onClose, onSaved }: {
   const update = useUpdateAuditProgrammeTeamLeads();
   const { toast } = useToast();
   const available = leads.data ?? [];
-  const selectedUsers = selected.map(id => ({
-    id, name: available.find(user => user.id === id)?.fullName ?? item.teamLeadNames[item.teamLeadIds.indexOf(id)] ?? `User unavailable (${id.slice(0, 8)})`,
-  }));
+  const selectedUsers = selected.map(id => {
+    const person = available.find(user => user.id === id) ?? item.teamLeadUsers?.find(user => user.id === id);
+    return {
+      id, name: person ? auditUserLabel(person.fullName, person.email)
+        : item.teamLeadNames[item.teamLeadIds.indexOf(id)] ?? `User unavailable (${id.slice(0, 8)})`,
+    };
+  });
   const save = () => {
     if (!selected.length) return;
     if (selected.some(id => !item.teamLeadIds.includes(id) && !available.some(user => user.id === id))) return;
@@ -1211,7 +1218,7 @@ function ProgrammeTeamLeadsDialog({ item, onClose, onSaved }: {
           <ul className="mt-2 space-y-2">{selectedUsers.map(user => <li key={user.id} className="flex items-center justify-between gap-3 rounded-md border px-3 py-2 text-sm"><span>{user.name}</span><Button size="sm" variant="ghost" aria-label={`Remove ${user.name}`} disabled={selected.length <= 1 || update.isPending} onClick={() => setSelected(current => current.filter(id => id !== user.id))}><Trash2 className="size-4"/></Button></li>)}</ul>
         </div>
         <div><Label>Add Audit Team Lead</Label>
-          {leads.isLoading ? <p className="mt-2 text-sm text-muted-foreground">Loading eligible leads…</p> : leads.isError ? <p className="mt-2 text-sm text-destructive">Unable to load eligible leads. Close and reopen to retry.</p> : <><SearchableSelectionList label="Search eligible Audit Team Leads" className="mt-2">{available.filter(user => !selected.includes(user.id)).map(user => <Button key={user.id} type="button" variant="outline" className="w-full justify-start" disabled={update.isPending} onClick={() => setSelected(current => [...current, user.id])}><Plus className="mr-2 size-4"/>{user.fullName}{user.designation ? ` — ${user.designation}` : ""}</Button>)}</SearchableSelectionList>{available.every(user => selected.includes(user.id)) && <p className="text-sm text-muted-foreground">All eligible leads are selected.</p>}</>}
+          {leads.isLoading ? <p className="mt-2 text-sm text-muted-foreground">Loading eligible leads…</p> : leads.isError ? <p className="mt-2 text-sm text-destructive">Unable to load eligible leads. Close and reopen to retry.</p> : <><SearchableSelectionList label="Search eligible Audit Team Leads" className="mt-2">{available.filter(user => !selected.includes(user.id)).map(user => <Button key={user.id} type="button" variant="outline" className="w-full justify-start" disabled={update.isPending} onClick={() => setSelected(current => [...current, user.id])}><Plus className="mr-2 size-4"/>{auditTeamLeadLabel(user)}{user.designation ? ` — ${user.designation}` : ""}</Button>)}</SearchableSelectionList>{available.every(user => selected.includes(user.id)) && <p className="text-sm text-muted-foreground">All eligible leads are selected.</p>}</>}
         </div>
       </div>
       <DialogFooter><Button variant="outline" disabled={update.isPending} onClick={onClose}>Cancel</Button><Button disabled={update.isPending || leads.isLoading || leads.isError || !selected.length || selected.join(",") === item.teamLeadIds.join(",")} onClick={save}>{update.isPending ? "Saving…" : "Save Team Leads"}</Button></DialogFooter>
@@ -1253,7 +1260,7 @@ function Programmes() {
     {managingLeads && <ProgrammeTeamLeadsDialog item={query.data?.items.find(item => item.id === managingLeads.id) ?? managingLeads} onClose={() => setManagingLeads(undefined)} onSaved={updated => done("Audit Team Leads updated", updated)}/>}
     <State loading={query.isLoading} error={query.error} empty={!(query.data?.items?.length)} label="No audit schedules found." />
     {!!query.data?.items?.length && <Card><Table><TableHeader><TableRow><TableHead>Audit schedule</TableHead><TableHead>Dates</TableHead><TableHead>Audits</TableHead><TableHead>Status</TableHead><TableHead>Pending approver</TableHead><TableHead className="text-right">Actions</TableHead></TableRow></TableHeader><TableBody>
-      {query.data.items.map(item => <TableRow key={item.id}><TableCell><Button variant="link" className="h-auto p-0 text-left font-semibold" asChild><Link href={`/audit/schedules/${item.id}`}>{item.title}</Link></Button><div className="text-xs text-muted-foreground">Annual programme</div></TableCell><TableCell>{date(item.fromDate)} – {date(item.toDate)}</TableCell><TableCell>{item.childCount}</TableCell><TableCell><Badge variant={workflowTone(item.workflowState)}>{item.workflowState}</Badge></TableCell><TableCell>{item.workflowState === "Submitted" ? <><div className="font-medium">{item.currentApproverNames.length ? item.currentApproverNames.join(", ") : "No active assignee"}</div><div className="text-xs text-muted-foreground">{item.currentApprovalRole ?? "Approval role unavailable"}</div></> : "—"}</TableCell><TableCell><div className="flex justify-end gap-1">
+      {query.data.items.map(item => <TableRow key={item.id}><TableCell><Button variant="link" className="h-auto p-0 text-left font-semibold" asChild><Link href={`/audit/schedules/${item.id}`}>{item.title}</Link></Button><div className="text-xs text-muted-foreground">Annual programme</div></TableCell><TableCell>{date(item.fromDate)} – {date(item.toDate)}</TableCell><TableCell>{item.childCount}</TableCell><TableCell><Badge variant={workflowTone(item.workflowState)}>{item.workflowState}</Badge></TableCell><TableCell>{item.workflowState === "Submitted" ? <><div className="font-medium">{item.currentApproverUsers?.length ? item.currentApproverUsers.map(user => auditUserLabel(user.fullName, user.email)).join(", ") : item.currentApproverNames.length ? item.currentApproverNames.join(", ") : "No active assignee"}</div><div className="text-xs text-muted-foreground">{item.currentApprovalRole ?? "Approval role unavailable"}</div></> : "—"}</TableCell><TableCell><div className="flex justify-end gap-1">
         {item.id !== "legacy" && <Button size="sm" variant="outline" onClick={() => setViewingDetails(item)}><Info className="mr-1 size-4"/>Details</Button>}
         {item.id !== "legacy" && <ScheduleActivityButton id={item.id} title={item.title} programme/>}
         {item.canManageTeamLeads && <Button size="sm" variant="outline" onClick={() => setManagingLeads(item)}>Manage Team Leads</Button>}
@@ -1941,8 +1948,8 @@ function PlanForm({ schedules, onClose, initial, presetSchedule, presetProgramme
     <Dialog open={feasibilityOpen} onOpenChange={open => { setFeasibilityOpen(open); if (!open) setForm(current => ({ ...current, auditFeasible: true })); }}><DialogContent><DialogHeader><DialogTitle>Audit is not feasible</DialogTitle><DialogDescription>Enter the required feedback. New dates are required only to reschedule the audit; canceling does not require dates.</DialogDescription></DialogHeader><div><Label htmlFor="feasibility-feedback">Remarks / Feedback *</Label><Textarea id="feasibility-feedback" className="mt-2" rows={5} value={feasibilityFeedback} aria-invalid={!!feasibilityError} onChange={event => { setFeasibilityFeedback(event.target.value); setFeasibilityError(""); }} placeholder="Enter remarks or feedback"/>{feasibilityError && <p className="mt-1 text-sm text-destructive">{feasibilityError}</p>}</div><div className="grid gap-3 sm:grid-cols-2"><div><Label htmlFor="feasibility-from-date">From Date</Label><Input id="feasibility-from-date" type="date" className="mt-2" value={feasibilityFromDate} aria-invalid={!!feasibilityDateError} onChange={event => { setFeasibilityFromDate(event.target.value); setFeasibilityDateError(""); }}/></div><div><Label htmlFor="feasibility-to-date">To Date</Label><Input id="feasibility-to-date" type="date" className="mt-2" min={feasibilityFromDate || undefined} value={feasibilityToDate} aria-invalid={!!feasibilityDateError} onChange={event => { setFeasibilityToDate(event.target.value); setFeasibilityDateError(""); }}/></div>{feasibilityDateError && <p className="text-sm text-destructive sm:col-span-2">{feasibilityDateError}</p>}</div><DialogFooter><Button variant="destructive" disabled={recordFeasibility.isPending} onClick={() => submitFeasibility("cancelled")}>Cancel Audit</Button><Button disabled={recordFeasibility.isPending} onClick={() => submitFeasibility("reschedule")}>Reschedule Audit</Button></DialogFooter></DialogContent></Dialog>
     <fieldset disabled={!form.auditFeasible} className={`grid gap-4 ${!form.auditFeasible ? "opacity-50" : ""}`}>
     <div><Label>2. Audit Title *</Label><Input className="mt-2" readOnly disabled={readOnly} value={form.auditTitle} {...invalid("auditTitle")} placeholder="Generated from Audit Schedule"/><ErrorText name="auditTitle"/></div>
-    <div><Label>3. Lead / Internal Auditor *</Label><Select value={form.leadAuditorId} disabled={disabled("leadAuditorId") || eligibilityUnavailable} onValueChange={value => set("leadAuditorId", value)}><SelectTrigger className="mt-2" {...invalid("leadAuditorId")}><SelectValue placeholder="Select lead auditor"/></SelectTrigger><SelectContent>{leadUsers.map(user => <SelectItem key={user.id} value={user.id}>{user.fullName}{user.designation ? ` — ${user.designation}` : ""}</SelectItem>)}{form.leadAuditorId && !leadUsers.some(user => user.id === form.leadAuditorId) && <SelectItem value={form.leadAuditorId} disabled>{participantName(form.leadAuditorId)} — unavailable, replace</SelectItem>}</SelectContent></Select><ErrorText name="leadAuditorId"/>{form.scheduleId && selectedSchedule?.teamLeadIds != null && !leadUsers.length && <p className="mt-1 text-xs text-muted-foreground">No selected Audit Team Leads currently have eligible Audit access for this audit.</p>}</div>
-    <div><Label>4. Audit Team *</Label><DropdownMenu><DropdownMenuTrigger asChild><Button type="button" variant="outline" className="mt-2 w-full justify-between font-normal" disabled={disabled("teamMemberIds")} {...invalid("teamMemberIds")}><span className="truncate">{selectedTeamNames.length ? selectedTeamNames.join(", ") : "Select Audit Team"}</span><ChevronDown className="ml-2 size-4 shrink-0"/></Button></DropdownMenuTrigger><DropdownMenuContent className="w-[var(--radix-dropdown-menu-trigger-width)]">{teamUsers.map(user => <DropdownMenuCheckboxItem key={user.id} disabled={eligibilityUnavailable} checked={form.teamMemberIds.includes(user.id)} onSelect={event => event.preventDefault()} onCheckedChange={checked => toggleTeamMember(user.id, checked === true)}>{user.fullName}{user.designation ? ` — ${user.designation}` : ""}</DropdownMenuCheckboxItem>)}{form.teamMemberIds.filter(id => !teamUsers.some(user => user.id === id)).map(id => <DropdownMenuCheckboxItem key={id} checked onSelect={event => event.preventDefault()} onCheckedChange={() => toggleTeamMember(id, false)}>{participantName(id)} — unavailable, remove</DropdownMenuCheckboxItem>)}</DropdownMenuContent></DropdownMenu><ErrorText name="teamMemberIds"/><p className="mt-1 text-xs text-muted-foreground">The selected Lead / Internal Auditor is excluded from the Audit Team.</p>
+    <div><Label>3. Lead / Internal Auditor *</Label><Select value={form.leadAuditorId} disabled={disabled("leadAuditorId") || eligibilityUnavailable} onValueChange={value => set("leadAuditorId", value)}><SelectTrigger className="mt-2" {...invalid("leadAuditorId")}><SelectValue placeholder="Select lead auditor"/></SelectTrigger><SelectContent>{leadUsers.map(user => <SelectItem key={user.id} value={user.id}>{auditUserLabel(user.fullName, user.email)}{user.designation ? ` — ${user.designation}` : ""}</SelectItem>)}{form.leadAuditorId && !leadUsers.some(user => user.id === form.leadAuditorId) && <SelectItem value={form.leadAuditorId} disabled>{participantName(form.leadAuditorId)} — unavailable, replace</SelectItem>}</SelectContent></Select><ErrorText name="leadAuditorId"/>{form.scheduleId && selectedSchedule?.teamLeadIds != null && !leadUsers.length && <p className="mt-1 text-xs text-muted-foreground">No selected Audit Team Leads currently have eligible Audit access for this audit.</p>}</div>
+    <div><Label>4. Audit Team *</Label><DropdownMenu><DropdownMenuTrigger asChild><Button type="button" variant="outline" className="mt-2 w-full justify-between font-normal" disabled={disabled("teamMemberIds")} {...invalid("teamMemberIds")}><span className="truncate">{selectedTeamNames.length ? selectedTeamNames.join(", ") : "Select Audit Team"}</span><ChevronDown className="ml-2 size-4 shrink-0"/></Button></DropdownMenuTrigger><DropdownMenuContent className="w-[var(--radix-dropdown-menu-trigger-width)]">{teamUsers.map(user => <DropdownMenuCheckboxItem key={user.id} disabled={eligibilityUnavailable} checked={form.teamMemberIds.includes(user.id)} onSelect={event => event.preventDefault()} onCheckedChange={checked => toggleTeamMember(user.id, checked === true)}>{auditUserLabel(user.fullName, user.email)}{user.designation ? ` — ${user.designation}` : ""}</DropdownMenuCheckboxItem>)}{form.teamMemberIds.filter(id => !teamUsers.some(user => user.id === id)).map(id => <DropdownMenuCheckboxItem key={id} checked onSelect={event => event.preventDefault()} onCheckedChange={() => toggleTeamMember(id, false)}>{participantName(id)} — unavailable, remove</DropdownMenuCheckboxItem>)}</DropdownMenuContent></DropdownMenu><ErrorText name="teamMemberIds"/><p className="mt-1 text-xs text-muted-foreground">The selected Lead / Internal Auditor is excluded from the Audit Team.</p>
       {eligibilityUnavailable && <p role="alert" className="mt-1 text-sm text-destructive">{!form.scheduleId ? "Select an individual audit to load eligible users." : "Eligible users are unavailable. Connect and retry before saving."} {navigator.onLine && form.scheduleId && <Button type="button" variant="link" onClick={() => void options.refetch()}>Retry</Button>}</p>}
       {!eligibilityUnavailable && form.teamMemberIds.some(id => !users.some(user => user.id === id)) && <p role="alert" className="mt-1 text-sm text-destructive">Some retained team selections are not eligible for this audit. Remove or replace them before saving.</p>}
     </div>
@@ -1958,7 +1965,7 @@ function PlanForm({ schedules, onClose, initial, presetSchedule, presetProgramme
         {!auditeeOptions.length && <DropdownMenuLabel>{eligibilityUnavailable ? "Eligible users are unavailable" : "No eligible Auditees"}</DropdownMenuLabel>}
         {auditeeOptions.map(user => <DropdownMenuCheckboxItem key={user.id} disabled={eligibilityUnavailable} checked={selectedAuditeeIds.includes(user.id)}
           onSelect={event => event.preventDefault()} onCheckedChange={checked => toggleAuditee(user.id, checked === true)}>
-          {user.fullName}{user.designation ? ` — ${user.designation}` : ""}
+          {auditUserLabel(user.fullName, user.email)}{user.designation ? ` — ${user.designation}` : ""}
         </DropdownMenuCheckboxItem>)}
         {selectedAuditeeIds.filter(id => !auditeeOptions.some(user => user.id === id)).map(id => <DropdownMenuCheckboxItem key={id} checked
           onSelect={event => event.preventDefault()} onCheckedChange={() => toggleAuditee(id, false)}>{participantName(id)} — unavailable, remove</DropdownMenuCheckboxItem>)}
@@ -1999,7 +2006,7 @@ function PlanForm({ schedules, onClose, initial, presetSchedule, presetProgramme
             {!initial && <ErrorText name={`activity-${row.id}-auditeeId`}/>}
           </TableCell>
           {initial && <TableCell className="align-top">
-            <ActivityMultiSelect label={`Select auditees for ${row.section || "activity"}`} options={users.map(user => ({ id: user.id, name: user.fullName }))}
+            <ActivityMultiSelect label={`Select auditees for ${row.section || "activity"}`} options={users.map(user => ({ id: user.id, name: auditUserLabel(user.fullName, user.email) }))}
               historicalOptions={activityAuditeeIds(row).map(id => ({ id, name: participantName(id) }))}
               value={activityAuditeeIds(row)} disabled={disabled("activityAuditeeId")} onChange={ids => setActivityAuditees(row.id, ids)}/>
             {!readOnly && <Button type="button" variant="link" size="sm" disabled={disabled("activityAuditeeId") || !selectedSchedule || linkedSchedule.isFetching || !activityAuditeeDefaults(row.roleIds ?? [], selectedSchedule?.activityRoleAssignments).length}
@@ -2180,6 +2187,10 @@ function MeetingEditor({ auditId, kind, value, openingAttendees }: { auditId: st
   const dateError = meetingDateError(kind, form.heldAt, bounds?.fromDate, bounds?.toDate);
   const users = attendeeOptions.data ?? [];
   const selectableUsers = users.filter(user => user.canSelect !== false);
+  const attendeeLabel = (id: string) => {
+    const user = users.find(user => user.id.toLowerCase() === id.trim().toLowerCase());
+    return user ? auditUserLabel(user.fullName, user.email) : meetingAttendeeLabel(id, users);
+  };
   const toggleAttendee = (id: string) => setForm(current => ({
     ...current, attendees: current.attendees.includes(id)
       ? current.attendees.filter(value => value !== id) : [...current.attendees, id],
@@ -2204,10 +2215,10 @@ function MeetingEditor({ auditId, kind, value, openingAttendees }: { auditId: st
       <Label id={`${kind}-meeting-attendees`}>Attendees</Label>
       <Popover open={attendeePickerOpen} onOpenChange={setAttendeePickerOpen}>
         <PopoverTrigger asChild><Button type="button" variant="outline" role="combobox" aria-labelledby={`${kind}-meeting-attendees`} aria-expanded={attendeePickerOpen} disabled={locked || attendeeOptions.isLoading || !!attendeeOptions.error} className="w-full justify-between font-normal">{attendeeOptions.isLoading ? "Loading Audit users…" : `Select Audit users${form.attendees.length ? ` (${form.attendees.length} selected)` : ""}`}<ChevronDown className="ml-2 size-4 opacity-50"/></Button></PopoverTrigger>
-        <PopoverContent align="start" className="w-[min(28rem,calc(100vw-2rem))] p-0"><Command><CommandInput placeholder="Search Audit users…"/><CommandList><CommandEmpty>No matching Audit users.</CommandEmpty><CommandGroup>{selectableUsers.map(user => <CommandItem key={user.id} value={`${user.fullName} ${user.designation ?? ""} ${user.id}`} onSelect={() => toggleAttendee(user.id)}><Check className={`mr-2 size-4 ${form.attendees.includes(user.id) ? "opacity-100" : "opacity-0"}`}/><span>{user.fullName}{user.designation ? <span className="text-muted-foreground"> — {user.designation}</span> : null}</span></CommandItem>)}</CommandGroup></CommandList></Command></PopoverContent>
+        <PopoverContent align="start" className="w-[min(28rem,calc(100vw-2rem))] p-0"><Command><CommandInput placeholder="Search Audit users…"/><CommandList><CommandEmpty>No matching Audit users.</CommandEmpty><CommandGroup>{selectableUsers.map(user => <CommandItem key={user.id} value={`${user.fullName} ${user.email ?? ""} ${user.designation ?? ""} ${user.id}`} onSelect={() => toggleAttendee(user.id)}><Check className={`mr-2 size-4 ${form.attendees.includes(user.id) ? "opacity-100" : "opacity-0"}`}/><span>{auditUserLabel(user.fullName, user.email)}{user.designation ? <span className="text-muted-foreground"> — {user.designation}</span> : null}</span></CommandItem>)}</CommandGroup></CommandList></Command></PopoverContent>
       </Popover>
       {attendeeOptions.error && <p className="text-sm text-destructive">Unable to load Audit users. <button type="button" className="underline" onClick={() => void attendeeOptions.refetch()}>Retry</button></p>}
-      {form.attendees.length > 0 && <div className="flex flex-wrap gap-2">{form.attendees.map(id => <Badge key={id} variant="secondary" className="gap-1.5 py-1">{meetingAttendeeLabel(id, users)}{!locked && <button type="button" aria-label={`Remove ${meetingAttendeeLabel(id, users)}`} onClick={() => toggleAttendee(id)}><XCircle className="size-3.5"/></button>}</Badge>)}</div>}
+      {form.attendees.length > 0 && <div className="flex flex-wrap gap-2">{form.attendees.map(id => <Badge key={id} variant="secondary" className="gap-1.5 py-1">{attendeeLabel(id)}{!locked && <button type="button" aria-label={`Remove ${attendeeLabel(id)}`} onClick={() => toggleAttendee(id)}><XCircle className="size-3.5"/></button>}</Badge>)}</div>}
     </div>
     {kind === "closing" && <NotRepresentedClosingAttendees opening={openingAttendees} closing={value || form.heldAt || form.minutes || form.attendees.length ? form.attendees : undefined}
       users={users} loading={attendeeOptions.isLoading} error={!!attendeeOptions.error}/>}

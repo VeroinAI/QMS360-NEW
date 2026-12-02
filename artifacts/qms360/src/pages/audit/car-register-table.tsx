@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CarWordDownloadButton } from "./car-word-download";
 import type { CarRegisterRow } from "./car-register-filters";
+import {auditUserLabel} from "./audit-user-label";
 
 export const CAR_REGISTER_COLUMNS = [
   "CAR Number", "Audit Title", "Finding ID", "Project/Department", "Audit Area", "Audit Finding", "Risk Level",
@@ -95,7 +96,7 @@ export function CarRegisterTable({ entries, auditAreaOptions = [], auditAreasLoa
               {e.description && <div className="mt-1 text-muted-foreground">{e.description}</div>}
             </td>
             <td className={cell} data-testid={`text-risk-level-${e.id}`}>{e.riskLevel || DASH}</td>
-            <td className={`${cell} min-w-[140px]`}>{e.actionTakerName || DASH}</td>
+            <td className={`${cell} min-w-[140px]`}>{auditUserLabel(e.actionTakerName, e.actionTakerEmail) || DASH}</td>
             <td className={`${cell} whitespace-nowrap`} data-testid={`text-assigned-date-${e.id}`}>{date(e.assignedAt)}</td>
             <td className={`${cell} whitespace-nowrap`} data-testid={`text-car-due-date-${e.id}`}>{e.dueDate ? formatDate(e.dueDate)
               : <span tabIndex={0} title="Finding Date missing or no due-date rule configured" aria-label="Due date unavailable: Finding Date missing or no due-date rule configured" className="cursor-help text-muted-foreground underline decoration-dotted">{DASH}</span>}</td>

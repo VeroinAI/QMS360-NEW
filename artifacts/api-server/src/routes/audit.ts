@@ -885,14 +885,18 @@ async function roleUserIds(organizationId: string, roleId: string) {
 }
 
 async function roleUserNames(organizationId: string, roleId: string) {
-  const rows = await db.select({ fullName: users.fullName }).from(auditUserWorkspaceRoles)
+  return (await roleUserOptions(organizationId, roleId)).map(user => user.fullName);
+}
+
+async function roleUserOptions(organizationId: string, roleId: string) {
+  const rows = await db.select({ id: users.id, fullName: users.fullName, email: users.email }).from(auditUserWorkspaceRoles)
     .innerJoin(users, eq(users.id, auditUserWorkspaceRoles.userId))
     .where(and(
       eq(auditUserWorkspaceRoles.organizationId, organizationId), eq(auditUserWorkspaceRoles.workspaceRoleId, roleId),
       eq(auditUserWorkspaceRoles.status, "active"), isNull(auditUserWorkspaceRoles.deletedAt),
       eq(users.accessStatus, "active"), isNull(users.deletedAt),
     ));
-  return [...new Set(rows.map(row => row.fullName))];
+  return rows;
 }
 
 async function canReviewApproval(req: Request, row: AnyRow) {
@@ -1090,13 +1094,15 @@ async function programmeResponse(req: Request, row: AnyRow, childCount: number) 
     ? (meta.approvalRoles ?? [])[meta.approvalIndex ?? 0]
     : null;
   const selectedIds = meta.teamLeadIds ?? [];
-  const selectedUsers = selectedIds.length ? await db.select({ id: users.id, fullName: users.fullName })
+  const selectedUsers = selectedIds.length ? await db.select({ id: users.id, fullName: users.fullName, email: users.email })
     .from(users).where(and(eq(users.organizationId, actor(req).organizationId), inArray(users.id, selectedIds))) : [];
   const namesById = new Map(selectedUsers.map(user => [user.id, user.fullName]));
   return {
     ...programmeDto(row, childCount),
     teamLeadNames: selectedIds.map(id => namesById.get(id) ?? `User unavailable (${id.slice(0, 8)})`),
+    teamLeadUsers: selectedUsers,
     currentApproverNames: currentRole ? await roleUserNames(actor(req).organizationId, currentRole.id) : [],
+    currentApproverUsers: currentRole ? await roleUserOptions(actor(req).organizationId, currentRole.id) : [],
     canReview: await canReviewApproval(req, row),
     canWithdraw: row.workflowState === "submitted" && row.ownerId === actor(req).id,
     canSubmit: ["draft", "sent_back"].includes(row.workflowState) && (row.ownerId === actor(req).id || req.permissionAdminBypass
@@ -1159,7 +1165,7 @@ async function auditUsersWithMarker(organizationId: string, permissionKey: "audi
     id: users.id, fullName: users.fullName, designation: users.designation,
     projectIds: auditUserWorkspaceRoles.projectIds, businessUnitIds: auditUserWorkspaceRoles.businessUnitIds,
     departmentIds: auditUserWorkspaceRoles.departmentIds,
-    ...(permissionKey === "audit_team_lead" ? { email: users.email } : {}),
+    email: users.email,
   }).from(users)
     .innerJoin(auditUserWorkspaceRoles, and(
       eq(auditUserWorkspaceRoles.userId, users.id), eq(auditUserWorkspaceRoles.organizationId, organizationId),
@@ -1187,7 +1193,7 @@ async function auditUsersWithMarker(organizationId: string, permissionKey: "audi
 
 async function eligibleMeetingAttendees(organizationId: string, context?: ParticipantContext) {
   const rows = await db.selectDistinct({
-    id: users.id, fullName: users.fullName, designation: users.designation,
+    id: users.id, fullName: users.fullName, email: users.email, designation: users.designation,
     projectIds: auditUserWorkspaceRoles.projectIds, businessUnitIds: auditUserWorkspaceRoles.businessUnitIds,
     departmentIds: auditUserWorkspaceRoles.departmentIds,
   }).from(users)
@@ -1232,7 +1238,7 @@ router.get("/programmes", asyncHandler(async (req, res) => {
   const legacy = (await Promise.all(legacyCandidates.map(async row => (await scheduleInScope(req, row)) ? row : null))).filter(Boolean) as AnyRow[];
   const visibleProgrammes = (await Promise.all(programmes.map(async row => (await scheduleInScope(req, row)) ? row : null))).filter(Boolean) as AnyRow[];
   const items = await Promise.all(visibleProgrammes.map(async row => programmeResponse(req, row, (await programmeChildren(req, row.id)).length)));
-  if (legacy.length) items.push({ id: "legacy", title: "Existing audit schedules", teamLeadIds: [], teamLeadNames: [], fromDate: `${new Date().getFullYear()}-01-01`, toDate: `${new Date().getFullYear()}-12-31`, workflowState: "Draft", childCount: legacy.length, ownerId: null, currentApprovalRole: null, currentApproverNames: [], approvalRoles: [], canReview: false, canSubmit: false, canWithdraw: false, submissionToken: null, canManageTeamLeads: false, submissionReference: null, submissionFrom: null, submissionTo: null, submissionSubject: null, submissionMailBody: null });
+  if (legacy.length) items.push({ id: "legacy", title: "Existing audit schedules", teamLeadIds: [], teamLeadNames: [], teamLeadUsers: [], fromDate: `${new Date().getFullYear()}-01-01`, toDate: `${new Date().getFullYear()}-12-31`, workflowState: "Draft", childCount: legacy.length, ownerId: null, currentApprovalRole: null, currentApproverNames: [], currentApproverUsers: [], approvalRoles: [], canReview: false, canSubmit: false, canWithdraw: false, submissionToken: null, canManageTeamLeads: false, submissionReference: null, submissionFrom: null, submissionTo: null, submissionSubject: null, submissionMailBody: null });
   const offset = (page - 1) * limit;
   res.json(paginated(items.slice(offset, offset + limit), items.length, page, limit));
 }));
@@ -1293,12 +1299,15 @@ async function scheduleActivity(req: Request, res: Response, programme: boolean)
     db.select({ count: sql<number>`count(*)::int` }).from(auditAuditLogEntries).where(where),
   ]);
   const actorIds = [...new Set(rows.flatMap(row => row.actorId ? [row.actorId] : []))];
-  const people = actorIds.length ? await db.select({ id: users.id, fullName: users.fullName }).from(users)
+  const people = actorIds.length ? await db.select({ id: users.id, fullName: users.fullName, email: users.email }).from(users)
     .where(and(eq(users.organizationId, organizationId), inArray(users.id, actorIds))) : [];
-  const names = new Map(people.map(person => [person.id, person.fullName]));
+  const peopleById = new Map(people.map(person => [person.id, person]));
   const titles = new Map([record, ...visible].map(row => [row.id, row.title]));
   res.setHeader("Cache-Control", "private, no-store");
-  res.json(paginated(rows.map(row => scheduleActivityEntry(row, row.actorId ? names.get(row.actorId) : undefined, titles.get(row.entityId ?? ""))), count, page, limit));
+  res.json(paginated(rows.map(row => {
+    const person = row.actorId ? peopleById.get(row.actorId) : undefined;
+    return scheduleActivityEntry(row, person?.fullName, titles.get(row.entityId ?? ""), person?.email);
+  }), count, page, limit));
 }
 router.get("/programmes/:id/activity", asyncHandler(async (req, res) => scheduleActivity(req, res, true)));
 router.get("/schedules/:id/activity", asyncHandler(async (req, res) => scheduleActivity(req, res, false)));
@@ -2387,7 +2396,7 @@ async function auditPlanUsers(organizationId: string, context?: ParticipantConte
       eq(auditWorkspaceRolePermissions.organizationId, organizationId),
       isNull(auditWorkspaceRolePermissions.deletedAt),
     ))).map(row => row.id)) : new Set<string>();
-  const rows = await db.select({ id: users.id, fullName: users.fullName, designation: users.designation,
+  const rows = await db.select({ id: users.id, fullName: users.fullName, email: users.email, designation: users.designation,
     roleId: auditUserWorkspaceRoles.workspaceRoleId,
     projectIds: auditUserWorkspaceRoles.projectIds, businessUnitIds: auditUserWorkspaceRoles.businessUnitIds,
     departmentIds: auditUserWorkspaceRoles.departmentIds }).from(users)
@@ -2594,7 +2603,7 @@ router.get("/schedule-activity-options", asyncHandler(async (req, res) => {
     retainedIds = [...new Set((scheduleMeta(saved).activityRoleAssignments ?? []).flatMap(row => row.userIds))]
       .filter(id => /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id));
   }
-  const historicalUsers = retainedIds.length ? await db.select({ id: users.id, fullName: users.fullName, designation: users.designation })
+  const historicalUsers = retainedIds.length ? await db.select({ id: users.id, fullName: users.fullName, email: users.email, designation: users.designation })
     .from(users).where(and(eq(users.organizationId, organizationId), inArray(users.id, retainedIds))) : [];
   res.json(Api.GetAuditScheduleActivityOptionsResponse.parse({ users: people, roles, historicalUsers }));
 }));
@@ -2608,7 +2617,7 @@ router.get("/plan-options", requirePermission("audit", "plans", "select"), async
     return [data.leadAuditorId, ...row.teamMemberIds, ...(data.auditeeUserIds ?? []), ...(data.activities ?? []).flatMap(auditActivityAuditeeIds)]
       .filter(id => typeof id === "string" && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id));
   }))] as string[];
-  const historicalUsers = ids.length ? await db.select({ id: users.id, fullName: users.fullName, designation: users.designation })
+  const historicalUsers = ids.length ? await db.select({ id: users.id, fullName: users.fullName, email: users.email, designation: users.designation })
     .from(users).where(and(eq(users.organizationId, organizationId), inArray(users.id, ids))) : [];
   res.json({ users: await auditPlanUsers(organizationId, context), historicalUsers,
     teamUsers: await auditPlanUsers(organizationId, context, true),
@@ -3214,11 +3223,28 @@ router.get("/audits/:id", asyncHandler(async (req, res) => {
   const editScope = await getAuthorizedProjectScope(req, "audit", { module: "audits", action: "full" });
   const reviewers = auditMeta(row).reportApproval?.status === "Pending approval"
     ? await reportReviewers(db, actor(req).organizationId, row.projectId, await planDepartmentId(req, row.auditPlanId)) : [];
+  const approvalState = auditMeta(row).reportApproval;
+  const approvalSummary = reportApprovalSummary(approvalState, !!await reportReviewAuthority(req, row, reviewers), true);
+  const approvalUserIds = [...new Set([
+    ...approvalSummary.pendingApprovers.map(user => user.id),
+    ...(approvalState?.history ?? []).map(entry => entry.userId),
+  ])];
+  const approvalPeople = approvalUserIds.length ? await db.select({ id: users.id, email: users.email }).from(users)
+    .where(and(eq(users.organizationId, actor(req).organizationId), inArray(users.id, approvalUserIds))) : [];
+  const approvalEmails = new Map(approvalPeople.map(user => [user.id, user.email]));
   res.json({ ...auditDto(row, editScope.unrestricted || (row.projectId ? editScope.projectIds.includes(row.projectId) : await isProcessPlanId(req, row.auditPlanId, editScope))),
     // The existing authorized audit detail already exposes its entire checklist.
     // Resolve display context for that same audit, never through the cross-audit list.
     findingRegister: await auditFindingRegisterRows(actor(req).organizationId, actor(req).id, [row], new Set([row.id])),
-    reportApproval: reportApprovalSummary(auditMeta(row).reportApproval, !!await reportReviewAuthority(req, row, reviewers)),
+    reportApproval: {
+      ...approvalSummary,
+      pendingApprovers: approvalSummary.pendingApprovers.map(user => ({
+        ...user, email: user.email ?? approvalEmails.get(user.id) ?? null,
+      })),
+      history: approvalSummary.history.map((entry, index) => ({
+        ...entry, userEmail: approvalState?.history[index]?.userEmail ?? approvalEmails.get(approvalState?.history[index]?.userId ?? "") ?? null,
+      })),
+    },
     ...await auditOverviewContext(db, actor(req).organizationId, row, plan => planMeta(plan).planNumber),
     openingMeetingBounds: await openingMeetingBounds(db, actor(req).organizationId, row.auditPlanId) });
 }));
@@ -3303,7 +3329,7 @@ router.post("/audits/:id/review", asyncHandler(async (req, res) => {
     const principal = await reportReviewAuthority(req, before, reviewers, tx);
     if (principal && principal !== actor(req).id) req.auditDelegatedFor = principal;
     const reportApproval = reviewReportApproval(meta.reportApproval, reviewers, actor(req).id, actor(req).fullName,
-      data.decision, data.remarks, undefined, principal ?? actor(req).id);
+      data.decision, data.remarks, undefined, principal ?? actor(req).id, actor(req).email ?? null);
     const [row] = await tx.update(audits).set({ status: JSON.stringify({ ...meta, reportApproval }), updatedAt: new Date() })
       .where(eq(audits.id, before.id)).returning();
     return { before, row };
@@ -3439,7 +3465,7 @@ router.get("/audits/:id/attendee-options", asyncHandler(async (req, res) => {
   const savedIds = [...(meta.openingMeeting?.attendees ?? []), ...(meta.closingMeeting?.attendees ?? [])]
     .filter((id: string) => /^[0-9a-f-]{36}$/i.test(id) && !eligible.some(user => user.id.toLowerCase() === id.toLowerCase()));
   // Retained names remain visible even after a role is removed or a user is deleted.
-  const retained = savedIds.length ? await db.select({ id: users.id, fullName: users.fullName, designation: users.designation })
+  const retained = savedIds.length ? await db.select({ id: users.id, fullName: users.fullName, email: users.email, designation: users.designation })
     .from(users).where(and(eq(users.organizationId, actor(req).organizationId), inArray(users.id, savedIds))) : [];
   res.json([...eligible, ...retained.map(user => ({ ...user, canSelect: false }))]);
 }));
@@ -4103,6 +4129,20 @@ const carDto = (row: AnyRow) => {
     approval: carApprovalSummary(meta.carApproval),
   };
 };
+async function carDtoWithApprovalEmails(row: AnyRow, organizationId: string) {
+  const dto = carDto(row);
+  const approval = dto.approval as AnyRow | undefined;
+  const history = carMeta(row).carApproval?.history ?? [];
+  const ids = [...new Set(history.map((entry: AnyRow) => entry.userId).filter((id: unknown): id is string => typeof id === "string"))];
+  const people = ids.length ? await db.select({ id: users.id, email: users.email }).from(users).where(and(
+    eq(users.organizationId, organizationId), inArray(users.id, ids),
+  )) : [];
+  const emails = new Map(people.map(person => [person.id, person.email]));
+  if (Array.isArray(approval?.history)) approval.history = approval.history.map((entry: AnyRow, index: number) => ({
+    ...entry, userEmail: entry.userEmail ?? emails.get(history[index]?.userId ?? "") ?? null,
+  }));
+  return dto;
+}
 
 router.get("/car-register", asyncHandler(async (req, res) => {
   res.json(await carRegister(req, carDto));
@@ -4485,15 +4525,16 @@ router.get("/cars/:id/activity", asyncHandler(async (req, res) => {
     inArray(auditAuditLogEntries.action, ["update", "submit", "generate_missing_car_number"]),
   );
   const [events, [count]] = await Promise.all([
-    db.select({ event: auditAuditLogEntries, actorName: users.fullName }).from(auditAuditLogEntries)
+    db.select({ event: auditAuditLogEntries, actorName: users.fullName, actorEmail: users.email }).from(auditAuditLogEntries)
       .leftJoin(users, eq(users.id, auditAuditLogEntries.actorId))
       .where(predicate).orderBy(desc(auditAuditLogEntries.createdAt), desc(auditAuditLogEntries.id))
       .limit(limit).offset(offset),
     db.select({ count: sql<number>`count(*)::int` }).from(auditAuditLogEntries).where(predicate),
   ]);
-  res.json({ items: events.map(({ event, actorName }) => {
+  res.json({ items: events.map(({ event, actorName, actorEmail }) => {
     const after = event.after as AnyRow | null;
     return { id: event.id, action: event.action, actorName: actorName || "Unavailable user",
+      actorEmail: actorEmail ?? null,
       createdAt: event.createdAt, status: after?.workflowState ? carDto(after).status : after?.status || null,
       comments: null };
   }), total: Number(count?.count ?? 0), page, limit });
@@ -4512,7 +4553,7 @@ router.get("/cars/:id", asyncHandler(async (req, res) => {
   if (!row) throw new HttpError(404, "CAR not found");
   await assertAuditRecordAccess(req, "car", row.id);
   const context = await carContext(req, row.id, true);
-  res.json(Api.GetCorrectiveActionReportResponse.parse({ ...carDto(row), canRespond: context.canEditResponse, canReview: context.canReview }));
+  res.json(Api.GetCorrectiveActionReportResponse.parse({ ...await carDtoWithApprovalEmails(row, actor(req).organizationId), canRespond: context.canEditResponse, canReview: context.canReview }));
 }));
 router.put("/cars/:id", asyncHandler(async (req, res) => {
   const data = body<AnyRow>(Api.UpdateCorrectiveActionReportBody, req);
@@ -4640,7 +4681,7 @@ router.post("/cars/:id/review", asyncHandler(async (req, res) => { const data = 
     const meta = carMeta(current);
     if (meta.carApproval) meta.carApproval = reviewCarApproval(meta.carApproval,
       await carReviewers(tx, actor(req).organizationId, context.audit.projectId, context.departmentId),
-      actor(req).id, actor(req).fullName, data.decision, data.comments ?? "", context.delegatedReviewer ?? actor(req).id);
+      actor(req).id, actor(req).fullName, data.decision, data.comments ?? "", context.delegatedReviewer ?? actor(req).id, actor(req).email ?? null);
     const closed = data.decision === "accept" && (!meta.carApproval || meta.carApproval.status === "Approved");
     const [saved] = await tx.update(correctiveActionReports).set({
       ownerId: context.ownerId, workflowState: closed ? "closed" : data.decision === "accept" ? "submitted" : "rejected",
@@ -5696,7 +5737,7 @@ router.get("/admin/delegation-options", asyncHandler(async (req, res) => {
   const [projectRows, people] = await Promise.all([
     db.select({ id: projects.id, name: projects.name }).from(projects).where(and(active(projects, org), eq(projects.status, "active"),
       scope.unrestricted ? undefined : inArray(projects.id, scope.projectIds))).orderBy(asc(projects.name)),
-    db.selectDistinct({ id: users.id, name: users.fullName }).from(users)
+    db.selectDistinct({ id: users.id, name: users.fullName, email: users.email }).from(users)
       .innerJoin(auditUserWorkspaceRoles, and(eq(auditUserWorkspaceRoles.userId, users.id), active(auditUserWorkspaceRoles, org), eq(auditUserWorkspaceRoles.status, "active")))
       .innerJoin(auditWorkspaceRoles, and(eq(auditWorkspaceRoles.id, auditUserWorkspaceRoles.workspaceRoleId), active(auditWorkspaceRoles, org), eq(auditWorkspaceRoles.status, "active")))
       .where(and(active(users, org), eq(users.accessStatus, "active"))).orderBy(asc(users.fullName)),

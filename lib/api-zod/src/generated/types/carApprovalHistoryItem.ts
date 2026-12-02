@@ -9,6 +9,8 @@
 export type CarApprovalHistoryItem = {
   decision: string;
   userName: string;
+  /** @nullable */
+  userEmail?: string | null;
   level: number;
   remarks: string;
   at: string;

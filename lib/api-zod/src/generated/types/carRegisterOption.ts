@@ -9,4 +9,6 @@
 export interface CarRegisterOption {
   id: string;
   name: string;
+  /** @nullable */
+  email?: string | null;
 }

@@ -5993,6 +5993,7 @@ export const ListQaqcAuditLogResponse = zod.object({
   "id": zod.string(),
   "actorId": zod.string(),
   "actorName": zod.string().nullish(),
+  "actorEmail": zod.string().nullish(),
   "delegatedForId": zod.string().nullish(),
   "action": zod.string(),
   "entityType": zod.string(),
@@ -6664,6 +6665,7 @@ export const ListLessonFormActivityResponse = zod.object({
   "id": zod.string(),
   "actorId": zod.string(),
   "actorName": zod.string().nullish(),
+  "actorEmail": zod.string().nullish(),
   "delegatedForId": zod.string().nullish(),
   "action": zod.string(),
   "entityType": zod.string(),
@@ -7522,11 +7524,13 @@ export const CreateLessonsDelegationResponse = zod.object({
 export const GetLessonsDelegationOptionsResponse = zod.object({
   "projects": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })),
   "users": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 }))
 })
 
@@ -7794,6 +7798,7 @@ export const ListLessonsAuditLogResponse = zod.object({
   "id": zod.string(),
   "actorId": zod.string(),
   "actorName": zod.string().nullish(),
+  "actorEmail": zod.string().nullish(),
   "delegatedForId": zod.string().nullish(),
   "action": zod.string(),
   "entityType": zod.string(),
@@ -8225,10 +8230,24 @@ export const ListAuditProgrammesResponse = zod.object({
   "toDate": zod.coerce.date(),
   "teamLeadIds": zod.array(zod.string()),
   "teamLeadNames": zod.array(zod.string()).describe('Names of the currently selected Audit Team Leads'),
+  "teamLeadUsers": zod.array(zod.object({
+  "canSelect": zod.boolean().optional().describe('False for retained former meeting attendees shown for display only'),
+  "id": zod.string(),
+  "fullName": zod.string(),
+  "email": zod.string().nullish(),
+  "designation": zod.string().nullish()
+})).optional(),
   "workflowState": zod.enum(['Draft', 'Submitted', 'Approved', 'Sent Back', 'Deleted']),
   "childCount": zod.number(),
   "currentApprovalRole": zod.string().nullable(),
   "currentApproverNames": zod.array(zod.string()),
+  "currentApproverUsers": zod.array(zod.object({
+  "canSelect": zod.boolean().optional().describe('False for retained former meeting attendees shown for display only'),
+  "id": zod.string(),
+  "fullName": zod.string(),
+  "email": zod.string().nullish(),
+  "designation": zod.string().nullish()
+})).optional(),
   "approvalRoles": zod.array(zod.string()),
   "canReview": zod.boolean(),
   "canSubmit": zod.boolean(),
@@ -8266,10 +8285,24 @@ export const CreateAuditProgrammeResponse = zod.object({
   "toDate": zod.coerce.date(),
   "teamLeadIds": zod.array(zod.string()),
   "teamLeadNames": zod.array(zod.string()).describe('Names of the currently selected Audit Team Leads'),
+  "teamLeadUsers": zod.array(zod.object({
+  "canSelect": zod.boolean().optional().describe('False for retained former meeting attendees shown for display only'),
+  "id": zod.string(),
+  "fullName": zod.string(),
+  "email": zod.string().nullish(),
+  "designation": zod.string().nullish()
+})).optional(),
   "workflowState": zod.enum(['Draft', 'Submitted', 'Approved', 'Sent Back', 'Deleted']),
   "childCount": zod.number(),
   "currentApprovalRole": zod.string().nullable(),
   "currentApproverNames": zod.array(zod.string()),
+  "currentApproverUsers": zod.array(zod.object({
+  "canSelect": zod.boolean().optional().describe('False for retained former meeting attendees shown for display only'),
+  "id": zod.string(),
+  "fullName": zod.string(),
+  "email": zod.string().nullish(),
+  "designation": zod.string().nullish()
+})).optional(),
   "approvalRoles": zod.array(zod.string()),
   "canReview": zod.boolean(),
   "canSubmit": zod.boolean(),
@@ -8292,6 +8325,7 @@ export const ListAuditTeamLeadsResponseItem = zod.object({
   "canSelect": zod.boolean().optional().describe('False for retained former meeting attendees shown for display only'),
   "id": zod.string(),
   "fullName": zod.string(),
+  "email": zod.string().nullable(),
   "designation": zod.string().nullish()
 }).and(zod.object({
   "email": zod.string().nullable()
@@ -8306,6 +8340,7 @@ export const ListAuditProcessProductOwnersResponseItem = zod.object({
   "canSelect": zod.boolean().optional().describe('False for retained former meeting attendees shown for display only'),
   "id": zod.string(),
   "fullName": zod.string(),
+  "email": zod.string().nullish(),
   "designation": zod.string().nullish()
 })
 export const ListAuditProcessProductOwnersResponse = zod.array(ListAuditProcessProductOwnersResponseItem)
@@ -8325,10 +8360,24 @@ export const GetAuditProgrammeResponse = zod.object({
   "toDate": zod.coerce.date(),
   "teamLeadIds": zod.array(zod.string()),
   "teamLeadNames": zod.array(zod.string()).describe('Names of the currently selected Audit Team Leads'),
+  "teamLeadUsers": zod.array(zod.object({
+  "canSelect": zod.boolean().optional().describe('False for retained former meeting attendees shown for display only'),
+  "id": zod.string(),
+  "fullName": zod.string(),
+  "email": zod.string().nullish(),
+  "designation": zod.string().nullish()
+})).optional(),
   "workflowState": zod.enum(['Draft', 'Submitted', 'Approved', 'Sent Back', 'Deleted']),
   "childCount": zod.number(),
   "currentApprovalRole": zod.string().nullable(),
   "currentApproverNames": zod.array(zod.string()),
+  "currentApproverUsers": zod.array(zod.object({
+  "canSelect": zod.boolean().optional().describe('False for retained former meeting attendees shown for display only'),
+  "id": zod.string(),
+  "fullName": zod.string(),
+  "email": zod.string().nullish(),
+  "designation": zod.string().nullish()
+})).optional(),
   "approvalRoles": zod.array(zod.string()),
   "canReview": zod.boolean(),
   "canSubmit": zod.boolean(),
@@ -8375,10 +8424,24 @@ export const UpdateAuditProgrammeTeamLeadsResponse = zod.object({
   "toDate": zod.coerce.date(),
   "teamLeadIds": zod.array(zod.string()),
   "teamLeadNames": zod.array(zod.string()).describe('Names of the currently selected Audit Team Leads'),
+  "teamLeadUsers": zod.array(zod.object({
+  "canSelect": zod.boolean().optional().describe('False for retained former meeting attendees shown for display only'),
+  "id": zod.string(),
+  "fullName": zod.string(),
+  "email": zod.string().nullish(),
+  "designation": zod.string().nullish()
+})).optional(),
   "workflowState": zod.enum(['Draft', 'Submitted', 'Approved', 'Sent Back', 'Deleted']),
   "childCount": zod.number(),
   "currentApprovalRole": zod.string().nullable(),
   "currentApproverNames": zod.array(zod.string()),
+  "currentApproverUsers": zod.array(zod.object({
+  "canSelect": zod.boolean().optional().describe('False for retained former meeting attendees shown for display only'),
+  "id": zod.string(),
+  "fullName": zod.string(),
+  "email": zod.string().nullish(),
+  "designation": zod.string().nullish()
+})).optional(),
   "approvalRoles": zod.array(zod.string()),
   "canReview": zod.boolean(),
   "canSubmit": zod.boolean(),
@@ -8460,10 +8523,24 @@ export const SubmitAuditProgrammeResponse = zod.object({
   "toDate": zod.coerce.date(),
   "teamLeadIds": zod.array(zod.string()),
   "teamLeadNames": zod.array(zod.string()).describe('Names of the currently selected Audit Team Leads'),
+  "teamLeadUsers": zod.array(zod.object({
+  "canSelect": zod.boolean().optional().describe('False for retained former meeting attendees shown for display only'),
+  "id": zod.string(),
+  "fullName": zod.string(),
+  "email": zod.string().nullish(),
+  "designation": zod.string().nullish()
+})).optional(),
   "workflowState": zod.enum(['Draft', 'Submitted', 'Approved', 'Sent Back', 'Deleted']),
   "childCount": zod.number(),
   "currentApprovalRole": zod.string().nullable(),
   "currentApproverNames": zod.array(zod.string()),
+  "currentApproverUsers": zod.array(zod.object({
+  "canSelect": zod.boolean().optional().describe('False for retained former meeting attendees shown for display only'),
+  "id": zod.string(),
+  "fullName": zod.string(),
+  "email": zod.string().nullish(),
+  "designation": zod.string().nullish()
+})).optional(),
   "approvalRoles": zod.array(zod.string()),
   "canReview": zod.boolean(),
   "canSubmit": zod.boolean(),
@@ -8504,10 +8581,24 @@ export const ReviewAuditProgrammeResponse = zod.object({
   "toDate": zod.coerce.date(),
   "teamLeadIds": zod.array(zod.string()),
   "teamLeadNames": zod.array(zod.string()).describe('Names of the currently selected Audit Team Leads'),
+  "teamLeadUsers": zod.array(zod.object({
+  "canSelect": zod.boolean().optional().describe('False for retained former meeting attendees shown for display only'),
+  "id": zod.string(),
+  "fullName": zod.string(),
+  "email": zod.string().nullish(),
+  "designation": zod.string().nullish()
+})).optional(),
   "workflowState": zod.enum(['Draft', 'Submitted', 'Approved', 'Sent Back', 'Deleted']),
   "childCount": zod.number(),
   "currentApprovalRole": zod.string().nullable(),
   "currentApproverNames": zod.array(zod.string()),
+  "currentApproverUsers": zod.array(zod.object({
+  "canSelect": zod.boolean().optional().describe('False for retained former meeting attendees shown for display only'),
+  "id": zod.string(),
+  "fullName": zod.string(),
+  "email": zod.string().nullish(),
+  "designation": zod.string().nullish()
+})).optional(),
   "approvalRoles": zod.array(zod.string()),
   "canReview": zod.boolean(),
   "canSubmit": zod.boolean(),
@@ -8545,10 +8636,24 @@ export const WithdrawAuditProgrammeResponse = zod.object({
   "toDate": zod.coerce.date(),
   "teamLeadIds": zod.array(zod.string()),
   "teamLeadNames": zod.array(zod.string()).describe('Names of the currently selected Audit Team Leads'),
+  "teamLeadUsers": zod.array(zod.object({
+  "canSelect": zod.boolean().optional().describe('False for retained former meeting attendees shown for display only'),
+  "id": zod.string(),
+  "fullName": zod.string(),
+  "email": zod.string().nullish(),
+  "designation": zod.string().nullish()
+})).optional(),
   "workflowState": zod.enum(['Draft', 'Submitted', 'Approved', 'Sent Back', 'Deleted']),
   "childCount": zod.number(),
   "currentApprovalRole": zod.string().nullable(),
   "currentApproverNames": zod.array(zod.string()),
+  "currentApproverUsers": zod.array(zod.object({
+  "canSelect": zod.boolean().optional().describe('False for retained former meeting attendees shown for display only'),
+  "id": zod.string(),
+  "fullName": zod.string(),
+  "email": zod.string().nullish(),
+  "designation": zod.string().nullish()
+})).optional(),
   "approvalRoles": zod.array(zod.string()),
   "canReview": zod.boolean(),
   "canSubmit": zod.boolean(),
@@ -9107,6 +9212,7 @@ export const GetAuditScheduleActivityOptionsResponse = zod.object({
   "canSelect": zod.boolean().optional().describe('False for retained former meeting attendees shown for display only'),
   "id": zod.string(),
   "fullName": zod.string(),
+  "email": zod.string().nullish(),
   "designation": zod.string().nullish()
 })),
   "roles": zod.array(zod.object({
@@ -9117,6 +9223,7 @@ export const GetAuditScheduleActivityOptionsResponse = zod.object({
   "canSelect": zod.boolean().optional().describe('False for retained former meeting attendees shown for display only'),
   "id": zod.string(),
   "fullName": zod.string(),
+  "email": zod.string().nullish(),
   "designation": zod.string().nullish()
 })).optional()
 })
@@ -9134,30 +9241,35 @@ export const GetAuditPlanOptionsResponse = zod.object({
   "canSelect": zod.boolean().optional().describe('False for retained former meeting attendees shown for display only'),
   "id": zod.string(),
   "fullName": zod.string(),
+  "email": zod.string().nullish(),
   "designation": zod.string().nullish()
 })),
   "historicalUsers": zod.array(zod.object({
   "canSelect": zod.boolean().optional().describe('False for retained former meeting attendees shown for display only'),
   "id": zod.string(),
   "fullName": zod.string(),
+  "email": zod.string().nullish(),
   "designation": zod.string().nullish()
 })).optional(),
   "leadUsers": zod.array(zod.object({
   "canSelect": zod.boolean().optional().describe('False for retained former meeting attendees shown for display only'),
   "id": zod.string(),
   "fullName": zod.string(),
+  "email": zod.string().nullish(),
   "designation": zod.string().nullish()
 })).optional(),
   "teamUsers": zod.array(zod.object({
   "canSelect": zod.boolean().optional().describe('False for retained former meeting attendees shown for display only'),
   "id": zod.string(),
   "fullName": zod.string(),
+  "email": zod.string().nullish(),
   "designation": zod.string().nullish()
 })).optional(),
   "auditeeUsers": zod.array(zod.object({
   "canSelect": zod.boolean().optional().describe('False for retained former meeting attendees shown for display only'),
   "id": zod.string(),
   "fullName": zod.string(),
+  "email": zod.string().nullish(),
   "designation": zod.string().nullish()
 })).optional().describe('Active Audit users scoped to the linked project or department')
 })
@@ -9526,6 +9638,7 @@ export const SendAuditPlanForExecutionResponse = zod.object({
   "projectDepartment": zod.string().nullable(),
   "auditLeadId": zod.string().nullable(),
   "auditLeadName": zod.string().nullable(),
+  "auditLeadEmail": zod.string().nullish(),
   "findingCount": zod.number().min(sendAuditPlanForExecutionResponseExecutionSummaryFindingCountMin).multipleOf(sendAuditPlanForExecutionResponseExecutionSummaryFindingCountMultipleOf),
   "openFindingCount": zod.number().min(sendAuditPlanForExecutionResponseExecutionSummaryOpenFindingCountMin).multipleOf(sendAuditPlanForExecutionResponseExecutionSummaryOpenFindingCountMultipleOf)
 }).optional().describe('Scoped list projection derived from the linked Plan, Schedule and active finding\/CAR records; no additional module permissions required.'),
@@ -9544,9 +9657,11 @@ export const SendAuditPlanForExecutionResponse = zod.object({
   "riskLevel": zod.string().nullable(),
   "auditTeamLeadId": zod.string().nullable(),
   "auditTeamLeadName": zod.string().nullable(),
+  "auditTeamLeadEmail": zod.string().nullish(),
   "actionTakers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string().nullable()
+  "name": zod.string().nullable(),
+  "email": zod.string().nullish()
 }))
 })).optional().describe('Read-only finding display context for this authorized audit only; supplied on audit detail without granting access to another audit.'),
   "planId": zod.string(),
@@ -9559,12 +9674,14 @@ export const SendAuditPlanForExecutionResponse = zod.object({
   "pendingLevel": zod.number().nullable(),
   "pendingApprovers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })),
   "canReview": zod.boolean(),
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -9796,6 +9913,7 @@ export const ListAuditsResponse = zod.object({
   "projectDepartment": zod.string().nullable(),
   "auditLeadId": zod.string().nullable(),
   "auditLeadName": zod.string().nullable(),
+  "auditLeadEmail": zod.string().nullish(),
   "findingCount": zod.number().min(listAuditsResponseTwoItemsItemExecutionSummaryFindingCountMin).multipleOf(listAuditsResponseTwoItemsItemExecutionSummaryFindingCountMultipleOf),
   "openFindingCount": zod.number().min(listAuditsResponseTwoItemsItemExecutionSummaryOpenFindingCountMin).multipleOf(listAuditsResponseTwoItemsItemExecutionSummaryOpenFindingCountMultipleOf)
 }).optional().describe('Scoped list projection derived from the linked Plan, Schedule and active finding\/CAR records; no additional module permissions required.'),
@@ -9814,9 +9932,11 @@ export const ListAuditsResponse = zod.object({
   "riskLevel": zod.string().nullable(),
   "auditTeamLeadId": zod.string().nullable(),
   "auditTeamLeadName": zod.string().nullable(),
+  "auditTeamLeadEmail": zod.string().nullish(),
   "actionTakers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string().nullable()
+  "name": zod.string().nullable(),
+  "email": zod.string().nullish()
 }))
 })).optional().describe('Read-only finding display context for this authorized audit only; supplied on audit detail without granting access to another audit.'),
   "planId": zod.string(),
@@ -9829,12 +9949,14 @@ export const ListAuditsResponse = zod.object({
   "pendingLevel": zod.number().nullable(),
   "pendingApprovers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })),
   "canReview": zod.boolean(),
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -10138,6 +10260,7 @@ export const GetAuditResponse = zod.object({
   "projectDepartment": zod.string().nullable(),
   "auditLeadId": zod.string().nullable(),
   "auditLeadName": zod.string().nullable(),
+  "auditLeadEmail": zod.string().nullish(),
   "findingCount": zod.number().min(getAuditResponseExecutionSummaryFindingCountMin).multipleOf(getAuditResponseExecutionSummaryFindingCountMultipleOf),
   "openFindingCount": zod.number().min(getAuditResponseExecutionSummaryOpenFindingCountMin).multipleOf(getAuditResponseExecutionSummaryOpenFindingCountMultipleOf)
 }).optional().describe('Scoped list projection derived from the linked Plan, Schedule and active finding\/CAR records; no additional module permissions required.'),
@@ -10156,9 +10279,11 @@ export const GetAuditResponse = zod.object({
   "riskLevel": zod.string().nullable(),
   "auditTeamLeadId": zod.string().nullable(),
   "auditTeamLeadName": zod.string().nullable(),
+  "auditTeamLeadEmail": zod.string().nullish(),
   "actionTakers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string().nullable()
+  "name": zod.string().nullable(),
+  "email": zod.string().nullish()
 }))
 })).optional().describe('Read-only finding display context for this authorized audit only; supplied on audit detail without granting access to another audit.'),
   "planId": zod.string(),
@@ -10171,12 +10296,14 @@ export const GetAuditResponse = zod.object({
   "pendingLevel": zod.number().nullable(),
   "pendingApprovers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })),
   "canReview": zod.boolean(),
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -10435,6 +10562,7 @@ export const ListAuditMeetingAttendeesResponseItem = zod.object({
   "canSelect": zod.boolean().optional().describe('False for retained former meeting attendees shown for display only'),
   "id": zod.string(),
   "fullName": zod.string(),
+  "email": zod.string().nullish(),
   "designation": zod.string().nullish()
 })
 export const ListAuditMeetingAttendeesResponse = zod.array(ListAuditMeetingAttendeesResponseItem)
@@ -10509,6 +10637,7 @@ export const CompleteAuditResponse = zod.object({
   "projectDepartment": zod.string().nullable(),
   "auditLeadId": zod.string().nullable(),
   "auditLeadName": zod.string().nullable(),
+  "auditLeadEmail": zod.string().nullish(),
   "findingCount": zod.number().min(completeAuditResponseExecutionSummaryFindingCountMin).multipleOf(completeAuditResponseExecutionSummaryFindingCountMultipleOf),
   "openFindingCount": zod.number().min(completeAuditResponseExecutionSummaryOpenFindingCountMin).multipleOf(completeAuditResponseExecutionSummaryOpenFindingCountMultipleOf)
 }).optional().describe('Scoped list projection derived from the linked Plan, Schedule and active finding\/CAR records; no additional module permissions required.'),
@@ -10527,9 +10656,11 @@ export const CompleteAuditResponse = zod.object({
   "riskLevel": zod.string().nullable(),
   "auditTeamLeadId": zod.string().nullable(),
   "auditTeamLeadName": zod.string().nullable(),
+  "auditTeamLeadEmail": zod.string().nullish(),
   "actionTakers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string().nullable()
+  "name": zod.string().nullable(),
+  "email": zod.string().nullish()
 }))
 })).optional().describe('Read-only finding display context for this authorized audit only; supplied on audit detail without granting access to another audit.'),
   "planId": zod.string(),
@@ -10542,12 +10673,14 @@ export const CompleteAuditResponse = zod.object({
   "pendingLevel": zod.number().nullable(),
   "pendingApprovers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })),
   "canReview": zod.boolean(),
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -10719,6 +10852,7 @@ export const ReviewAuditReportResponse = zod.object({
   "projectDepartment": zod.string().nullable(),
   "auditLeadId": zod.string().nullable(),
   "auditLeadName": zod.string().nullable(),
+  "auditLeadEmail": zod.string().nullish(),
   "findingCount": zod.number().min(reviewAuditReportResponseExecutionSummaryFindingCountMin).multipleOf(reviewAuditReportResponseExecutionSummaryFindingCountMultipleOf),
   "openFindingCount": zod.number().min(reviewAuditReportResponseExecutionSummaryOpenFindingCountMin).multipleOf(reviewAuditReportResponseExecutionSummaryOpenFindingCountMultipleOf)
 }).optional().describe('Scoped list projection derived from the linked Plan, Schedule and active finding\/CAR records; no additional module permissions required.'),
@@ -10737,9 +10871,11 @@ export const ReviewAuditReportResponse = zod.object({
   "riskLevel": zod.string().nullable(),
   "auditTeamLeadId": zod.string().nullable(),
   "auditTeamLeadName": zod.string().nullable(),
+  "auditTeamLeadEmail": zod.string().nullish(),
   "actionTakers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string().nullable()
+  "name": zod.string().nullable(),
+  "email": zod.string().nullish()
 }))
 })).optional().describe('Read-only finding display context for this authorized audit only; supplied on audit detail without granting access to another audit.'),
   "planId": zod.string(),
@@ -10752,12 +10888,14 @@ export const ReviewAuditReportResponse = zod.object({
   "pendingLevel": zod.number().nullable(),
   "pendingApprovers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })),
   "canReview": zod.boolean(),
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -10933,6 +11071,7 @@ export const SaveAuditReportDetailsResponse = zod.object({
   "projectDepartment": zod.string().nullable(),
   "auditLeadId": zod.string().nullable(),
   "auditLeadName": zod.string().nullable(),
+  "auditLeadEmail": zod.string().nullish(),
   "findingCount": zod.number().min(saveAuditReportDetailsResponseExecutionSummaryFindingCountMin).multipleOf(saveAuditReportDetailsResponseExecutionSummaryFindingCountMultipleOf),
   "openFindingCount": zod.number().min(saveAuditReportDetailsResponseExecutionSummaryOpenFindingCountMin).multipleOf(saveAuditReportDetailsResponseExecutionSummaryOpenFindingCountMultipleOf)
 }).optional().describe('Scoped list projection derived from the linked Plan, Schedule and active finding\/CAR records; no additional module permissions required.'),
@@ -10951,9 +11090,11 @@ export const SaveAuditReportDetailsResponse = zod.object({
   "riskLevel": zod.string().nullable(),
   "auditTeamLeadId": zod.string().nullable(),
   "auditTeamLeadName": zod.string().nullable(),
+  "auditTeamLeadEmail": zod.string().nullish(),
   "actionTakers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string().nullable()
+  "name": zod.string().nullable(),
+  "email": zod.string().nullish()
 }))
 })).optional().describe('Read-only finding display context for this authorized audit only; supplied on audit detail without granting access to another audit.'),
   "planId": zod.string(),
@@ -10966,12 +11107,14 @@ export const SaveAuditReportDetailsResponse = zod.object({
   "pendingLevel": zod.number().nullable(),
   "pendingApprovers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })),
   "canReview": zod.boolean(),
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -11242,6 +11385,7 @@ export const CreateAuditChecklistItemResponse = zod.object({
   "projectDepartment": zod.string().nullable(),
   "auditLeadId": zod.string().nullable(),
   "auditLeadName": zod.string().nullable(),
+  "auditLeadEmail": zod.string().nullish(),
   "findingCount": zod.number().min(createAuditChecklistItemResponseExecutionSummaryFindingCountMin).multipleOf(createAuditChecklistItemResponseExecutionSummaryFindingCountMultipleOf),
   "openFindingCount": zod.number().min(createAuditChecklistItemResponseExecutionSummaryOpenFindingCountMin).multipleOf(createAuditChecklistItemResponseExecutionSummaryOpenFindingCountMultipleOf)
 }).optional().describe('Scoped list projection derived from the linked Plan, Schedule and active finding\/CAR records; no additional module permissions required.'),
@@ -11260,9 +11404,11 @@ export const CreateAuditChecklistItemResponse = zod.object({
   "riskLevel": zod.string().nullable(),
   "auditTeamLeadId": zod.string().nullable(),
   "auditTeamLeadName": zod.string().nullable(),
+  "auditTeamLeadEmail": zod.string().nullish(),
   "actionTakers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string().nullable()
+  "name": zod.string().nullable(),
+  "email": zod.string().nullish()
 }))
 })).optional().describe('Read-only finding display context for this authorized audit only; supplied on audit detail without granting access to another audit.'),
   "planId": zod.string(),
@@ -11275,12 +11421,14 @@ export const CreateAuditChecklistItemResponse = zod.object({
   "pendingLevel": zod.number().nullable(),
   "pendingApprovers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })),
   "canReview": zod.boolean(),
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -11459,6 +11607,7 @@ export const EditAuditChecklistItemResponse = zod.object({
   "projectDepartment": zod.string().nullable(),
   "auditLeadId": zod.string().nullable(),
   "auditLeadName": zod.string().nullable(),
+  "auditLeadEmail": zod.string().nullish(),
   "findingCount": zod.number().min(editAuditChecklistItemResponseExecutionSummaryFindingCountMin).multipleOf(editAuditChecklistItemResponseExecutionSummaryFindingCountMultipleOf),
   "openFindingCount": zod.number().min(editAuditChecklistItemResponseExecutionSummaryOpenFindingCountMin).multipleOf(editAuditChecklistItemResponseExecutionSummaryOpenFindingCountMultipleOf)
 }).optional().describe('Scoped list projection derived from the linked Plan, Schedule and active finding\/CAR records; no additional module permissions required.'),
@@ -11477,9 +11626,11 @@ export const EditAuditChecklistItemResponse = zod.object({
   "riskLevel": zod.string().nullable(),
   "auditTeamLeadId": zod.string().nullable(),
   "auditTeamLeadName": zod.string().nullable(),
+  "auditTeamLeadEmail": zod.string().nullish(),
   "actionTakers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string().nullable()
+  "name": zod.string().nullable(),
+  "email": zod.string().nullish()
 }))
 })).optional().describe('Read-only finding display context for this authorized audit only; supplied on audit detail without granting access to another audit.'),
   "planId": zod.string(),
@@ -11492,12 +11643,14 @@ export const EditAuditChecklistItemResponse = zod.object({
   "pendingLevel": zod.number().nullable(),
   "pendingApprovers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })),
   "canReview": zod.boolean(),
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -11664,6 +11817,7 @@ export const DeleteAuditChecklistItemResponse = zod.object({
   "projectDepartment": zod.string().nullable(),
   "auditLeadId": zod.string().nullable(),
   "auditLeadName": zod.string().nullable(),
+  "auditLeadEmail": zod.string().nullish(),
   "findingCount": zod.number().min(deleteAuditChecklistItemResponseExecutionSummaryFindingCountMin).multipleOf(deleteAuditChecklistItemResponseExecutionSummaryFindingCountMultipleOf),
   "openFindingCount": zod.number().min(deleteAuditChecklistItemResponseExecutionSummaryOpenFindingCountMin).multipleOf(deleteAuditChecklistItemResponseExecutionSummaryOpenFindingCountMultipleOf)
 }).optional().describe('Scoped list projection derived from the linked Plan, Schedule and active finding\/CAR records; no additional module permissions required.'),
@@ -11682,9 +11836,11 @@ export const DeleteAuditChecklistItemResponse = zod.object({
   "riskLevel": zod.string().nullable(),
   "auditTeamLeadId": zod.string().nullable(),
   "auditTeamLeadName": zod.string().nullable(),
+  "auditTeamLeadEmail": zod.string().nullish(),
   "actionTakers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string().nullable()
+  "name": zod.string().nullable(),
+  "email": zod.string().nullish()
 }))
 })).optional().describe('Read-only finding display context for this authorized audit only; supplied on audit detail without granting access to another audit.'),
   "planId": zod.string(),
@@ -11697,12 +11853,14 @@ export const DeleteAuditChecklistItemResponse = zod.object({
   "pendingLevel": zod.number().nullable(),
   "pendingApprovers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })),
   "canReview": zod.boolean(),
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -11881,6 +12039,7 @@ export const ImportAuditChecklistItemsResponse = zod.object({
   "projectDepartment": zod.string().nullable(),
   "auditLeadId": zod.string().nullable(),
   "auditLeadName": zod.string().nullable(),
+  "auditLeadEmail": zod.string().nullish(),
   "findingCount": zod.number().min(importAuditChecklistItemsResponseExecutionSummaryFindingCountMin).multipleOf(importAuditChecklistItemsResponseExecutionSummaryFindingCountMultipleOf),
   "openFindingCount": zod.number().min(importAuditChecklistItemsResponseExecutionSummaryOpenFindingCountMin).multipleOf(importAuditChecklistItemsResponseExecutionSummaryOpenFindingCountMultipleOf)
 }).optional().describe('Scoped list projection derived from the linked Plan, Schedule and active finding\/CAR records; no additional module permissions required.'),
@@ -11899,9 +12058,11 @@ export const ImportAuditChecklistItemsResponse = zod.object({
   "riskLevel": zod.string().nullable(),
   "auditTeamLeadId": zod.string().nullable(),
   "auditTeamLeadName": zod.string().nullable(),
+  "auditTeamLeadEmail": zod.string().nullish(),
   "actionTakers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string().nullable()
+  "name": zod.string().nullable(),
+  "email": zod.string().nullish()
 }))
 })).optional().describe('Read-only finding display context for this authorized audit only; supplied on audit detail without granting access to another audit.'),
   "planId": zod.string(),
@@ -11914,12 +12075,14 @@ export const ImportAuditChecklistItemsResponse = zod.object({
   "pendingLevel": zod.number().nullable(),
   "pendingApprovers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })),
   "canReview": zod.boolean(),
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -12102,6 +12265,7 @@ export const CreateAuditFindingItemResponse = zod.object({
   "projectDepartment": zod.string().nullable(),
   "auditLeadId": zod.string().nullable(),
   "auditLeadName": zod.string().nullable(),
+  "auditLeadEmail": zod.string().nullish(),
   "findingCount": zod.number().min(createAuditFindingItemResponseExecutionSummaryFindingCountMin).multipleOf(createAuditFindingItemResponseExecutionSummaryFindingCountMultipleOf),
   "openFindingCount": zod.number().min(createAuditFindingItemResponseExecutionSummaryOpenFindingCountMin).multipleOf(createAuditFindingItemResponseExecutionSummaryOpenFindingCountMultipleOf)
 }).optional().describe('Scoped list projection derived from the linked Plan, Schedule and active finding\/CAR records; no additional module permissions required.'),
@@ -12120,9 +12284,11 @@ export const CreateAuditFindingItemResponse = zod.object({
   "riskLevel": zod.string().nullable(),
   "auditTeamLeadId": zod.string().nullable(),
   "auditTeamLeadName": zod.string().nullable(),
+  "auditTeamLeadEmail": zod.string().nullish(),
   "actionTakers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string().nullable()
+  "name": zod.string().nullable(),
+  "email": zod.string().nullish()
 }))
 })).optional().describe('Read-only finding display context for this authorized audit only; supplied on audit detail without granting access to another audit.'),
   "planId": zod.string(),
@@ -12135,12 +12301,14 @@ export const CreateAuditFindingItemResponse = zod.object({
   "pendingLevel": zod.number().nullable(),
   "pendingApprovers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })),
   "canReview": zod.boolean(),
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -12309,6 +12477,7 @@ export const AssignAuditFindingActionTakerResponse = zod.object({
   "projectDepartment": zod.string().nullable(),
   "auditLeadId": zod.string().nullable(),
   "auditLeadName": zod.string().nullable(),
+  "auditLeadEmail": zod.string().nullish(),
   "findingCount": zod.number().min(assignAuditFindingActionTakerResponseExecutionSummaryFindingCountMin).multipleOf(assignAuditFindingActionTakerResponseExecutionSummaryFindingCountMultipleOf),
   "openFindingCount": zod.number().min(assignAuditFindingActionTakerResponseExecutionSummaryOpenFindingCountMin).multipleOf(assignAuditFindingActionTakerResponseExecutionSummaryOpenFindingCountMultipleOf)
 }).optional().describe('Scoped list projection derived from the linked Plan, Schedule and active finding\/CAR records; no additional module permissions required.'),
@@ -12327,9 +12496,11 @@ export const AssignAuditFindingActionTakerResponse = zod.object({
   "riskLevel": zod.string().nullable(),
   "auditTeamLeadId": zod.string().nullable(),
   "auditTeamLeadName": zod.string().nullable(),
+  "auditTeamLeadEmail": zod.string().nullish(),
   "actionTakers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string().nullable()
+  "name": zod.string().nullable(),
+  "email": zod.string().nullish()
 }))
 })).optional().describe('Read-only finding display context for this authorized audit only; supplied on audit detail without granting access to another audit.'),
   "planId": zod.string(),
@@ -12342,12 +12513,14 @@ export const AssignAuditFindingActionTakerResponse = zod.object({
   "pendingLevel": zod.number().nullable(),
   "pendingApprovers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })),
   "canReview": zod.boolean(),
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -12515,6 +12688,7 @@ export const UpdateAuditFindingDateResponse = zod.object({
   "projectDepartment": zod.string().nullable(),
   "auditLeadId": zod.string().nullable(),
   "auditLeadName": zod.string().nullable(),
+  "auditLeadEmail": zod.string().nullish(),
   "findingCount": zod.number().min(updateAuditFindingDateResponseExecutionSummaryFindingCountMin).multipleOf(updateAuditFindingDateResponseExecutionSummaryFindingCountMultipleOf),
   "openFindingCount": zod.number().min(updateAuditFindingDateResponseExecutionSummaryOpenFindingCountMin).multipleOf(updateAuditFindingDateResponseExecutionSummaryOpenFindingCountMultipleOf)
 }).optional().describe('Scoped list projection derived from the linked Plan, Schedule and active finding\/CAR records; no additional module permissions required.'),
@@ -12533,9 +12707,11 @@ export const UpdateAuditFindingDateResponse = zod.object({
   "riskLevel": zod.string().nullable(),
   "auditTeamLeadId": zod.string().nullable(),
   "auditTeamLeadName": zod.string().nullable(),
+  "auditTeamLeadEmail": zod.string().nullish(),
   "actionTakers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string().nullable()
+  "name": zod.string().nullable(),
+  "email": zod.string().nullish()
 }))
 })).optional().describe('Read-only finding display context for this authorized audit only; supplied on audit detail without granting access to another audit.'),
   "planId": zod.string(),
@@ -12548,12 +12724,14 @@ export const UpdateAuditFindingDateResponse = zod.object({
   "pendingLevel": zod.number().nullable(),
   "pendingApprovers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })),
   "canReview": zod.boolean(),
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -12724,6 +12902,7 @@ export const ReplaceAuditOrganizationChartResponse = zod.object({
   "projectDepartment": zod.string().nullable(),
   "auditLeadId": zod.string().nullable(),
   "auditLeadName": zod.string().nullable(),
+  "auditLeadEmail": zod.string().nullish(),
   "findingCount": zod.number().min(replaceAuditOrganizationChartResponseExecutionSummaryFindingCountMin).multipleOf(replaceAuditOrganizationChartResponseExecutionSummaryFindingCountMultipleOf),
   "openFindingCount": zod.number().min(replaceAuditOrganizationChartResponseExecutionSummaryOpenFindingCountMin).multipleOf(replaceAuditOrganizationChartResponseExecutionSummaryOpenFindingCountMultipleOf)
 }).optional().describe('Scoped list projection derived from the linked Plan, Schedule and active finding\/CAR records; no additional module permissions required.'),
@@ -12742,9 +12921,11 @@ export const ReplaceAuditOrganizationChartResponse = zod.object({
   "riskLevel": zod.string().nullable(),
   "auditTeamLeadId": zod.string().nullable(),
   "auditTeamLeadName": zod.string().nullable(),
+  "auditTeamLeadEmail": zod.string().nullish(),
   "actionTakers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string().nullable()
+  "name": zod.string().nullable(),
+  "email": zod.string().nullish()
 }))
 })).optional().describe('Read-only finding display context for this authorized audit only; supplied on audit detail without granting access to another audit.'),
   "planId": zod.string(),
@@ -12757,12 +12938,14 @@ export const ReplaceAuditOrganizationChartResponse = zod.object({
   "pendingLevel": zod.number().nullable(),
   "pendingApprovers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })),
   "canReview": zod.boolean(),
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -12950,6 +13133,7 @@ export const UpdateAuditGoodPracticesResponse = zod.object({
   "projectDepartment": zod.string().nullable(),
   "auditLeadId": zod.string().nullable(),
   "auditLeadName": zod.string().nullable(),
+  "auditLeadEmail": zod.string().nullish(),
   "findingCount": zod.number().min(updateAuditGoodPracticesResponseExecutionSummaryFindingCountMin).multipleOf(updateAuditGoodPracticesResponseExecutionSummaryFindingCountMultipleOf),
   "openFindingCount": zod.number().min(updateAuditGoodPracticesResponseExecutionSummaryOpenFindingCountMin).multipleOf(updateAuditGoodPracticesResponseExecutionSummaryOpenFindingCountMultipleOf)
 }).optional().describe('Scoped list projection derived from the linked Plan, Schedule and active finding\/CAR records; no additional module permissions required.'),
@@ -12968,9 +13152,11 @@ export const UpdateAuditGoodPracticesResponse = zod.object({
   "riskLevel": zod.string().nullable(),
   "auditTeamLeadId": zod.string().nullable(),
   "auditTeamLeadName": zod.string().nullable(),
+  "auditTeamLeadEmail": zod.string().nullish(),
   "actionTakers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string().nullable()
+  "name": zod.string().nullable(),
+  "email": zod.string().nullish()
 }))
 })).optional().describe('Read-only finding display context for this authorized audit only; supplied on audit detail without granting access to another audit.'),
   "planId": zod.string(),
@@ -12983,12 +13169,14 @@ export const UpdateAuditGoodPracticesResponse = zod.object({
   "pendingLevel": zod.number().nullable(),
   "pendingApprovers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })),
   "canReview": zod.boolean(),
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -13179,6 +13367,7 @@ export const UpdateAuditOverallProjectProgressResponse = zod.object({
   "projectDepartment": zod.string().nullable(),
   "auditLeadId": zod.string().nullable(),
   "auditLeadName": zod.string().nullable(),
+  "auditLeadEmail": zod.string().nullish(),
   "findingCount": zod.number().min(updateAuditOverallProjectProgressResponseExecutionSummaryFindingCountMin).multipleOf(updateAuditOverallProjectProgressResponseExecutionSummaryFindingCountMultipleOf),
   "openFindingCount": zod.number().min(updateAuditOverallProjectProgressResponseExecutionSummaryOpenFindingCountMin).multipleOf(updateAuditOverallProjectProgressResponseExecutionSummaryOpenFindingCountMultipleOf)
 }).optional().describe('Scoped list projection derived from the linked Plan, Schedule and active finding\/CAR records; no additional module permissions required.'),
@@ -13197,9 +13386,11 @@ export const UpdateAuditOverallProjectProgressResponse = zod.object({
   "riskLevel": zod.string().nullable(),
   "auditTeamLeadId": zod.string().nullable(),
   "auditTeamLeadName": zod.string().nullable(),
+  "auditTeamLeadEmail": zod.string().nullish(),
   "actionTakers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string().nullable()
+  "name": zod.string().nullable(),
+  "email": zod.string().nullish()
 }))
 })).optional().describe('Read-only finding display context for this authorized audit only; supplied on audit detail without granting access to another audit.'),
   "planId": zod.string(),
@@ -13212,12 +13403,14 @@ export const UpdateAuditOverallProjectProgressResponse = zod.object({
   "pendingLevel": zod.number().nullable(),
   "pendingApprovers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })),
   "canReview": zod.boolean(),
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -13406,6 +13599,7 @@ export const UpdateAuditDocumentStatusResponse = zod.object({
   "projectDepartment": zod.string().nullable(),
   "auditLeadId": zod.string().nullable(),
   "auditLeadName": zod.string().nullable(),
+  "auditLeadEmail": zod.string().nullish(),
   "findingCount": zod.number().min(updateAuditDocumentStatusResponseExecutionSummaryFindingCountMin).multipleOf(updateAuditDocumentStatusResponseExecutionSummaryFindingCountMultipleOf),
   "openFindingCount": zod.number().min(updateAuditDocumentStatusResponseExecutionSummaryOpenFindingCountMin).multipleOf(updateAuditDocumentStatusResponseExecutionSummaryOpenFindingCountMultipleOf)
 }).optional().describe('Scoped list projection derived from the linked Plan, Schedule and active finding\/CAR records; no additional module permissions required.'),
@@ -13424,9 +13618,11 @@ export const UpdateAuditDocumentStatusResponse = zod.object({
   "riskLevel": zod.string().nullable(),
   "auditTeamLeadId": zod.string().nullable(),
   "auditTeamLeadName": zod.string().nullable(),
+  "auditTeamLeadEmail": zod.string().nullish(),
   "actionTakers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string().nullable()
+  "name": zod.string().nullable(),
+  "email": zod.string().nullish()
 }))
 })).optional().describe('Read-only finding display context for this authorized audit only; supplied on audit detail without granting access to another audit.'),
   "planId": zod.string(),
@@ -13439,12 +13635,14 @@ export const UpdateAuditDocumentStatusResponse = zod.object({
   "pendingLevel": zod.number().nullable(),
   "pendingApprovers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })),
   "canReview": zod.boolean(),
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -13694,6 +13892,7 @@ export const CreateFindingCarsResponse = zod.object({
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -13761,6 +13960,7 @@ export const ListCorrectiveActionReportsResponse = zod.object({
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -13842,6 +14042,7 @@ export const ListCarRegisterResponse = zod.object({
   "dueDate": zod.coerce.date().nullish(),
   "canNumber": zod.boolean().optional(),
   "actionTakerName": zod.string(),
+  "actionTakerEmail": zod.string().nullish(),
   "evidenceIds": zod.array(zod.string()),
   "status": zod.string(),
   "canRespond": zod.boolean(),
@@ -13856,6 +14057,7 @@ export const ListCarRegisterResponse = zod.object({
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -13890,47 +14092,58 @@ export const ListCarRegisterResponse = zod.object({
   "limit": zod.number(),
   "projects": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })),
   "schedules": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })),
   "auditTitles": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })),
   "auditTypes": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })),
   "departments": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })),
   "carNumbers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })).optional(),
   "projectDepartments": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })).optional(),
   "auditFindings": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })).optional(),
   "riskLevels": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })).optional(),
   "actionTakers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })).optional(),
   "statuses": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })).optional()
 })
 
@@ -13962,6 +14175,7 @@ export const StartFindingCarResponse = zod.object({
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -14005,6 +14219,7 @@ export const OpenCarEditSessionResponse = zod.object({
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -14055,6 +14270,7 @@ export const ListCarActivityResponse = zod.object({
   "id": zod.string(),
   "action": zod.string(),
   "actorName": zod.string(),
+  "actorEmail": zod.string().nullish(),
   "createdAt": zod.date(),
   "status": zod.string().nullish(),
   "comments": zod.string().nullish()
@@ -14078,6 +14294,7 @@ export const GetCorrectiveActionReportResponse = zod.object({
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -14133,6 +14350,7 @@ export const UpdateCorrectiveActionReportResponse = zod.object({
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -14179,6 +14397,7 @@ export const GenerateMissingCarNumberResponse = zod.object({
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -14225,6 +14444,7 @@ export const SubmitCorrectiveActionReportResponse = zod.object({
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -14276,6 +14496,7 @@ export const ReviewCorrectiveActionReportResponse = zod.object({
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -14523,9 +14744,11 @@ export const ListAuditFindingRegisterResponse = zod.object({
   "riskLevel": zod.string().nullable(),
   "auditTeamLeadId": zod.string().nullable(),
   "auditTeamLeadName": zod.string().nullable(),
+  "auditTeamLeadEmail": zod.string().nullish(),
   "actionTakers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string().nullable()
+  "name": zod.string().nullable(),
+  "email": zod.string().nullish()
 }))
 })),
   "total": zod.number(),
@@ -14747,6 +14970,7 @@ export const GetGeneratedAuditReportResponse = zod.object({
   "projectDepartment": zod.string().nullable(),
   "auditLeadId": zod.string().nullable(),
   "auditLeadName": zod.string().nullable(),
+  "auditLeadEmail": zod.string().nullish(),
   "findingCount": zod.number().min(getGeneratedAuditReportResponseAuditExecutionSummaryFindingCountMin).multipleOf(getGeneratedAuditReportResponseAuditExecutionSummaryFindingCountMultipleOf),
   "openFindingCount": zod.number().min(getGeneratedAuditReportResponseAuditExecutionSummaryOpenFindingCountMin).multipleOf(getGeneratedAuditReportResponseAuditExecutionSummaryOpenFindingCountMultipleOf)
 }).optional().describe('Scoped list projection derived from the linked Plan, Schedule and active finding\/CAR records; no additional module permissions required.'),
@@ -14765,9 +14989,11 @@ export const GetGeneratedAuditReportResponse = zod.object({
   "riskLevel": zod.string().nullable(),
   "auditTeamLeadId": zod.string().nullable(),
   "auditTeamLeadName": zod.string().nullable(),
+  "auditTeamLeadEmail": zod.string().nullish(),
   "actionTakers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string().nullable()
+  "name": zod.string().nullable(),
+  "email": zod.string().nullish()
 }))
 })).optional().describe('Read-only finding display context for this authorized audit only; supplied on audit detail without granting access to another audit.'),
   "planId": zod.string(),
@@ -14780,12 +15006,14 @@ export const GetGeneratedAuditReportResponse = zod.object({
   "pendingLevel": zod.number().nullable(),
   "pendingApprovers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })),
   "canReview": zod.boolean(),
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -14900,6 +15128,7 @@ export const GetGeneratedAuditReportResponse = zod.object({
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -14983,6 +15212,7 @@ export const ListAuditProgrammeActivityResponse = zod.object({
   "id": zod.string(),
   "actorId": zod.string().nullable(),
   "actorName": zod.string(),
+  "actorEmail": zod.string().nullish(),
   "action": zod.string(),
   "recordId": zod.string(),
   "recordTitle": zod.string(),
@@ -15032,6 +15262,7 @@ export const ListAuditScheduleActivityResponse = zod.object({
   "id": zod.string(),
   "actorId": zod.string().nullable(),
   "actorName": zod.string(),
+  "actorEmail": zod.string().nullish(),
   "action": zod.string(),
   "recordId": zod.string(),
   "recordTitle": zod.string(),
@@ -15872,11 +16103,13 @@ export const CreateAuditDelegationResponse = zod.void()
 export const GetAuditDelegationOptionsResponse = zod.object({
   "projects": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })),
   "users": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 }))
 })
 
@@ -16021,6 +16254,7 @@ export const ListAuditWorkspaceAuditLogResponse = zod.object({
   "id": zod.string(),
   "actorId": zod.string(),
   "actorName": zod.string().nullish(),
+  "actorEmail": zod.string().nullish(),
   "delegatedForId": zod.string().nullish(),
   "action": zod.string(),
   "entityType": zod.string(),

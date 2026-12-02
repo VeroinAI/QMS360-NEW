@@ -10,6 +10,8 @@ export type CarActivityPageItemsItem = {
   id: string;
   action: string;
   actorName: string;
+  /** @nullable */
+  actorEmail?: string | null;
   createdAt: Date;
   /** @nullable */
   status?: string | null;

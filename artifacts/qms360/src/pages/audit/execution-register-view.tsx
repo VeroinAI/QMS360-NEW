@@ -79,7 +79,7 @@ export function ExecutionRegisterTable({ rows, typeLabels, renderActions }: { ro
           <TableCell className="min-w-32">{sv(s?.auditTypes.length ? s.auditTypes.map(t => typeLabels?.get(t) ?? t).join(", ") : null)}</TableCell>
           <TableCell className="whitespace-nowrap font-mono text-sm" data-testid="execution-audit-plan-number">{a.planNumber || dash}</TableCell>
           <TableCell className="min-w-40">{sv(s?.projectDepartment)}</TableCell>
-          <TableCell className="min-w-36" data-testid={`text-execution-lead-${id}`}>{sv(s?.auditLeadName)}</TableCell>
+          <TableCell className="min-w-36" data-testid={`text-execution-lead-${id}`}>{sv(s?.auditLeadName ? `${s.auditLeadName}${s.auditLeadEmail ? ` (${s.auditLeadEmail})` : ""}` : null)}</TableCell>
           <TableCell className="text-right tabular-nums" data-testid={`text-execution-findings-${id}`}>{sv(s ? String(s.findingCount) : null)}</TableCell>
           <TableCell className="text-right tabular-nums" data-testid={`text-execution-open-findings-${id}`}>{sv(s ? String(s.openFindingCount) : null)}</TableCell>
           <TableCell data-testid={`status-execution-audit-${id}`}><Badge variant={tone(r.auditStatus)}>{r.auditStatus}</Badge></TableCell>

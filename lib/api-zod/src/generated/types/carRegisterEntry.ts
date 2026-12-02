@@ -43,6 +43,8 @@ export interface CarRegisterEntry {
   dueDate?: Date | null;
   canNumber?: boolean;
   actionTakerName: string;
+  /** @nullable */
+  actionTakerEmail?: string | null;
   evidenceIds: string[];
   status: string;
   canRespond: boolean;

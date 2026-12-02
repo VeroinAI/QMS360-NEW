@@ -35,7 +35,7 @@ function status(row: Snapshot) {
 export function scheduleActivityEntry(entry: {
   id: string; actorId: string | null; action: string; entityType: string; entityId: string | null;
   before: unknown; after: unknown; createdAt: Date;
-}, actorName?: string, fallbackTitle?: string) {
+}, actorName?: string, fallbackTitle?: string, actorEmail?: string | null) {
   const before = object(entry.before); const after = object(entry.after);
   const context = object(after._auditContext);
   const priorFields = fields(before); const nextFields = fields(after);
@@ -51,6 +51,7 @@ export function scheduleActivityEntry(entry: {
   return {
     id: entry.id, actorId: entry.actorId,
     actorName: text(context.actorName) ?? actorName ?? (entry.actorId ? "User unavailable" : "System"),
+    actorEmail: entry.actorId ? actorEmail ?? null : null,
     action, recordId: entry.entityId ?? "",
     recordTitle: text(after.title ?? before.title ?? after.fileName ?? before.fileName) ?? fallbackTitle ?? "Audit schedule record",
     recordKind: (entry.entityType === "audit_programme" ? "programme" : entry.entityType === "evidence" ? "attachment" : "audit") as "programme" | "audit" | "attachment",

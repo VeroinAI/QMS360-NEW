@@ -13,6 +13,8 @@ export interface AuditScheduleActivityEntry {
   /** @nullable */
   actorId: string | null;
   actorName: string;
+  /** @nullable */
+  actorEmail?: string | null;
   action: string;
   recordId: string;
   recordTitle: string;
