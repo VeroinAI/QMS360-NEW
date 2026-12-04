@@ -174,6 +174,31 @@ const PAGE_SIZE = 10;
 const date = (value?: string | null) => value ? formatDate(value) : "—";
 const errorText = (error: unknown) => error instanceof Error ? error.message : "Something went wrong.";
 type ProgrammeRange = { fromDate: string; toDate: string };
+function scheduleDateErrors(form: Pick<AuditSchedule, "plannedStartDate" | "plannedEndDate">, parentRange?: ProgrammeRange) {
+  const dateOnly = (value: string) => {
+    const day = value.slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return "";
+    const parsed = new Date(`${day}T00:00:00.000Z`);
+    return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === day ? day : "";
+  };
+  const from = dateOnly(form.plannedStartDate ?? "");
+  const to = dateOnly(form.plannedEndDate ?? "");
+  const parentFrom = parentRange?.fromDate.slice(0, 10);
+  const parentTo = parentRange?.toDate.slice(0, 10);
+  const errors: Record<string, string> = {};
+  if (from && to && to < from) errors.plannedEndDate = "To Date must be on or after From Date.";
+  if (parentFrom && from && from < parentFrom) {
+    errors.plannedStartDate = `From Date must be on or after ${parentFrom}.`;
+  } else if (parentTo && from && from > parentTo) {
+    errors.plannedStartDate = `From Date must be on or before ${parentTo}.`;
+  }
+  if (parentFrom && to && to < parentFrom) {
+    errors.plannedEndDate = `To Date must be on or after ${parentFrom}.`;
+  } else if (parentTo && to && to > parentTo) {
+    errors.plannedEndDate = `To Date must be on or before ${parentTo}.`;
+  }
+  return errors;
+}
 const PROCESS_AUDIT_TYPE = "Quality Internal Process Audit";
 const PRODUCT_AUDIT_TYPE = "Quality Internal Product Audit";
 type ProgrammeSignatory = {
@@ -766,9 +791,7 @@ export function ScheduleForm({ initial, onClose, parentId, parentRange }: { init
     if (!form.processProductOwner?.trim()) missing.processProductOwner = "Process / Product Owner is required.";
     if (!form.plannedStartDate) missing.plannedStartDate = "From Date is required.";
     if (!form.plannedEndDate) missing.plannedEndDate = "To Date is required.";
-    if (!missing.plannedStartDate && !missing.plannedEndDate && form.plannedEndDate.slice(0, 10) < form.plannedStartDate.slice(0, 10)) missing.plannedEndDate = "To Date must be on or after From Date.";
-    if (parentRange && form.plannedStartDate && form.plannedStartDate.slice(0, 10) < parentRange.fromDate) missing.plannedStartDate = `From Date must be on or after ${parentRange.fromDate}.`;
-    if (parentRange && form.plannedEndDate && form.plannedEndDate.slice(0, 10) > parentRange.toDate) missing.plannedEndDate = `To Date must be on or before ${parentRange.toDate}.`;
+    Object.assign(missing, scheduleDateErrors(form, parentRange));
     const alwaysOptional = new Set(["activityRoleAssignments", "location", "l1Name", "l1ReviewStatus", "l1ReviewComments", "l1Attachments", "l2Name", "l2ReviewStatus", "l2ReviewComments", "l2Attachments", "memoDescription", "memoCirculation"]);
     for (const key of fc.mandatoryFieldKeys()) {
       if (alwaysOptional.has(key)) continue;
@@ -814,12 +837,18 @@ export function ScheduleForm({ initial, onClose, parentId, parentRange }: { init
     }
   };
   const field = (key: keyof AuditSchedule, value: unknown) => {
-    setForm(v => ({ ...v, [key]: value }));
+    const nextForm = { ...form, [key]: value } as AuditSchedule;
+    setForm(nextForm);
     setErrors(current => {
+      if (key === "plannedStartDate" || key === "plannedEndDate") {
+        const next = { ...current };
+        delete next.plannedStartDate;
+        delete next.plannedEndDate;
+        return { ...next, ...scheduleDateErrors(nextForm, parentRange) };
+      }
       const related = key === "l1ReviewStatus" ? "l1ReviewComments" : key === "l2ReviewStatus" ? "l2ReviewComments" : undefined;
       if (!current[key] && (!related || !current[related])) return current;
       const next = { ...current }; delete next[key]; if (related) delete next[related];
-      if (key === "plannedStartDate" || key === "plannedEndDate") { delete next.plannedStartDate; delete next.plannedEndDate; }
       return next;
     });
   };

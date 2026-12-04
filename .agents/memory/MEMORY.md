@@ -136,3 +136,4 @@
 - [CSAT reference numbering](csat-reference-numbering-policy.md) — prefix + Contract / project no. + middle + sequence; continuous project counters; allocate on Create Draft and retain issued references.
 - [CSAT project team](csat-project-team-policy.md) — resolve Project Master roles through active QA/QC assignments for all three team fields, not legacy direct-user settings.
 - [QMS Audit user labels](qms-audit-user-labels.md) — show user names with email in parentheses on Audit screens and selectors; keep exported documents unchanged.
+- [Live Audit date validation](audit-live-date-validation.md) — show date order and parent-range errors during entry, while retaining save-time validation.
