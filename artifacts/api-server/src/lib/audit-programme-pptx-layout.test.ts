@@ -7,6 +7,16 @@ describe("Audit programme participation layout", () => {
       .toEqual([["Alice Engineer", "Bob Tester"]]);
   });
 
+  it("keeps a designation beside the name when it fits, otherwise moves the full designation below", () => {
+    expect(programmeParticipantPages(
+      "Fahad Al-Mutairi / Program Director\nNoura Al-Qahtani / Corporate QA/QC Manager", 4, 26,
+    )).toEqual([[
+      "Fahad Al-Mutairi / Program Director",
+      "Noura Al-Qahtani",
+      "/ Corporate QA/QC Manager",
+    ]]);
+  });
+
   it("continues unusually long names across pages instead of exceeding the card line limit", () => {
     const pages = programmeParticipantPages(`${"A".repeat(80)}\nBob Tester`, 2, 10);
     expect(pages.length).toBeGreaterThan(1);

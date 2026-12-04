@@ -10,7 +10,10 @@ function report(pptxWorkbookMappings = false) {
     audit: { openingMeeting: { attendees: ["u1", "u2"] } },
     plan: { teamMemberIds: ["u1", "u2"], auditeeUserIds: ["u1", "u2"] },
     legacyFindings: [], cars: [], evidence: [],
-    names: new Map([["u1", "Smith, Alex"], ["u2", "Jules User"]]),
+    names: new Map([
+      ["u1", "Fahad Al-Mutairi / Program Director"],
+      ["u2", "Noura Al-Qahtani / Corporate QA/QC Manager"],
+    ]),
     roleNames: new Map(), pptxWorkbookMappings,
   });
 }
@@ -19,17 +22,18 @@ describe("Audit report participation names", () => {
   it("line-separates team members and auditees in the PowerPoint-only fields", () => {
     const sections = report(true);
     const programme = sections.find(section => section.key === "programme")!;
-    expect(programme.fields.find(field => field.label === "Audit team")?.value).toBe("Smith, Alex\nJules User");
-    expect(programme.fields.find(field => field.label === "Auditees present")?.value).toBe("Smith, Alex\nJules User");
+    const participants = "Fahad Al-Mutairi / Program Director\nNoura Al-Qahtani / Corporate QA/QC Manager";
+    expect(programme.fields.find(field => field.label === "Audit team")?.value).toBe(participants);
+    expect(programme.fields.find(field => field.label === "Auditees present")?.value).toBe(participants);
     const pptx = auditPptxMappings(sections).get(5)!;
-    expect(pptx.shapes[28]).toBe("Smith, Alex\nJules User");
-    expect(pptx.shapes[33]).toBe("Smith, Alex\nJules User");
+    expect(pptx.shapes[28]).toBe(participants);
+    expect(pptx.shapes[33]).toBe(participants);
   });
 
   it("preserves comma-separated names in non-PowerPoint report data", () => {
     const sections = report(false);
     expect(sections.find(section => section.key === "programme")?.fields.find(field => field.label === "Audit team")?.value)
-      .toBe("Smith, Alex, Jules User");
+      .toBe("Fahad Al-Mutairi / Program Director, Noura Al-Qahtani / Corporate QA/QC Manager");
   });
 
   it("writes participant names as separate paragraphs and sizes their boxes to the content", async () => {
@@ -44,8 +48,9 @@ describe("Audit report participation names", () => {
       Array.from(paragraph.getElementsByTagNameNS(A, "t")).map(text => text.textContent ?? "").join(""));
     const height = (id: string) => Number(shape(id).getElementsByTagNameNS(A, "ext")[0]!.getAttribute("cy"));
 
-    expect(paragraphs("28")).toEqual(["Smith, Alex", "Jules User"]);
-    expect(paragraphs("33")).toEqual(["Smith, Alex", "Jules User"]);
+    const expected = ["Fahad Al-Mutairi / Program Director", "Noura Al-Qahtani", "/ Corporate QA/QC Manager"];
+    expect(paragraphs("28")).toEqual(expected);
+    expect(paragraphs("33")).toEqual(expected);
     expect(height("28")).toBeLessThan(731520);
     expect(height("33")).toBeLessThan(1005840);
   });

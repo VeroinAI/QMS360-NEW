@@ -30,6 +30,19 @@ export function programmeLines(text: string, ems: number): string[] {
   return lines;
 }
 
+function participantLines(text: string, ems: number): string[] {
+  const separator = text.indexOf(" / ");
+  if (separator <= 0 || separator + 3 >= text.length) return programmeLines(text, ems).filter(Boolean);
+  const name = text.slice(0, separator).trim();
+  const designation = text.slice(separator + 3).trim();
+  const combined = `${name} / ${designation}`;
+  if (width(combined) <= ems) return [combined];
+  return [
+    ...programmeLines(name, ems).filter(Boolean),
+    ...programmeLines(`/ ${designation}`, ems).filter(Boolean),
+  ];
+}
+
 /** Keep each participant on a fresh line and keep wrapped names within a card page. */
 export function programmeParticipantPages(text: string, maxLines: number, ems: number): string[][] {
   if (!Number.isInteger(maxLines) || maxLines < 1) throw new Error("Participant card line limit must be positive");
@@ -37,7 +50,7 @@ export function programmeParticipantPages(text: string, maxLines: number, ems: n
   if (!names.length) return [[PPTX_EMPTY]];
   const pages: string[][] = [[]];
   for (const name of names) {
-    const lines = programmeLines(name, ems).filter(Boolean);
+    const lines = participantLines(name, ems);
     let offset = 0;
     while (offset < lines.length) {
       let page = pages.at(-1)!;
