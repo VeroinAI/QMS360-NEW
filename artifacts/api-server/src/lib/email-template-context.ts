@@ -15,10 +15,12 @@ export async function emailTemplateContext(database: typeof db, input: {
     planId = audit?.auditPlanId;
   }
   let scheduleId = record.auditScheduleId;
+  let plan: Record<string, any> | undefined;
   if (planId) {
-    const [plan] = await database.select().from(auditPlans).where(and(
+    const [row] = await database.select().from(auditPlans).where(and(
       eq(auditPlans.id, planId), eq(auditPlans.organizationId, input.organizationId), isNull(auditPlans.deletedAt),
     )).limit(1);
+    plan = row;
     scheduleId = plan?.auditScheduleId;
   }
   if (scheduleId) {
@@ -29,6 +31,11 @@ export async function emailTemplateContext(database: typeof db, input: {
   }
   const metadata = typeof schedule.status === "string" && schedule.status.trim().startsWith("{")
     ? JSON.parse(schedule.status) : schedule.customFields ?? {};
+  const planMetadata = typeof plan?.status === "string" && plan.status.trim().startsWith("{")
+    ? JSON.parse(plan.status) : {};
+  const planAuditTitle = typeof planMetadata.auditTitle === "string" && planMetadata.auditTitle.trim()
+    ? planMetadata.auditTitle.trim()
+    : typeof plan?.scope === "string" && plan.scope.trim() ? plan.scope.trim() : undefined;
   const nameOf = async (id?: string | null) => {
     if (!id) return undefined;
     const [user] = await database.select({ name: users.fullName }).from(users).where(and(
@@ -43,7 +50,7 @@ export async function emailTemplateContext(database: typeof db, input: {
     system_name: "QMS360", actor_name: actorName, creator_name: creatorName,
     record_reference: record.referenceNumber ?? metadata.submissionReference ?? input.entityId,
     record_name: record.title ?? schedule.title,
-    audit_name: schedule.title ?? record.title, audit_schedule_name: schedule.title,
+    audit_name: planAuditTitle ?? record.title ?? schedule.title, audit_schedule_name: schedule.title,
     audit_start_date: metadata.fromDate ?? metadata.plannedStartDate ?? record.auditDate,
     audit_end_date: metadata.toDate ?? metadata.plannedEndDate ?? record.auditDate,
     review_comments: metadata.reviewComments ?? record.reviewComments,
