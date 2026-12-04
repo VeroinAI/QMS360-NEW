@@ -125,6 +125,7 @@ describe("Individual Audit form without activity assignments", () => {
   });
   it("shows parent schedule date-bound errors while entering dates and still validates on save", () => {
     const { container } = show(undefined, { fromDate: "2026-01-01", toDate: "2026-12-31" });
+    const formattedParentEnd = formatDate("2026-12-31");
     const changeDate = (selector: string, value: string) => {
       const input = container.querySelector(selector)!;
       fireEvent.change(input, { target: { value: formatDate(value) } });
@@ -132,15 +133,15 @@ describe("Individual Audit form without activity assignments", () => {
     };
 
     changeDate('#schedule-plannedStartDate input[type="text"]', "2028-01-01");
-    expect(screen.getByText("From Date must be on or before 2026-12-31.")).toBeTruthy();
+    expect(screen.getByText(`From Date must be on or before ${formattedParentEnd}.`)).toBeTruthy();
     changeDate('#schedule-plannedEndDate input[type="text"]', "2028-12-31");
-    expect(screen.getByText("To Date must be on or before 2026-12-31.")).toBeTruthy();
-    expect(screen.getByText("From Date must be on or before 2026-12-31.")).toBeTruthy();
+    expect(screen.getByText(`To Date must be on or before ${formattedParentEnd}.`)).toBeTruthy();
+    expect(screen.getByText(`From Date must be on or before ${formattedParentEnd}.`)).toBeTruthy();
     expect(mocks.create).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "Save audit" }));
-    expect(screen.getByText("To Date must be on or before 2026-12-31.")).toBeTruthy();
-    expect(screen.getByText("From Date must be on or before 2026-12-31.")).toBeTruthy();
+    expect(screen.getByText(`To Date must be on or before ${formattedParentEnd}.`)).toBeTruthy();
+    expect(screen.getByText(`From Date must be on or before ${formattedParentEnd}.`)).toBeTruthy();
     expect(mocks.create).not.toHaveBeenCalled();
   });
   it("does not restore the section in the shared read-only form", () => {

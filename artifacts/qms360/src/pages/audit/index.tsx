@@ -188,14 +188,14 @@ function scheduleDateErrors(form: Pick<AuditSchedule, "plannedStartDate" | "plan
   const errors: Record<string, string> = {};
   if (from && to && to < from) errors.plannedEndDate = "To Date must be on or after From Date.";
   if (parentFrom && from && from < parentFrom) {
-    errors.plannedStartDate = `From Date must be on or after ${parentFrom}.`;
+    errors.plannedStartDate = `From Date must be on or after ${formatDate(parentFrom)}.`;
   } else if (parentTo && from && from > parentTo) {
-    errors.plannedStartDate = `From Date must be on or before ${parentTo}.`;
+    errors.plannedStartDate = `From Date must be on or before ${formatDate(parentTo)}.`;
   }
   if (parentFrom && to && to < parentFrom) {
-    errors.plannedEndDate = `To Date must be on or after ${parentFrom}.`;
+    errors.plannedEndDate = `To Date must be on or after ${formatDate(parentFrom)}.`;
   } else if (parentTo && to && to > parentTo) {
-    errors.plannedEndDate = `To Date must be on or before ${parentTo}.`;
+    errors.plannedEndDate = `To Date must be on or before ${formatDate(parentTo)}.`;
   }
   return errors;
 }
