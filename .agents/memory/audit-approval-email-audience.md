@@ -12,3 +12,9 @@ When a parent Audit Schedule (programme) or child Audit is sent back, the defaul
 **How to apply:** Keep default To recipients tied to the saved approval chain and actual actions. The To-role override remains limited to enabled parent final approval. Explicitly configured CC roles are additive for every matching event; show administrators that review comments also reach these CC users. If no CC roles are configured, retain the previous participant-only behavior.
 
 **Why for the CC exception:** The user explicitly requested application-role CC selection in Email Rule editing and delivery when the event is triggered. This is an administrator-configured audience grant, not automatic expansion to all eligible reviewers.
+
+Project-scoped Audit role emails must match the triggering record's scope. For a child schedule or Audit Plan, only assignments covering its project (or department for a process audit) qualify. A programme uses the scopes of its linked child schedules, so an assignment covering any included project or department qualifies. Organization-wide assignments with no project, business-unit, or department restrictions remain eligible. Apply this to Email Rule To/CC, saved Audit Plan circulation, and approval-stage role recipients; keep other applications and explicit individual/external recipients unchanged.
+
+**Why:** The business reported that selecting an Audit workspace role for a Project A event emailed role members assigned to other projects.
+
+**How to apply:** Resolve the actual event's project/department through its Audit record links before expanding role memberships. Do not rely on the user's primary project field or the role name alone.

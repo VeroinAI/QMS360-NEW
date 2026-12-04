@@ -1633,7 +1633,7 @@ router.post("/programmes/:id/submit", asyncHandler(async (req, res) => {
       organizationId: actor(req).organizationId, actorId: actor(req).id,
       entityType: "audit_programme", entityId: updated.id, action: "submit",
       record: updated, templateValues: { next_approval_level: roles[0].level },
-      recipientIds: firstApprovers, subject: data.subject.trim(),
+      recipientIds: firstApprovers, recipientRoleIds: [roles[0].id], subject: data.subject.trim(),
       text: `${programmeSubmissionMemo(scheduleMeta(updated))}\n\nAudit Schedule "${updated.title}" is awaiting your approval at level ${roles[0].level}. Open QMS360 QMS Audit to review it.`,
     });
     // Preserve the canonical submit event consumed by approval-cycle/PDF history;
@@ -1817,6 +1817,7 @@ router.post("/programmes/:id/review", asyncHandler(async (req, res) => {
         action: complete ? "approved_final" : "approve",
         record: updated, templateValues: { approval_level: role?.name, next_approval_level: nextRole?.name },
         recipientIds: complete ? participants : await roleUserIds(actor(req).organizationId, nextRole.id),
+        recipientRoleIds: complete ? undefined : [nextRole.id],
         subject: complete ? `Approved: ${meta.submissionSubject ?? updated.title}` : meta.submissionSubject ?? `Approval requested: ${updated.title}`,
         text: complete
           ? `Audit Schedule "${updated.title}" has received final approval. The attached PDF begins with the submitted memo and includes the Audit Schedule Gantt chart.`
@@ -2159,7 +2160,7 @@ router.post("/schedules/:id/submit", asyncHandler(async (req, res) => {
       organizationId: actor(req).organizationId, actorId: actor(req).id,
       entityType: "audit_schedule", entityId: updated.id, action: "submit",
       record: updated, templateValues: { next_approval_level: roles[0].level },
-      recipientIds: firstApprovers, subject: submission.subject.trim(),
+      recipientIds: firstApprovers, recipientRoleIds: [roles[0].id], subject: submission.subject.trim(),
       text: `${submission.mailBody.trim()}\n\nAudit "${updated.title}" is awaiting your approval at level ${roles[0].level}. Open QMS360 QMS Audit to review it.`,
     });
     return updated;
@@ -2233,6 +2234,7 @@ router.post("/schedules/:id/review", asyncHandler(async (req, res) => {
         entityType: "audit_schedule", entityId: updated.id, action: complete ? "approved_final" : "approve",
         record: updated, templateValues: { approval_level: role?.name, next_approval_level: nextRole?.name },
         recipientIds: complete ? participants : await roleUserIds(actor(req).organizationId, nextRole.id),
+        recipientRoleIds: complete ? undefined : [nextRole.id],
         subject: complete ? `Approved: ${meta.submissionSubject ?? updated.title}` : meta.submissionSubject ?? `Approval requested: ${updated.title}`,
         text: complete
           ? `Audit "${updated.title}" has received final approval. The attached PDF begins with the submitted memo and includes the Gantt chart.`

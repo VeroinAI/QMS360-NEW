@@ -252,7 +252,9 @@ function EmailRulesList() {
                     ) : rule.recipientMode === 'linked_creator' ? (
                       <span className="text-sm">Send from approving user to form creator</span>
                      ) : rule.recipientMode === 'workspace_role' ? (
-                       <span className="text-sm">Send to roles: {(rule.recipientConfig?.roleNames ?? (rule.recipientConfig?.roleName ? [rule.recipientConfig.roleName] : [])).join(', ')}</span>
+                       <span className="text-sm">{rule.eventType.startsWith('audit.')
+                         ? 'Send to selected Audit roles scoped to linked project(s) or department: '
+                         : 'Send to roles: '}{(rule.recipientConfig?.roleNames ?? (rule.recipientConfig?.roleName ? [rule.recipientConfig.roleName] : [])).join(', ')}</span>
                     ) : rule.recipientMode === 'project_members' ? (
                       <span className="text-sm">Send to project members</span>
                     ) : rule.recipientMode === 'project_role' ? (
@@ -619,7 +621,11 @@ function RuleEditor({ rule, onClose }: { rule: EmailEventRule | null, onClose: (
                       </label>
                     ))}
                   </SearchableSelectionList>
-                  <p className="text-xs text-muted-foreground">{isPlanReminder ? 'Only role members whose assignment covers the audit’s project or department receive the email.' : 'Users assigned any selected active role in the event’s application will receive the email.'}</p>
+                   <p className="text-xs text-muted-foreground">{isPlanReminder
+                     ? 'Only role members whose assignment covers the audit’s project or department receive the email.'
+                     : eventApp === 'audit'
+                       ? 'Only Audit role members whose assignment covers the linked project(s) or department receive the email. Organization-wide assignments remain eligible.'
+                       : 'Users assigned any selected active role in the event’s application will receive the email.'}</p>
                 </div>
               )}
               {draft.receiverMode === 'project_role' && (

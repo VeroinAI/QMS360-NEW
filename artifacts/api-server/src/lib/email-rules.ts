@@ -9,6 +9,7 @@ import { removeEmailPdfAttachment, type EmailPdfAttachment } from "./email-attac
 import { logger } from "./logger";
 import { emailTemplateContext } from "./email-template-context";
 import { legacyEmailEvent } from "./approval-email-events";
+import { resolveScopedAuditRoleMembers } from "./audit-email-scope";
 
 export type AuditEvent = {
   organizationId: string; app: string; entityType: string; action: string;
@@ -38,8 +39,13 @@ async function resolveWorkspaceRoleUserIds(
   organizationId: string,
   app: string,
   roleNames: string[],
+  event?: AuditEvent,
 ) {
   if (!roleNames.length) return [];
+  if (app === "audit" && event) {
+    return (await resolveScopedAuditRoleMembers(database, organizationId, { roleNames }, event))
+      .map(row => row.userId);
+  }
   const appTables = app === "lessons"
     ? { assignments: lessonsUserWorkspaceRoles, roles: lessonsWorkspaceRoles }
     : app === "audit"
@@ -88,7 +94,9 @@ export async function resolveEmailRule(database: typeof db, event: AuditEvent) {
 /** Saved circulation is authoritative; never trust handoff request role IDs or free-text names. */
 export async function resolveAuditPlanCirculation(database: typeof db, event: AuditEvent) {
   if (!event.entityId) return [];
-  const [plan] = await database.select({ status: auditPlans.status }).from(auditPlans).where(and(
+  const [plan] = await database.select({
+    id: auditPlans.id, status: auditPlans.status, projectId: auditPlans.projectId, auditScheduleId: auditPlans.auditScheduleId,
+  }).from(auditPlans).where(and(
     eq(auditPlans.id, event.entityId), eq(auditPlans.organizationId, event.organizationId),
     isNull(auditPlans.deletedAt),
   ));
@@ -98,18 +106,11 @@ export async function resolveAuditPlanCirculation(database: typeof db, event: Au
   const roleIds = Array.isArray(meta?.circulationRoleIds)
     ? [...new Set(meta.circulationRoleIds.filter((id): id is string => typeof id === "string" && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id)))] : [];
   if (!roleIds.length) return [];
-  const rows = await database.select({ email: users.email, name: users.fullName }).from(auditUserWorkspaceRoles)
-    .innerJoin(auditWorkspaceRoles, eq(auditWorkspaceRoles.id, auditUserWorkspaceRoles.workspaceRoleId))
-    .innerJoin(users, eq(users.id, auditUserWorkspaceRoles.userId))
-    .where(and(
-      eq(auditUserWorkspaceRoles.organizationId, event.organizationId),
-      eq(auditUserWorkspaceRoles.status, "active"), isNull(auditUserWorkspaceRoles.deletedAt),
-      eq(auditWorkspaceRoles.organizationId, event.organizationId), inArray(auditWorkspaceRoles.id, roleIds),
-      eq(auditWorkspaceRoles.status, "active"), isNull(auditWorkspaceRoles.deletedAt),
-      eq(users.organizationId, event.organizationId), eq(users.accessStatus, "active"), isNull(users.deletedAt),
-    ));
+  const rows = await resolveScopedAuditRoleMembers(database, event.organizationId, { roleIds }, {
+    ...event, record: plan,
+  });
   return [...new Map(rows.filter(row => row.email && emailPattern.test(row.email))
-    .map(row => [row.email.toLowerCase(), row])).values()];
+    .map(row => [row.email.toLowerCase(), { email: row.email, name: row.name }])).values()];
 }
 
 type RecipientTarget = Pick<typeof emailEventRules.$inferSelect, "recipientMode" | "receiverEmail" | "receiverName" | "receiverUserId" | "recipientConfig">;
@@ -194,6 +195,11 @@ export async function resolveEmailTarget(database: typeof db, event: RecipientEv
         ? configuredWorkspaceRoleNames(config)
         : configuredWorkspaceRoleNames({ roleName: config.roleName });
       if (!roleNames.length) return { recipients: [], sender };
+      if (event.app === "audit" && rule.recipientMode === "workspace_role" && event.entityType) {
+        const rows = await resolveScopedAuditRoleMembers(database, event.organizationId, { roleNames }, event as AuditEvent);
+        recipients = rows.map((row) => ({ email: row.email, name: row.name }));
+        return { recipients: [...new Map(recipients.map(item => [item.email.toLowerCase(), item])).values()], sender };
+      }
       const appTables = event.app === "lessons"
         ? { assignments: lessonsUserWorkspaceRoles, roles: lessonsWorkspaceRoles }
         : event.app === "audit"
@@ -239,6 +245,11 @@ export async function resolveEmailRuleCc(
   }
   const names = [...new Set((config?.ccRoleNames ?? []).map(name => name.trim()).filter(Boolean))];
   if (!names.length || !["audit", "lessons", "qaqc"].includes(event.app)) return [];
+  if (event.app === "audit" && event.entityType) {
+    return (await resolveScopedAuditRoleMembers(database, event.organizationId, { roleNames: names }, event as AuditEvent))
+      .filter(row => row.email && emailPattern.test(row.email))
+      .map(row => ({ email: row.email, name: row.name }));
+  }
   const ids = await resolveWorkspaceRoleUserIds(database, event.organizationId, event.app, names);
   if (!ids.length) return [];
   return database.select({ email: users.email, name: users.fullName }).from(users).where(and(
@@ -302,6 +313,7 @@ export async function queueAuditApprovalEmail(
     entityId: string;
     action: "submit" | "approve" | "approved_final" | "send_back";
     recipientIds: string[];
+    recipientRoleIds?: string[];
     ccRecipientIds?: string[];
     subject: string;
     text: string;
@@ -322,13 +334,21 @@ export async function queueAuditApprovalEmail(
   // To recipients remain workflow-scoped; explicit configured CC roles are additive.
   if (rule && !rule.enabled) return { queued: 0 };
 
-  let recipientIds = [...new Set(input.recipientIds)];
+  const event: AuditEvent = {
+    organizationId: input.organizationId, app: "audit", entityType: input.entityType,
+    action: input.action, actorId: input.actorId, entityId: input.entityId, record: input.record,
+  };
+  let recipientIds = input.recipientRoleIds?.length
+    ? (await resolveScopedAuditRoleMembers(database, input.organizationId, { roleIds: input.recipientRoleIds }, event))
+      .map(row => row.userId)
+    : [...new Set(input.recipientIds)];
   if (auditProgrammeFinalRoleOverride(eventType, rule)) {
     recipientIds = await resolveWorkspaceRoleUserIds(
       database,
       input.organizationId,
       "audit",
       configuredWorkspaceRoleNames(rule?.recipientConfig),
+      event,
     );
   }
 
@@ -341,8 +361,7 @@ export async function queueAuditApprovalEmail(
     organizationId: input.organizationId,
     recipientIds,
     ccRecipients: [...ccRecipients, ...await resolveEmailRuleCc(database, {
-      organizationId: input.organizationId, app: "audit", actorId: input.actorId,
-      entityType: input.entityType, entityId: input.entityId, action: input.action,
+      ...event,
     }, rule?.recipientConfig)],
     subject: input.subject,
     text: input.text,

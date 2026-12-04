@@ -70,6 +70,7 @@ export function EmailRuleCcEditor({value,onChange,toMode,eventType,users,project
   rolesLoading?:boolean;rolesError?:string;
 }) {
   const reminder = eventType === AUDIT_PLAN_REMINDER_EVENT;
+  const auditEvent = eventType.startsWith('audit.');
   const error=ccModeError(value.mode,toMode,eventType);
   const unavailable = unavailableCcRoles(value.roleNames, roles);
   const roleError = ccRoleSelectionError(value, roles, rolesLoading, !!rolesError);
@@ -96,7 +97,11 @@ export function EmailRuleCcEditor({value,onChange,toMode,eventType,users,project
     </div>}
     {value.mode==='workspace_role'&&<div className="space-y-2">
       <Label>CC application workspace roles</Label>
-      <p className="text-xs text-muted-foreground">{reminder ? 'Members of the selected roles receive a copy only if their role covers the audit’s project or department.' : "Active users assigned the selected roles in this event's application receive a copy, including approval or send-back comments."}</p>
+      <p className="text-xs text-muted-foreground">{reminder
+        ? 'Members of the selected roles receive a copy only if their role covers the audit’s project or department.'
+        : auditEvent
+          ? 'Only Audit role members whose assignment covers the linked project(s) or department receive a copy. Organization-wide assignments remain eligible.'
+          : "Active users assigned the selected roles in this event's application receive a copy, including approval or send-back comments."}</p>
       {rolesLoading&&<p className="text-sm text-muted-foreground">Loading roles...</p>}
       {rolesError&&<p role="alert" className="text-sm text-destructive">{rolesError}</p>}
       {!rolesLoading&&!rolesError&&unavailable.length>0&&<div className="space-y-2 rounded-md border border-destructive/50 bg-destructive/5 p-3" aria-label="Unavailable saved CC roles">

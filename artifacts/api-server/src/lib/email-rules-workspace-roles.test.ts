@@ -4,7 +4,7 @@ const { enqueueEmail } = vi.hoisted(() => ({ enqueueEmail: vi.fn() }));
 vi.mock("./email-queue", () => ({ enqueueEmail }));
 
 import { auditProgrammeFinalRoleOverride, configuredWorkspaceRoleNames, queueAuditApprovalEmail, resolveEmailRule } from "./email-rules";
-import { db, emailEventRules, auditUserWorkspaceRoles } from "@workspace/db";
+import { db, emailEventRules, auditSchedules, auditUserWorkspaceRoles, projects } from "@workspace/db";
 
 function fakeDatabase(rule: any, roleUsers: Array<{ userId: string }> = []) {
   return {
@@ -119,6 +119,72 @@ describe("email rule workspace role recipients", () => {
       { email: "REVIEWER@example.com", name: "Reviewer duplicate" },
       { email: "manager@example.com", name: "Manager" },
     ]);
+  });
+
+  it("scopes Audit workspace-role Email Rule recipients to the linked project", async () => {
+    const projectA = "00000000-0000-4000-8000-0000000000a1";
+    const rule = {
+      id: "project-rule", eventType: "audit.audit_schedule.submit", enabled: true, priority: 0,
+      createdByUserId: null, recipientMode: "workspace_role", recipientConfig: { roleNames: ["Process/Product Owner"] },
+    };
+    const select = () => {
+      let table: unknown;
+      const query: any = {
+        from(value: unknown) { table = value; return query; },
+        innerJoin() { return query; },
+        where() {
+          if (table === emailEventRules) return query;
+          if (table === projects) return Promise.resolve([{ businessUnitId: null }]);
+          return Promise.resolve([
+            { userId: "project-a-owner", email: "project-a@example.test", name: "Project A Owner", projectIds: [projectA], businessUnitIds: [], departmentIds: [] },
+            { userId: "project-b-owner", email: "project-b@example.test", name: "Project B Owner", projectIds: ["00000000-0000-4000-8000-0000000000b2"], businessUnitIds: [], departmentIds: [] },
+          ]);
+        },
+        orderBy() { return Promise.resolve([rule]); },
+      };
+      return query;
+    };
+
+    const result = await resolveEmailRule({ select } as unknown as typeof db, {
+      organizationId: "org-1", app: "audit", entityType: "audit_schedule", action: "submit",
+      entityId: "schedule-a", record: { projectId: projectA, status: "{}" },
+    });
+
+    expect(result.recipients).toEqual([{ email: "project-a@example.test", name: "Project A Owner" }]);
+  });
+
+  it("scopes built-in Audit approval-role email recipients to the linked schedule project", async () => {
+    const projectA = "00000000-0000-4000-8000-0000000000a1";
+    const roleId = "00000000-0000-4000-8000-000000000002";
+    const rule = { id: "approval-rule", eventType: "audit.audit_schedule.submit", enabled: true, recipientConfig: {} };
+    const select = () => {
+      let table: unknown;
+      const query: any = {
+        from(value: unknown) { table = value; return query; },
+        innerJoin() { return query; },
+        where() {
+          if (table === emailEventRules) return query;
+          if (table === auditSchedules) return Promise.resolve([]);
+          if (table === projects) return Promise.resolve([{ businessUnitId: null }]);
+          return Promise.resolve([
+            { userId: "project-a-owner", email: "project-a@example.test", name: "Project A Owner", projectIds: [projectA], businessUnitIds: [], departmentIds: [] },
+            { userId: "project-b-owner", email: "project-b@example.test", name: "Project B Owner", projectIds: ["00000000-0000-4000-8000-0000000000b2"], businessUnitIds: [], departmentIds: [] },
+          ]);
+        },
+        orderBy() { return Promise.resolve([rule]); },
+      };
+      return query;
+    };
+
+    await queueAuditApprovalEmail({ select } as unknown as typeof db, {
+      organizationId: "org-1", actorId: "submitter", entityType: "audit_schedule", entityId: "schedule-a",
+      action: "submit", recipientIds: ["unscoped-user"], recipientRoleIds: [roleId],
+      record: { projectId: projectA, status: "{}" }, subject: "Submitted", text: "Submitted",
+    });
+
+    expect(enqueueEmail).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      recipientIds: ["project-a-owner"],
+    }));
   });
 
   it.each([
