@@ -171,6 +171,11 @@ function programmeParticipantTextWidth(doc: Document, id: number): number {
   // safety margin for font-rendering differences between PowerPoint viewers.
   return widthEmu * 100 / (12700 * fontSizeHundredthsPt) * 0.96;
 }
+function scopeTileTextWidthEm(doc: Document, id: number): number {
+  const transform = elements(shape(doc, id)!, A, "xfrm")[0]!;
+  const widthEmu = Number(elements(transform, A, "ext")[0]!.getAttribute("cx"));
+  return widthEmu * 100 / (12700 * 1100);
+}
 function setTable(table: Element, rows: string[][], start: number, capacity: number, trimUnused = false, emptyRow?: string[]) {
   const templateRows = elements(table, A, "tr").slice(start, start + capacity);
   if (trimUnused && !rows.length && emptyRow) rows = [emptyRow];
@@ -242,6 +247,8 @@ export async function renderConsolidatedAuditPptx(input: {
   const section = (key: string) => input.sections.find(s => s.key === key);
   // Stable finding identities, never display references, determine pagination.
   const photos = photographicPages(section("photographs")?.photos ?? []);
+  const scopeTemplate = parse(files["ppt/slides/slide4.xml"]!);
+  const scopeTileWidths = new Map([11, 16, 21].map(id => [id, scopeTileTextWidthEm(scopeTemplate, id)]));
   const participationTemplate = parse(files["ppt/slides/slide5.xml"]!);
   const participantTextWidths = {
     team: programmeParticipantTextWidth(participationTemplate, 28),
@@ -301,7 +308,8 @@ export async function renderConsolidatedAuditPptx(input: {
     const themeRows = (section("findings-summary")?.tables[1]?.rows ?? [])
       .filter(row => row.some(cell => ![PPTX_EMPTY, PPTX_UNMAPPED].includes(mappedText(cell))));
     const themes = chunks(themeRows, 3);
-    const scopeText = [6, 11, 16, 21].map(id => scopePages(mapping?.shapes[id] ?? PPTX_EMPTY, id === 6));
+    const scopeText = [6, 11, 16, 21].map(id => scopePages(
+      mapping?.shapes[id] ?? PPTX_EMPTY, id === 6, scopeTileWidths.get(id) ?? 21));
     const count = Math.max(1, ...pages.map(p => p.length), slideNumber === 5 ? activities.length : 1,
       ofi?.length ?? 1,
       ncr?.length ?? 1,

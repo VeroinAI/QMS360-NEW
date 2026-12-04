@@ -5,10 +5,21 @@ import { buildConsolidatedAuditReport } from "./audit-consolidated-report";
 import { auditPptxMappings } from "./audit-pptx-mapping";
 import { renderConsolidatedAuditPptx } from "./audit-consolidated-pptx";
 
-function report(pptxWorkbookMappings = false) {
+function report(pptxWorkbookMappings = false, includeScopePhase = false) {
   return buildConsolidatedAuditReport({
-    audit: { openingMeeting: { attendees: ["u1", "u2"] } },
-    plan: { teamMemberIds: ["u1", "u2"], auditeeUserIds: ["u1", "u2"] },
+    audit: {
+      openingMeeting: { attendees: ["u1", "u2"] },
+      ...(includeScopePhase ? {
+        checklist: [{ auditArea: "Project management and organization" }],
+      } : {}),
+    },
+    plan: {
+      teamMemberIds: ["u1", "u2"], auditeeUserIds: ["u1", "u2"],
+      ...(includeScopePhase ? {
+        auditCriteria: ["Project management and organization"],
+        auditMethods: ["Project management and organization"],
+      } : {}),
+    },
     legacyFindings: [], cars: [], evidence: [],
     names: new Map([
       ["u1", "Fahad Al-Mutairi / Program Director"],
@@ -37,7 +48,7 @@ describe("Audit report participation names", () => {
   });
 
   it("writes participant names as separate paragraphs and sizes their boxes to the content", async () => {
-    const pptx = await renderConsolidatedAuditPptx({ sections: report(true), reportLayout: "project" });
+    const pptx = await renderConsolidatedAuditPptx({ sections: report(true, true), reportLayout: "project" });
     const files = unzipSync(new Uint8Array(pptx));
     const doc = new DOMParser().parseFromString(strFromU8(files["ppt/slides/slide5.xml"]!), "application/xml");
     const P = "http://schemas.openxmlformats.org/presentationml/2006/main";
@@ -56,5 +67,14 @@ describe("Audit report participation names", () => {
     expect(paragraphs("33")).toEqual(expected);
     expect(height("28")).toBeLessThan(731520);
     expect(height("33")).toBeLessThan(1005840);
+
+    const scopeDoc = new DOMParser().parseFromString(strFromU8(files["ppt/slides/slide4.xml"]!), "application/xml");
+    for (const id of ["11", "16", "21"]) {
+      const scope = Array.from(scopeDoc.getElementsByTagNameNS(P, "sp")).find(item =>
+        item.getElementsByTagNameNS(P, "cNvPr")[0]?.getAttribute("id") === id)!;
+      const scopeParagraphs = Array.from(scope.getElementsByTagNameNS(A, "p")).map(paragraph =>
+        Array.from(paragraph.getElementsByTagNameNS(A, "t")).map(text => text.textContent ?? "").join(""));
+      expect(scopeParagraphs).toContain("Project management and organization");
+    }
   });
 });
