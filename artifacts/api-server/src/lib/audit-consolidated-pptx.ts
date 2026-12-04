@@ -29,6 +29,7 @@ const shapeId = (shape: Element) => Number(elements(shape, P, "cNvPr")[0]?.getAt
 const shape = (doc: Document, id: number) => elements(doc, P, "sp").find(s => shapeId(s) === id);
 const chunks = <T>(items: T[], size: number): T[][] => items.length
   ? Array.from({ length: Math.ceil(items.length / size) }, (_, i) => items.slice(i * size, (i + 1) * size)) : [[]];
+const PARTICIPANT_TEXT_SIZE = 1100;
 
 /** Keep run/paragraph formatting, but remove old field text so PowerPoint cannot restore it. */
 function setText(container: Element, value: string) {
@@ -157,10 +158,18 @@ function programmeParticipantBox(doc: Document, id: number, lines: string[]) {
   const offset = elements(transform, A, "off")[0]!;
   const extent = elements(transform, A, "ext")[0]!;
   const maxHeight = Number(extent.getAttribute("cy"));
-  programmeBox(doc, id, lines.join("\n") || PPTX_EMPTY, 1100, 1250, {
+  programmeBox(doc, id, lines.join("\n") || PPTX_EMPTY, PARTICIPANT_TEXT_SIZE, 1250, {
     y: Number(offset.getAttribute("y")), width: Number(extent.getAttribute("cx")),
     height: programmeParticipantBoxHeight(lines.length, maxHeight),
   });
+}
+function programmeParticipantTextWidth(doc: Document, id: number): number {
+  const transform = elements(shape(doc, id)!, A, "xfrm")[0]!;
+  const widthEmu = Number(elements(transform, A, "ext")[0]!.getAttribute("cx"));
+  const fontSizeHundredthsPt = PARTICIPANT_TEXT_SIZE;
+  // DrawingML extents are EMUs; 12,700 EMUs equal one point. Keep a small
+  // safety margin for font-rendering differences between PowerPoint viewers.
+  return widthEmu * 100 / (12700 * fontSizeHundredthsPt) * 0.96;
 }
 function setTable(table: Element, rows: string[][], start: number, capacity: number, trimUnused = false, emptyRow?: string[]) {
   const templateRows = elements(table, A, "tr").slice(start, start + capacity);
@@ -233,6 +242,11 @@ export async function renderConsolidatedAuditPptx(input: {
   const section = (key: string) => input.sections.find(s => s.key === key);
   // Stable finding identities, never display references, determine pagination.
   const photos = photographicPages(section("photographs")?.photos ?? []);
+  const participationTemplate = parse(files["ppt/slides/slide5.xml"]!);
+  const participantTextWidths = {
+    team: programmeParticipantTextWidth(participationTemplate, 28),
+    auditees: programmeParticipantTextWidth(participationTemplate, 33),
+  };
   for (let slideNumber = 1; slideNumber <= 18; slideNumber++) {
     if (input.reportLayout && !includeAuditPptxSlide(input.reportLayout, slideNumber)) continue;
     if (slideNumber === 16 && input.skipPriorityActions) continue;
@@ -280,8 +294,8 @@ export async function renderConsolidatedAuditPptx(input: {
     // contribute to participation, not additional programme milestones.
     const activities = programmePages(activityRows);
     const participation = [
-      programmeParticipantPages(mapping?.shapes[28] ?? PPTX_EMPTY, 4, 26),
-      programmeParticipantPages(mapping?.shapes[33] ?? PPTX_EMPTY, 5, 26),
+      programmeParticipantPages(mapping?.shapes[28] ?? PPTX_EMPTY, 4, participantTextWidths.team),
+      programmeParticipantPages(mapping?.shapes[33] ?? PPTX_EMPTY, 5, participantTextWidths.auditees),
       chunks(programmeLines(mapping?.shapes[38] ?? PPTX_EMPTY, 26), 4),
     ];
     const themeRows = (section("findings-summary")?.tables[1]?.rows ?? [])

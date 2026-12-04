@@ -48,7 +48,10 @@ describe("Audit report participation names", () => {
       Array.from(paragraph.getElementsByTagNameNS(A, "t")).map(text => text.textContent ?? "").join(""));
     const height = (id: string) => Number(shape(id).getElementsByTagNameNS(A, "ext")[0]!.getAttribute("cy"));
 
-    const expected = ["Fahad Al-Mutairi / Program Director", "Noura Al-Qahtani", "/ Corporate QA/QC Manager"];
+    const expected = [
+      "Fahad Al-Mutairi / Program Director",
+      "Noura Al-Qahtani / Corporate QA/QC Manager",
+    ];
     expect(paragraphs("28")).toEqual(expected);
     expect(paragraphs("33")).toEqual(expected);
     expect(height("28")).toBeLessThan(731520);

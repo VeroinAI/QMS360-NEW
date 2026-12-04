@@ -8,13 +8,10 @@ describe("Audit programme participation layout", () => {
   });
 
   it("keeps a designation beside the name when it fits, otherwise moves the full designation below", () => {
-    expect(programmeParticipantPages(
-      "Fahad Al-Mutairi / Program Director\nNoura Al-Qahtani / Corporate QA/QC Manager", 4, 26,
-    )).toEqual([[
-      "Fahad Al-Mutairi / Program Director",
-      "Noura Al-Qahtani",
-      "/ Corporate QA/QC Manager",
-    ]]);
+    const participant = "Noura Al-Qahtani / Corporate QA/QC Manager";
+    expect(programmeParticipantPages(participant, 4, 29)).toEqual([[participant]]);
+    expect(programmeParticipantPages(participant, 4, 26))
+      .toEqual([["Noura Al-Qahtani", "/ Corporate QA/QC Manager"]]);
   });
 
   it("continues unusually long names across pages instead of exceeding the card line limit", () => {
