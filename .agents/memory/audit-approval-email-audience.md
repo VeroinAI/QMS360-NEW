@@ -18,3 +18,9 @@ Project-scoped Audit role emails must match the triggering record's scope. For a
 **Why:** The business reported that selecting an Audit workspace role for a Project A event emailed role members assigned to other projects.
 
 **How to apply:** Resolve the actual event's project/department through its Audit record links before expanding role memberships. Do not rely on the user's primary project field or the role name alone.
+
+Audit Programme withdrawal has its own configurable Email Rule event and dispatches only after the withdrawal transaction commits. It uses the administrator-selected rule audience and template; it is not an approval-stage message and must not inherit pending approver recipients or auto-create a rule.
+
+**Why:** The user requested a configurable email trigger when a Programme is withdrawn from approval.
+
+**How to apply:** Keep withdrawal separate from submit, approve and send-back dispatch. Preserve the existing cancellation of pending workflow emails, then dispatch the withdrawal event after commit.

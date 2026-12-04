@@ -153,6 +153,22 @@ describe("email rule workspace role recipients", () => {
     expect(result.recipients).toEqual([{ email: "project-a@example.test", name: "Project A Owner" }]);
   });
 
+  it("matches a dedicated Email Rule for withdrawing an Audit Programme", async () => {
+    const eventType = "audit.audit_programme.withdraw";
+    const rule = {
+      id: "withdraw-rule", eventType, enabled: true, priority: 0,
+      recipientMode: "external_email", receiverEmail: "quality@example.test", recipientConfig: {},
+    };
+
+    const result = await resolveEmailRule(fakeDatabase(rule), {
+      organizationId: "org-1", app: "audit", entityType: "audit_programme", action: "withdraw",
+      actorId: "creator", entityId: "programme-1", record: { id: "programme-1", workflowState: "draft" },
+    });
+
+    expect(result.rule?.eventType).toBe(eventType);
+    expect(result.recipients).toEqual([{ email: "quality@example.test", name: undefined }]);
+  });
+
   it("scopes built-in Audit approval-role email recipients to the linked schedule project", async () => {
     const projectA = "00000000-0000-4000-8000-0000000000a1";
     const roleId = "00000000-0000-4000-8000-000000000002";

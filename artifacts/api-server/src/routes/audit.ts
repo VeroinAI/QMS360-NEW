@@ -72,7 +72,7 @@ import { allocateFindingNumber, numberedFindingTypes, readFindingNumberState, sa
 import { numberSubmittedFindings, unnumberedFindingType } from "../lib/audit-submit-finding-numbers";
 import { preserveFindingNumber } from "../lib/audit-finding-number-repair";
 import { auditProjectNumberSourceValue, auditDepartmentNumberSourceValue } from "../lib/audit-number-source";
-import { auditApprovalAttachmentEnabled, auditApprovalEmailEnabled, auditScheduleSendBackCcIds, queueAuditApprovalEmail } from "../lib/email-rules";
+import { auditApprovalAttachmentEnabled, auditApprovalEmailEnabled, auditScheduleSendBackCcIds, dispatchEmailRule, queueAuditApprovalEmail } from "../lib/email-rules";
 import { renderAuditScheduleApprovalPdf, type AuditScheduleApprovalPdfInput } from "../lib/audit-schedule-approval-pdf";
 import { removeEmailPdfAttachment, storeEmailPdfAttachment } from "../lib/email-attachments";
 import { auditPlanReportData } from "../lib/audit-plan-report-data";
@@ -1702,6 +1702,10 @@ router.post("/programmes/:id/withdraw", asyncHandler(async (req, res) => {
         inArray(outboundEmails.deliveryStatus, ["queued", "retrying"])));
     await auditLog(req, "withdraw", "audit_programme", id, current, updated, tx as unknown as typeof db);
     return updated;
+  });
+  void dispatchEmailRule({
+    organizationId, app: "audit", entityType: "audit_programme", action: "withdraw",
+    actorId: userId, entityId: id, record: row,
   });
   res.json(await programmeResponse(req, row, (await programmeChildren(req, id)).length));
 }));
