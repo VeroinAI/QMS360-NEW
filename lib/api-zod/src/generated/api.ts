@@ -1888,6 +1888,9 @@ export const UpdateOrganizationSettingsResponse = zod.object({
 export const listMasterDataResponseItemsItemValuesItemMetadataOneAssignedRolesMax = 200;
 
 
+export const listMasterDataResponseItemsItemValuesItemMetadataOneAuditTypeValuesMax = 200;
+
+
 
 export const ListMasterDataResponse = zod.object({
   "items": zod.array(zod.object({
@@ -1910,7 +1913,8 @@ export const ListMasterDataResponse = zod.object({
   "assignedRoles": zod.array(zod.object({
   "application": zod.enum(['qaqc', 'lessons', 'audit']),
   "roleId": zod.string().min(1)
-})).max(listMasterDataResponseItemsItemValuesItemMetadataOneAssignedRolesMax).optional().describe('Informational role assignments only; do not restrict visibility or grant permissions.')
+})).max(listMasterDataResponseItemsItemValuesItemMetadataOneAssignedRolesMax).optional().describe('Informational role assignments only; do not restrict visibility or grant permissions.'),
+  "auditTypeValues": zod.array(zod.string().min(1)).max(listMasterDataResponseItemsItemValuesItemMetadataOneAuditTypeValuesMax).optional().describe('Audit Type Master values associated with this master-data value.')
 }).and(zod.record(zod.string(), zod.unknown()))
 }))
 })),
@@ -1942,6 +1946,9 @@ export const GetMasterDataLovParams = zod.object({
 export const getMasterDataLovResponseValuesItemMetadataOneAssignedRolesMax = 200;
 
 
+export const getMasterDataLovResponseValuesItemMetadataOneAuditTypeValuesMax = 200;
+
+
 
 export const GetMasterDataLovResponse = zod.object({
   "code": zod.string(),
@@ -1954,7 +1961,8 @@ export const GetMasterDataLovResponse = zod.object({
   "assignedRoles": zod.array(zod.object({
   "application": zod.enum(['qaqc', 'lessons', 'audit']),
   "roleId": zod.string().min(1)
-})).max(getMasterDataLovResponseValuesItemMetadataOneAssignedRolesMax).optional().describe('Informational role assignments only; do not restrict visibility or grant permissions.')
+})).max(getMasterDataLovResponseValuesItemMetadataOneAssignedRolesMax).optional().describe('Informational role assignments only; do not restrict visibility or grant permissions.'),
+  "auditTypeValues": zod.array(zod.string().min(1)).max(getMasterDataLovResponseValuesItemMetadataOneAuditTypeValuesMax).optional().describe('Audit Type Master values associated with this master-data value.')
 }).and(zod.record(zod.string(), zod.unknown()))
 }))
 })
@@ -1980,6 +1988,9 @@ export const CreateMasterDataGroupBody = zod.object({
 export const createMasterDataGroupResponseValuesItemMetadataOneAssignedRolesMax = 200;
 
 
+export const createMasterDataGroupResponseValuesItemMetadataOneAuditTypeValuesMax = 200;
+
+
 
 export const CreateMasterDataGroupResponse = zod.object({
   "id": zod.string(),
@@ -2001,7 +2012,8 @@ export const CreateMasterDataGroupResponse = zod.object({
   "assignedRoles": zod.array(zod.object({
   "application": zod.enum(['qaqc', 'lessons', 'audit']),
   "roleId": zod.string().min(1)
-})).max(createMasterDataGroupResponseValuesItemMetadataOneAssignedRolesMax).optional().describe('Informational role assignments only; do not restrict visibility or grant permissions.')
+})).max(createMasterDataGroupResponseValuesItemMetadataOneAssignedRolesMax).optional().describe('Informational role assignments only; do not restrict visibility or grant permissions.'),
+  "auditTypeValues": zod.array(zod.string().min(1)).max(createMasterDataGroupResponseValuesItemMetadataOneAuditTypeValuesMax).optional().describe('Audit Type Master values associated with this master-data value.')
 }).and(zod.record(zod.string(), zod.unknown()))
 }))
 })
@@ -2028,6 +2040,9 @@ export const UpdateMasterDataGroupBody = zod.object({
 export const updateMasterDataGroupResponseValuesItemMetadataOneAssignedRolesMax = 200;
 
 
+export const updateMasterDataGroupResponseValuesItemMetadataOneAuditTypeValuesMax = 200;
+
+
 
 export const UpdateMasterDataGroupResponse = zod.object({
   "id": zod.string(),
@@ -2049,7 +2064,8 @@ export const UpdateMasterDataGroupResponse = zod.object({
   "assignedRoles": zod.array(zod.object({
   "application": zod.enum(['qaqc', 'lessons', 'audit']),
   "roleId": zod.string().min(1)
-})).max(updateMasterDataGroupResponseValuesItemMetadataOneAssignedRolesMax).optional().describe('Informational role assignments only; do not restrict visibility or grant permissions.')
+})).max(updateMasterDataGroupResponseValuesItemMetadataOneAssignedRolesMax).optional().describe('Informational role assignments only; do not restrict visibility or grant permissions.'),
+  "auditTypeValues": zod.array(zod.string().min(1)).max(updateMasterDataGroupResponseValuesItemMetadataOneAuditTypeValuesMax).optional().describe('Audit Type Master values associated with this master-data value.')
 }).and(zod.record(zod.string(), zod.unknown()))
 }))
 })
@@ -2077,6 +2093,9 @@ export const createMasterDataValueBodySortOrderDefault = 0;
 export const createMasterDataValueBodyMetadataOneAssignedRolesMax = 200;
 
 
+export const createMasterDataValueBodyMetadataOneAuditTypeValuesMax = 200;
+
+
 
 export const CreateMasterDataValueBody = zod.object({
   "value": zod.string().min(1),
@@ -2087,12 +2106,16 @@ export const CreateMasterDataValueBody = zod.object({
   "assignedRoles": zod.array(zod.object({
   "application": zod.enum(['qaqc', 'lessons', 'audit']),
   "roleId": zod.string().min(1)
-})).max(createMasterDataValueBodyMetadataOneAssignedRolesMax).optional().describe('Informational role assignments only; do not restrict visibility or grant permissions.')
+})).max(createMasterDataValueBodyMetadataOneAssignedRolesMax).optional().describe('Informational role assignments only; do not restrict visibility or grant permissions.'),
+  "auditTypeValues": zod.array(zod.string().min(1)).max(createMasterDataValueBodyMetadataOneAuditTypeValuesMax).optional().describe('Audit Type Master values associated with this master-data value.')
 }).and(zod.record(zod.string(), zod.unknown())).optional()
 })
 
 
 export const createMasterDataValueResponseMetadataOneAssignedRolesMax = 200;
+
+
+export const createMasterDataValueResponseMetadataOneAuditTypeValuesMax = 200;
 
 
 
@@ -2108,7 +2131,8 @@ export const CreateMasterDataValueResponse = zod.object({
   "assignedRoles": zod.array(zod.object({
   "application": zod.enum(['qaqc', 'lessons', 'audit']),
   "roleId": zod.string().min(1)
-})).max(createMasterDataValueResponseMetadataOneAssignedRolesMax).optional().describe('Informational role assignments only; do not restrict visibility or grant permissions.')
+})).max(createMasterDataValueResponseMetadataOneAssignedRolesMax).optional().describe('Informational role assignments only; do not restrict visibility or grant permissions.'),
+  "auditTypeValues": zod.array(zod.string().min(1)).max(createMasterDataValueResponseMetadataOneAuditTypeValuesMax).optional().describe('Audit Type Master values associated with this master-data value.')
 }).and(zod.record(zod.string(), zod.unknown()))
 })
 
@@ -2125,6 +2149,9 @@ export const UpdateMasterDataValueParams = zod.object({
 export const updateMasterDataValueBodyMetadataOneAssignedRolesMax = 200;
 
 
+export const updateMasterDataValueBodyMetadataOneAuditTypeValuesMax = 200;
+
+
 
 export const UpdateMasterDataValueBody = zod.object({
   "value": zod.string().min(1).optional(),
@@ -2136,12 +2163,16 @@ export const UpdateMasterDataValueBody = zod.object({
   "assignedRoles": zod.array(zod.object({
   "application": zod.enum(['qaqc', 'lessons', 'audit']),
   "roleId": zod.string().min(1)
-})).max(updateMasterDataValueBodyMetadataOneAssignedRolesMax).optional().describe('Informational role assignments only; do not restrict visibility or grant permissions.')
+})).max(updateMasterDataValueBodyMetadataOneAssignedRolesMax).optional().describe('Informational role assignments only; do not restrict visibility or grant permissions.'),
+  "auditTypeValues": zod.array(zod.string().min(1)).max(updateMasterDataValueBodyMetadataOneAuditTypeValuesMax).optional().describe('Audit Type Master values associated with this master-data value.')
 }).and(zod.record(zod.string(), zod.unknown())).optional()
 })
 
 
 export const updateMasterDataValueResponseMetadataOneAssignedRolesMax = 200;
+
+
+export const updateMasterDataValueResponseMetadataOneAuditTypeValuesMax = 200;
 
 
 
@@ -2157,7 +2188,8 @@ export const UpdateMasterDataValueResponse = zod.object({
   "assignedRoles": zod.array(zod.object({
   "application": zod.enum(['qaqc', 'lessons', 'audit']),
   "roleId": zod.string().min(1)
-})).max(updateMasterDataValueResponseMetadataOneAssignedRolesMax).optional().describe('Informational role assignments only; do not restrict visibility or grant permissions.')
+})).max(updateMasterDataValueResponseMetadataOneAssignedRolesMax).optional().describe('Informational role assignments only; do not restrict visibility or grant permissions.'),
+  "auditTypeValues": zod.array(zod.string().min(1)).max(updateMasterDataValueResponseMetadataOneAuditTypeValuesMax).optional().describe('Audit Type Master values associated with this master-data value.')
 }).and(zod.record(zod.string(), zod.unknown()))
 })
 

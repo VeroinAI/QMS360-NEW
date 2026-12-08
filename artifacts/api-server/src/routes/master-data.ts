@@ -18,12 +18,35 @@ import { requireAdmin, requireAuth } from "../middlewares/auth";
 import { asyncHandler, HttpError, writeAuditLog } from "../lib/workspace";
 import { masterDataGroupCodeAliases } from "../lib/lov";
 import { masterDataMetadata, masterDataRoleOptions } from "../lib/master-data-roles";
+import { activityAuditTypeValidationError } from "../lib/activity-audit-type-validation";
 
 const router: IRouter = Router();
 router.use(requireAuth);
 
 type Group = typeof masterDataGroups.$inferSelect;
 type Value = typeof masterDataValues.$inferSelect;
+
+async function validateActivityAuditTypes(
+  organizationId: string,
+  groupCode: string,
+  metadata: Record<string, unknown>,
+) {
+  if (groupCode.trim().toLowerCase() !== "activities") return;
+  const typeRows = await db.select({ value: masterDataValues.value }).from(masterDataValues)
+    .innerJoin(masterDataGroups, eq(masterDataGroups.id, masterDataValues.groupId))
+    .where(and(
+      eq(masterDataGroups.organizationId, organizationId),
+      sql`lower(${masterDataGroups.code}) = 'audit_types'`,
+      eq(masterDataGroups.status, "active"),
+      isNull(masterDataGroups.deletedAt),
+      eq(masterDataValues.organizationId, organizationId),
+      eq(masterDataValues.active, true),
+      eq(masterDataValues.status, "active"),
+      isNull(masterDataValues.deletedAt),
+    ));
+  const validationError = activityAuditTypeValidationError(metadata.auditTypeValues, typeRows.map(row => row.value));
+  if (validationError) throw new HttpError(422, validationError);
+}
 
 function valueResponse(row: Value) {
   return {
@@ -195,12 +218,16 @@ router.post("/platform/master-data/groups/:groupId/values", requireAdmin, asyncH
   const parsed = CreateMasterDataValueBody.safeParse(req.body);
   if (!parsed.success) throw new HttpError(422, parsed.error.issues[0]?.message ?? "Invalid master data value");
   const user = req.currentUser!;
-  const [group] = await db.select({ id: masterDataGroups.id, appScope: masterDataGroups.appScope }).from(masterDataGroups).where(and(
+  const [group] = await db.select({
+    id: masterDataGroups.id, appScope: masterDataGroups.appScope, code: masterDataGroups.code,
+  }).from(masterDataGroups).where(and(
     eq(masterDataGroups.id, String(req.params.groupId)),
     eq(masterDataGroups.organizationId, user.organizationId),
     isNull(masterDataGroups.deletedAt),
   )).limit(1);
   if (!group) throw new HttpError(404, "Master data group not found");
+  const metadata = await masterDataMetadata(user.organizationId, group.appScope, parsed.data.metadata);
+  await validateActivityAuditTypes(user.organizationId, group.code, metadata);
   const [duplicate] = await db.select({ id: masterDataValues.id }).from(masterDataValues).where(and(
     eq(masterDataValues.organizationId, user.organizationId),
     eq(masterDataValues.groupId, group.id),
@@ -212,7 +239,7 @@ router.post("/platform/master-data/groups/:groupId/values", requireAdmin, asyncH
     organizationId: user.organizationId,
     groupId: group.id,
     ...parsed.data,
-    metadata: await masterDataMetadata(user.organizationId, group.appScope, parsed.data.metadata),
+    metadata,
     label: parsed.data.label ?? parsed.data.value,
   }).returning();
   await auditAll({
@@ -232,11 +259,15 @@ router.put("/platform/master-data/values/:id", requireAdmin, asyncHandler(async 
     isNull(masterDataValues.deletedAt),
   )).limit(1);
   if (!before) throw new HttpError(404, "Master data value not found");
-  const [group] = await db.select({ appScope: masterDataGroups.appScope }).from(masterDataGroups).where(and(
+  const [group] = await db.select({ appScope: masterDataGroups.appScope, code: masterDataGroups.code }).from(masterDataGroups).where(and(
     eq(masterDataGroups.id, before.groupId), eq(masterDataGroups.organizationId, user.organizationId),
     isNull(masterDataGroups.deletedAt),
   ));
   if (!group) throw new HttpError(404, "Master data group not found");
+  const metadata = await masterDataMetadata(user.organizationId, group.appScope, parsed.data.metadata, before.metadata);
+  const editsActivityValue = parsed.data.value !== undefined || parsed.data.label !== undefined
+    || parsed.data.sortOrder !== undefined || parsed.data.metadata !== undefined;
+  if (editsActivityValue) await validateActivityAuditTypes(user.organizationId, group.code, metadata);
   if (parsed.data.value && parsed.data.value !== before.value) {
     const [duplicate] = await db.select({ id: masterDataValues.id }).from(masterDataValues).where(and(
       eq(masterDataValues.organizationId, user.organizationId),
@@ -246,7 +277,6 @@ router.put("/platform/master-data/values/:id", requireAdmin, asyncHandler(async 
     )).limit(1);
     if (duplicate) throw new HttpError(409, "Master data value already exists");
   }
-  const metadata = await masterDataMetadata(user.organizationId, group.appScope, parsed.data.metadata, before.metadata);
   const [updated] = await db.update(masterDataValues).set({ ...parsed.data, metadata, updatedAt: new Date() })
     .where(and(
       eq(masterDataValues.id, before.id),

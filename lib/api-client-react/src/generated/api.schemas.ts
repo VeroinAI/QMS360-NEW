@@ -998,6 +998,12 @@ export type MasterDataValueMetadata = { [key: string]: unknown } & {
      * @maxItems 200
      */
   assignedRoles?: MasterDataRoleAssignment[];
+  /**
+     * Audit Type Master values associated with this master-data value.
+     * @maxItems 200
+     * @items.minLength 1
+     */
+  auditTypeValues?: string[];
 };
 
 export interface MasterDataValue {

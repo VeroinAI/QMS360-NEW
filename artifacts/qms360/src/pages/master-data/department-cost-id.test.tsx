@@ -32,9 +32,24 @@ const record: MasterDataValue = {
   active: true, sortOrder: 0,
   metadata: { costId: '  001-CIV/A  ', assignedRoles: [], legacyNote: 'keep this' },
 };
+const activityRecord: MasterDataValue = {
+  id: 'activity-row', groupId: 'activities-group', value: 'Site inspection', label: 'Site inspection',
+  active: true, sortOrder: 0,
+  metadata: {
+    activityDefaultRemarks: 'Inspect the work area.',
+    auditTypeValues: ['Process Audit'],
+    assignedRoles: [{ application: 'audit', roleId: 'legacy-role' }],
+  },
+};
 const show = (groupCode = 'departments', value: MasterDataValue | null = record) =>
   renderToStaticMarkup(<ValueDialog groupId="department-group" groupCode={groupCode}
     groupScope="global" auditTypes={[]} value={value} close={() => {}} />);
+const showActivity = (value: MasterDataValue | null = activityRecord) =>
+  renderToStaticMarkup(<ValueDialog groupId="activities-group" groupCode="activities"
+    groupScope="audit" auditTypes={[
+      { value: 'Process Audit', label: 'Process Audit' },
+      { value: 'Product Audit', label: 'Product Audit' },
+    ]} value={value} close={() => {}} />);
 
 beforeEach(() => { vi.clearAllMocks(); mocks.save = undefined; });
 
@@ -66,5 +81,40 @@ describe('Department Master Cost ID', () => {
     mocks.save!();
     expect(mocks.update.mock.calls[0][0].data.metadata.costId).toBe('');
     expect(mocks.update.mock.calls[0][0].data.metadata.legacyNote).toBe('keep this');
+  });
+});
+
+describe('Activities Audit Type selection', () => {
+  it('replaces Assigned Roles with a required multi-select and keeps the activity remarks field', () => {
+    const html = showActivity();
+    expect(html).not.toContain('Assigned Roles (optional)');
+    expect(html).toContain('Applicable Audit Types');
+    expect(html).toContain('Select one or more Audit Types that use this activity.');
+    expect(html).toContain('Process Audit');
+    expect(html).toContain('Product Audit');
+    expect(html).toContain('Activities / Section Remarks');
+    expect(html).toContain('Inspect the work area.');
+  });
+
+  it('saves the selected types and preserves existing role metadata without exposing it', () => {
+    showActivity();
+    mocks.save!();
+    expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({
+      id: 'activity-row',
+      data: expect.objectContaining({
+        metadata: expect.objectContaining({
+          activityDefaultRemarks: 'Inspect the work area.',
+          auditTypeValues: ['Process Audit'],
+        }),
+      }),
+    }), expect.any(Object));
+    expect(mocks.update.mock.calls[0][0].data.metadata).not.toHaveProperty('assignedRoles');
+  });
+
+  it('blocks a new Activity value until at least one Audit Type is selected', () => {
+    showActivity(null);
+    mocks.save!();
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect(mocks.update).not.toHaveBeenCalled();
   });
 });

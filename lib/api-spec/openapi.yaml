@@ -3437,6 +3437,12 @@ components:
               maxItems: 200
               description: Informational role assignments only; do not restrict visibility or grant permissions.
               items: {$ref: "#/components/schemas/MasterDataRoleAssignment"}
+            auditTypeValues:
+              type: array
+              maxItems: 200
+              uniqueItems: true
+              description: Audit Type Master values associated with this master-data value.
+              items: {type: string, minLength: 1}
         - type: object
           additionalProperties: true
     MasterDataValue:
