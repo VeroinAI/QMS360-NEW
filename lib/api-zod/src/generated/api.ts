@@ -11319,7 +11319,7 @@ export const CreateAuditChecklistItemBody = zod.object({
   "question": zod.string().min(1).optional(),
   "description": zod.string().optional(),
   "auditFinding": zod.enum(['Minor NC', 'Moderate NC', 'Major NC', 'OFI', 'Not applicable', 'Good Practices']).optional(),
-  "riskLevel": zod.enum(['Low', 'Medium', 'High']),
+  "riskLevel": zod.union([zod.literal('Low'),zod.literal('Medium'),zod.literal('High'),zod.literal(null)]).nullable(),
   "evidenceIds": zod.array(zod.string()).optional()
 })
 

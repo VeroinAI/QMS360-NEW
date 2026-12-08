@@ -2268,6 +2268,7 @@ function Checklist({ auditId, initial = [], goodPracticeOnly = false, locked = f
   const [saving, setSaving] = useState(false);
   const [importing, setImporting] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const requiresRiskLevel = Boolean(editing || goodPracticeOnly);
   const uploadInput = useRef<HTMLInputElement>(null);
   const evidenceInput = useRef<HTMLInputElement>(null);
   const completedUploads = useRef(new Map<string, string>());
@@ -2344,7 +2345,7 @@ function Checklist({ auditId, initial = [], goodPracticeOnly = false, locked = f
       toast({ title: goodPracticeOnly ? "Clause and Audit Area are required" : "Clause, Audit Area and Audit Question are required", variant: "destructive" });
       return;
     }
-    if (!["Low", "Medium", "High"].includes(draft.riskLevel)) {
+    if (requiresRiskLevel && !["Low", "Medium", "High"].includes(draft.riskLevel)) {
       toast({ title: "Risk Level is required", description: "Select Low, Medium or High.", variant: "destructive" });
       return;
     }
@@ -2367,13 +2368,12 @@ function Checklist({ auditId, initial = [], goodPracticeOnly = false, locked = f
       const data = {
         clause: draft.clause.trim(), auditArea: draft.auditArea,
         ...(!goodPracticeOnly ? { question: draft.question.trim() } : {}),
-        riskLevel: draft.riskLevel as "Low" | "Medium" | "High",
         description: draft.description.trim(), auditFinding: goodPracticeOnly ? "Good Practices" as const : checklistFindings.find(value => value === draft.auditFinding),
         evidenceIds: [...new Set([...draft.evidenceIds, ...fileIds])],
       };
       const saved = editing
-        ? await editItem.mutateAsync({ id: auditId, itemId: editing.id, data })
-        : await addItem.mutateAsync({ id: auditId, data });
+        ? await editItem.mutateAsync({ id: auditId, itemId: editing.id, data: { ...data, riskLevel: draft.riskLevel as "Low" | "Medium" | "High" } })
+        : await addItem.mutateAsync({ id: auditId, data: { ...data, riskLevel: draft.riskLevel ? draft.riskLevel as "Low" | "Medium" | "High" : null } });
       qc.setQueryData(getGetAuditQueryKey(auditId), saved);
       void qc.invalidateQueries({ queryKey: getGetAuditQueryKey(auditId) });
       if (fileIds.length) void qc.invalidateQueries({ queryKey: ["/api/audit/evidence"] });
@@ -2466,7 +2466,7 @@ function Checklist({ auditId, initial = [], goodPracticeOnly = false, locked = f
           {!goodPracticeOnly && <div><Label htmlFor="checklist-question">Audit Question *</Label><Input id="checklist-question" value={draft.question} onChange={event => update("question", event.target.value)} placeholder="Enter the audit question"/></div>}
           <div><Label htmlFor="checklist-description">Description</Label><Textarea id="checklist-description" rows={4} value={draft.description} onChange={event => update("description", event.target.value)} placeholder="Description or findings"/></div>
           <div><Label>Audit Findings</Label>{goodPracticeOnly ? <p className="mt-1 text-sm">Good Practices</p> : <><Select value={draft.auditFinding} onValueChange={value => update("auditFinding", value)}><SelectTrigger><SelectValue placeholder="Select a finding (optional)"/></SelectTrigger><SelectContent>{findings.map(value => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent></Select>{draft.auditFinding && <button type="button" className="mt-1 text-xs text-muted-foreground underline" onClick={() => update("auditFinding", "")}>Clear selection</button>}</>}</div>
-          <div><Label htmlFor="checklist-risk-level">Risk Level *</Label><Select value={draft.riskLevel || undefined} onValueChange={value => update("riskLevel", value)}><SelectTrigger id="checklist-risk-level" data-testid="select-checklist-risk-level" aria-required="true"><SelectValue placeholder="Select risk level"/></SelectTrigger><SelectContent>{["Low", "Medium", "High"].map(value => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent></Select></div>
+          <div><Label htmlFor="checklist-risk-level">Risk Level{requiresRiskLevel ? " *" : ""}</Label><Select value={draft.riskLevel || undefined} onValueChange={value => update("riskLevel", value)}><SelectTrigger id="checklist-risk-level" data-testid="select-checklist-risk-level" aria-required={requiresRiskLevel}><SelectValue placeholder="Select risk level"/></SelectTrigger><SelectContent>{["Low", "Medium", "High"].map(value => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent></Select></div>
           <div className="space-y-2">
             <Label htmlFor="checklist-evidence">Evidence (optional — attach to this item)</Label>
             {draft.evidenceIds.map(id => <div key={id} className="flex items-center justify-between gap-2 text-sm">

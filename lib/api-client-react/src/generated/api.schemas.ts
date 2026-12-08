@@ -4232,6 +4232,47 @@ export interface AuditChecklistItemInput {
   evidenceIds?: string[];
 }
 
+export type AuditChecklistItemCreateInputAuditFinding = typeof AuditChecklistItemCreateInputAuditFinding[keyof typeof AuditChecklistItemCreateInputAuditFinding];
+
+
+export const AuditChecklistItemCreateInputAuditFinding = {
+  Minor_NC: 'Minor NC',
+  Moderate_NC: 'Moderate NC',
+  Major_NC: 'Major NC',
+  OFI: 'OFI',
+  Not_applicable: 'Not applicable',
+  Good_Practices: 'Good Practices',
+} as const;
+
+/**
+ * @nullable
+ */
+export type AuditChecklistItemCreateInputRiskLevel = typeof AuditChecklistItemCreateInputRiskLevel[keyof typeof AuditChecklistItemCreateInputRiskLevel] | null;
+
+
+export const AuditChecklistItemCreateInputRiskLevel = {
+  Low: 'Low',
+  Medium: 'Medium',
+  High: 'High',
+} as const;
+
+export interface AuditChecklistItemCreateInput {
+  /** @minLength 1 */
+  clause: string;
+  /**
+     * Value in the Audit Area master-data group
+     * @minLength 1
+     */
+  auditArea: string;
+  /** @minLength 1 */
+  question?: string;
+  description?: string;
+  auditFinding?: AuditChecklistItemCreateInputAuditFinding;
+  /** @nullable */
+  riskLevel: AuditChecklistItemCreateInputRiskLevel;
+  evidenceIds?: string[];
+}
+
 export type AuditChecklistImportItemAuditFinding = typeof AuditChecklistImportItemAuditFinding[keyof typeof AuditChecklistImportItemAuditFinding];
 
 

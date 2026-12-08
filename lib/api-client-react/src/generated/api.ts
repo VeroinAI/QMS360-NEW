@@ -40,6 +40,7 @@ import type {
   AuditBody,
   AuditCarNumberRangeInput,
   AuditChecklistImportItem,
+  AuditChecklistItemCreateInput,
   AuditChecklistItemInput,
   AuditDelegationTaskOption,
   AuditDocumentStatusInput,
@@ -24243,14 +24244,14 @@ export const getCreateAuditChecklistItemUrl = (id: string,) => {
  * @summary Append a checklist item
  */
 export const createAuditChecklistItem = async (id: string,
-    auditChecklistItemInput: AuditChecklistItemInput, options?: Parameters<typeof customFetch>[1]): Promise<Audit> => {
+    auditChecklistItemCreateInput: AuditChecklistItemCreateInput, options?: Parameters<typeof customFetch>[1]): Promise<Audit> => {
 
   return customFetch<Audit>(getCreateAuditChecklistItemUrl(id),
   {
     ...options,
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(auditChecklistItemInput)
+    body: JSON.stringify(auditChecklistItemCreateInput)
   }
 );}
 
@@ -24259,8 +24260,8 @@ export const createAuditChecklistItem = async (id: string,
 
 
 export const getCreateAuditChecklistItemMutationOptions = <TError = ErrorType<unknown>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAuditChecklistItem>>, TError,{id: string;data: BodyType<AuditChecklistItemInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof createAuditChecklistItem>>, TError,{id: string;data: BodyType<AuditChecklistItemInput>}, TContext> => {
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAuditChecklistItem>>, TError,{id: string;data: BodyType<AuditChecklistItemCreateInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createAuditChecklistItem>>, TError,{id: string;data: BodyType<AuditChecklistItemCreateInput>}, TContext> => {
 
 const mutationKey = ['createAuditChecklistItem'];
 const {mutation: mutationOptions, request: requestOptions} = options ?
@@ -24272,7 +24273,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createAuditChecklistItem>>, {id: string;data: BodyType<AuditChecklistItemInput>}> = (props) => {
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createAuditChecklistItem>>, {id: string;data: BodyType<AuditChecklistItemCreateInput>}> = (props) => {
           const {id,data} = props ?? {};
 
           return  createAuditChecklistItem(id,data,requestOptions)
@@ -24286,18 +24287,18 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type CreateAuditChecklistItemMutationResult = NonNullable<Awaited<ReturnType<typeof createAuditChecklistItem>>>
-    export type CreateAuditChecklistItemMutationBody = BodyType<AuditChecklistItemInput>
+    export type CreateAuditChecklistItemMutationBody = BodyType<AuditChecklistItemCreateInput>
     export type CreateAuditChecklistItemMutationError = ErrorType<unknown>
 
     /**
  * @summary Append a checklist item
  */
 export const useCreateAuditChecklistItem = <TError = ErrorType<unknown>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAuditChecklistItem>>, TError,{id: string;data: BodyType<AuditChecklistItemInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAuditChecklistItem>>, TError,{id: string;data: BodyType<AuditChecklistItemCreateInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
         Awaited<ReturnType<typeof createAuditChecklistItem>>,
         TError,
-        {id: string;data: BodyType<AuditChecklistItemInput>},
+        {id: string;data: BodyType<AuditChecklistItemCreateInput>},
         TContext
       > => {
       return useMutation(getCreateAuditChecklistItemMutationOptions(options));

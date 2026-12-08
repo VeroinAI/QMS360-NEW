@@ -397,7 +397,7 @@ describe("Audit checklist items", () => {
     const historical = { id: crypto.randomUUID(), clause: "Old", question: "Previous question", result: "Observation", notes: "Earlier notes", evidenceIds: ["legacy-proof"] };
     await db.update(audits).set({ checklistState: [historical] as any }).where(eq(audits.id, auditId));
     const path = `/audit/audits/${auditId}/checklist/items`;
-    const input = { clause: "9.2", auditArea: "Construction", question: "Are records complete?", description: "Evidence checked", auditFinding: "Moderate NC" };
+    const input = { clause: "9.2", auditArea: "Construction", question: "Are records complete?", description: "Evidence checked", auditFinding: "Moderate NC", riskLevel: null };
     const invalid = await api("POST", path, { token: admin.token, body: { ...input, auditArea: "Not in master data" } });
     expect(invalid.status).toBe(422);
     const blank = await api("POST", path, { token: admin.token, body: { ...input, clause: " " } });
@@ -413,7 +413,7 @@ describe("Audit checklist items", () => {
     expect(added.status).toBe(201);
     expect(added.json.checklist).toEqual([
       historical,
-      expect.objectContaining({ clause: "9.2", auditArea: "Construction", question: input.question, description: input.description, auditFinding: "Moderate NC", evidenceIds: [] }),
+      expect.objectContaining({ clause: "9.2", auditArea: "Construction", question: input.question, description: input.description, auditFinding: "Moderate NC", riskLevel: null, evidenceIds: [] }),
     ]);
     const another = await api("POST", path, { token: admin.token, body: { ...input, question: "Second question?", auditFinding: undefined } });
     expect(another.status).toBe(201);
@@ -429,15 +429,15 @@ describe("Audit checklist items", () => {
     const original = before.json.checklist;
     const selected = original[1];
     const invalidEdit = await api("PUT", `${path}/items/${selected.id}`, { token: admin.token, body: {
-      clause: "10", auditArea: "Not configured", question: "Updated?",
+      clause: "10", auditArea: "Not configured", question: "Updated?", riskLevel: "Low",
     } });
     expect(invalidEdit.status).toBe(422);
     const missing = await api("PUT", `${path}/items/${crypto.randomUUID()}`, { token: admin.token, body: {
-      clause: "10", auditArea: "QMS", question: "Updated?",
+      clause: "10", auditArea: "QMS", question: "Updated?", riskLevel: "Low",
     } });
     expect(missing.status).toBe(404);
     const changed = await api("PUT", `${path}/items/${selected.id}`, { token: admin.token, body: {
-      clause: "10", auditArea: "QMS", question: "Updated?", description: "", auditFinding: "OFI",
+      clause: "10", auditArea: "QMS", question: "Updated?", description: "", auditFinding: "OFI", riskLevel: "Low",
     } });
     expect(changed.status).toBe(200);
     expect(changed.json.checklist).toHaveLength(original.length);
@@ -653,17 +653,18 @@ describe("Audit meeting attendee selection", () => {
     const auditReloaded = await api("GET", `/audit/audits/${auditId}`, { token: admin.token });
     expect(auditReloaded.json.checklist.at(-1)).toEqual(expect.objectContaining({ id: addedItem.id, actionTakerId: member.id }));
     const checklistFinding = await api("POST", `/audit/audits/${auditId}/checklist/items`, { token: admin.token, body: {
-      clause: "8.1", auditArea: "QMS", question: "Are controls current?", auditFinding: "OFI",
+      clause: "8.1", auditArea: "QMS", question: "Are controls current?", auditFinding: "OFI", riskLevel: null,
     } });
     expect(checklistFinding.status).toBe(201);
     const checklistId = checklistFinding.json.checklist.at(-1).id;
+    expect(checklistFinding.json.checklist.at(-1).riskLevel).toBeNull();
     const checklistAssigned = await api("PATCH", `${findingPath}/${checklistId}/action-taker`, { token: admin.token, body: { actionTakerId: attendee!.id } });
     expect(checklistAssigned.status).toBe(200);
     const editedChecklist = await api("PUT", `/audit/audits/${auditId}/checklist/items/${checklistId}`, { token: admin.token, body: {
-      clause: "8.1", auditArea: "QMS", question: "Are controls current?", description: "Updated on checklist", auditFinding: "OFI",
+      clause: "8.1", auditArea: "QMS", question: "Are controls current?", description: "Updated on checklist", auditFinding: "OFI", riskLevel: "Low",
     } });
     expect(editedChecklist.status).toBe(200);
-    expect(editedChecklist.json.checklist.at(-1)).toEqual(expect.objectContaining({ id: checklistId, description: "Updated on checklist", actionTakerId: attendee!.id }));
+    expect(editedChecklist.json.checklist.at(-1)).toEqual(expect.objectContaining({ id: checklistId, description: "Updated on checklist", riskLevel: "Low", actionTakerId: attendee!.id }));
     const [stored] = await db.select({ checklistState: audits.checklistState }).from(audits).where(eq(audits.id, auditId));
     const legacyId = crypto.randomUUID();
     await db.update(audits).set({ checklistState: [...stored!.checklistState as any[], {
@@ -985,7 +986,7 @@ describe("Audit evidence for projectless Process audits", () => {
       const confirmed = await api("PUT", `/audit/evidence/${intent.json.id}/confirm`, { token: admin.token });
       expect(confirmed.status).toBe(200);
       const linked = await api("POST", `/audit/audits/${recordId}/checklist/items`, { token: admin.token, body: {
-        clause: "9.2", auditArea: "Construction", question: "Evidence attached", evidenceIds: [intent.json.id],
+        clause: "9.2", auditArea: "Construction", question: "Evidence attached", evidenceIds: [intent.json.id], riskLevel: null,
       } });
       expect(linked.status).toBe(201);
       expect(linked.json.checklist).toEqual(expect.arrayContaining([expect.objectContaining({ evidenceIds: [intent.json.id] })]));

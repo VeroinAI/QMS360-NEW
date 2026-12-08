@@ -137,3 +137,4 @@
 - [CSAT project team](csat-project-team-policy.md) — resolve Project Master roles through active QA/QC assignments for all three team fields, not legacy direct-user settings.
 - [QMS Audit user labels](qms-audit-user-labels.md) — show user names with email in parentheses on Audit screens and selectors; keep exported documents unchanged.
 - [Live Audit date validation](audit-live-date-validation.md) — show date order and parent-range errors during entry, while retaining save-time validation.
+- [Audit Checklist Risk Level](audit-checklist-risk-level.md) — Risk Level is optional only for standard New Checklist Item; keep it required when editing or creating Good Practices.
