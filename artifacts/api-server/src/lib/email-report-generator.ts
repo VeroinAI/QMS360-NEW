@@ -10,6 +10,14 @@ import { withOrganizationDateFormat } from "./date-format";
 
 export type EmailReportRequest = { selection: string; eventType: string; entityId: string };
 
+const PPTX_LAYOUT_AUDIT_EMAIL_PDF_EVENTS = new Set([
+  "audit.audit.complete",
+  "audit.audit.approve_report",
+  "audit.audit.send_back_report",
+]);
+export const usesPptxLayoutForAuditEmailPdf = (eventType: string) =>
+  PPTX_LAYOUT_AUDIT_EMAIL_PDF_EVENTS.has(eventType);
+
 export function selectAdditionalDocumentEvidence(files: any[], checklistState: unknown): any[] {
   const checklistIds = new Set(
     (Array.isArray(checklistState) ? checklistState : [])
@@ -116,6 +124,9 @@ export async function generateEmailReport(
     }
     const audit = await import("../routes/audit");
     if (request.selection === "audit_checklist_xlsx") return audit.auditChecklistEmailXlsx(organizationId, request.entityId);
+    if (request.selection === "audit_report_pdf" && usesPptxLayoutForAuditEmailPdf(request.eventType)) {
+      return audit.auditExecutionEmailPowerPointPdf(organizationId, request.entityId);
+    }
     if (attendance) return audit.auditAttendanceRegisterDocx(organizationId, request.entityId);
     if (request.selection === "audit_plan_pdf") return audit.auditPlanEmailPdf(organizationId, request.entityId);
     if (request.selection === "audit_schedule_pdf") return audit.auditScheduleEmailPdf(organizationId, request.entityId);

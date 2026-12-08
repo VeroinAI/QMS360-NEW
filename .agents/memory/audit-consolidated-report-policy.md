@@ -284,3 +284,15 @@ slide. A mapped but empty Plan selection must remain missing, not show stale dat
 
 **How to apply:** Keep these overrides PowerPoint-only, preserve full content on
 continuations and leave PDF/JSON, saved records and unrelated slides unchanged.
+
+For the Audit email events `audit.audit.complete`, `audit.audit.approve_report`,
+and `audit.audit.send_back_report`, the “Completed Audit report (PDF)” attachment
+must use the same PowerPoint report output and convert that deck to PDF. Keep the
+workspace's direct PDF download and the `audit.audit.approved_final` email PDF on
+their existing PDF renderer unless the user asks to change them.
+
+**Why:** The user requested the PowerPoint report's data, layout and colors in
+email as a PDF, while limiting the replacement to the three named email events.
+
+**How to apply:** Reuse the PowerPoint report generation path before PDF
+conversion; do not create a second visual mapping or broaden the event scope.

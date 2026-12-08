@@ -89,6 +89,7 @@ import { auditIsComplete, buildConsolidatedAuditReport } from "../lib/audit-cons
 import { AUDIT_PPTX_MIME, renderConsolidatedAuditPptx } from "../lib/audit-consolidated-pptx";
 import { auditPptxReportLayout } from "../lib/audit-pptx-report-layout";
 import { buildAuditChecklistXlsx } from "../lib/audit-checklist-xlsx";
+import { convertPptxToPdf } from "../lib/pptx-to-pdf";
 import { findingCreationDates } from "../lib/audit-photo-finding-metadata";
 import { renderConsolidatedAuditPdf } from "../lib/audit-consolidated-pdf";
 import { auditReportDetailsErrors, type AuditReportDetailsData } from "@workspace/field-controls";
@@ -5306,6 +5307,13 @@ export async function auditExecutionEmailReport(orgId: string, id: string, forma
     skipPriorityActions: true, reportLayout: report.pptxLayout });
   return bytes;
 }
+
+/** Email-only PDF: preserve the exact current PowerPoint report design. */
+export async function auditExecutionEmailPowerPointPdf(orgId: string, id: string) {
+  const pptx = await auditExecutionEmailReport(orgId, id, "pptx");
+  return convertPptxToPdf(Buffer.from(pptx));
+}
+
 router.get("/audits/:id/report/pdf", asyncHandler(async (req, res) => {
   const bytes = await auditExecutionEmailPdf(actor(req).organizationId, String(req.params.id));
   res.setHeader("Content-Type", "application/pdf");

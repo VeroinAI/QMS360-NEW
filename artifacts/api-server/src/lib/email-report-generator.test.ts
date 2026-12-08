@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { selectAdditionalDocumentEvidence } from "./email-report-generator";
+import { selectAdditionalDocumentEvidence, usesPptxLayoutForAuditEmailPdf } from "./email-report-generator";
 
 describe("Additional Documents email selection", () => {
   it("includes every stored Attachment-tile file and excludes Checklist evidence", () => {
@@ -18,5 +18,12 @@ describe("Additional Documents email selection", () => {
 
   it("allows an audit with no Additional Documents files", () => {
     expect(selectAdditionalDocumentEvidence([], [])).toEqual([]);
+  });
+
+  it("uses the PowerPoint layout only for the three requested email events", () => {
+    expect(["audit.audit.complete", "audit.audit.approve_report", "audit.audit.send_back_report"]
+      .every(usesPptxLayoutForAuditEmailPdf)).toBe(true);
+    expect(usesPptxLayoutForAuditEmailPdf("audit.audit.approved_final")).toBe(false);
+    expect(usesPptxLayoutForAuditEmailPdf("audit.audit_plan.approved_final")).toBe(false);
   });
 });
