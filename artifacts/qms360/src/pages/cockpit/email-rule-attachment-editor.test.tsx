@@ -19,6 +19,15 @@ describe('Email Rule report attachment selector', () => {
     expect(html).toContain('Completed Audit report (PDF), Completed Audit report (PowerPoint), Attendance Register (Word)');
     expect(html).not.toContain('Lesson Learned form');
   });
+  it.each(['complete', 'approve_report', 'send_back_report'])('offers checklist and Additional Documents files for %s', action => {
+    const html = render(`audit.audit.${action}`, ['audit_checklist_xlsx', 'audit_additional_documents']);
+    expect(html).toContain('Audit Checklist (Excel), Additional Documents Attachment');
+  });
+  it('does not offer the new checklist or Additional Documents files after final approval', () => {
+    const html = render('audit.audit.approved_final');
+    expect(html).not.toContain('Audit Checklist (Excel)');
+    expect(html).not.toContain('Additional Documents Attachment');
+  });
   it('shows No attachment when the selection is empty', () => {
     expect(render('audit.audit.complete')).toContain('No attachment');
   });
@@ -39,7 +48,7 @@ describe('Email Rule report attachment selector', () => {
   });
   it('does not offer reports from other modules or unsupported events', () => {
     const html = render('qaqc.workspace_role.update');
-    expect(html).toContain('no standalone report');
+    expect(html).toContain('no standalone attachment');
     expect(html).not.toContain('value="lesson_pdf"');
     expect(html).not.toContain('value="audit_report_pptx"');
   });

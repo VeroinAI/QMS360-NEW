@@ -164,34 +164,36 @@ export async function processClaimedEmail(database: Database, row: typeof outbou
     : undefined;
   let result: EmailDeliveryResult;
   try {
-    // Persist each generated report before starting the next, so a failed report
-    // or SMTP retry reuses completed private snapshots and never sends a partial set.
+    // Persist each generated selection before starting the next, so SMTP retries
+    // reuse private snapshots and a failed multi-file selection is never partial.
     while (Array.isArray(row.context.emailReportRequests) && row.context.emailReportRequests.length) {
       const requests = row.context.emailReportRequests as EmailReportRequest[];
       const { generateEmailReport } = await import("./email-report-generator");
-      const attachment = await generateEmailReport(row.organizationId, requests[0]!);
+      const generated = await generateEmailReport(row.organizationId, requests[0]!);
+      const attachments = Array.isArray(generated) ? generated : [generated];
       const context = { ...row.context,
-        emailAttachments: [...(row.context.emailAttachments as EmailReportAttachment[] ?? []), attachment],
+        emailAttachments: [...(row.context.emailAttachments as EmailReportAttachment[] ?? []), ...attachments],
         emailReportRequests: requests.slice(1),
       };
       try {
         await database.update(outboundEmails).set({ context, updatedAt: new Date() })
           .where(and(eq(outboundEmails.id, row.id), eq(outboundEmails.organizationId, row.organizationId)));
       } catch (error) {
-        await removeEmailPdfAttachment(row.organizationId, attachment.objectPath);
+        await Promise.allSettled(attachments.map(attachment => removeEmailPdfAttachment(row.organizationId, attachment.objectPath)));
         throw error;
       }
       row.context = context;
     }
     if (row.context.emailReportRequest && !row.context.emailAttachments) {
       const { generateEmailReport } = await import("./email-report-generator");
-      const attachment = await generateEmailReport(row.organizationId, row.context.emailReportRequest as EmailReportRequest);
-      const context = { ...row.context, emailAttachments: [attachment] };
+      const generated = await generateEmailReport(row.organizationId, row.context.emailReportRequest as EmailReportRequest);
+      const attachments = Array.isArray(generated) ? generated : [generated];
+      const context = { ...row.context, emailAttachments: attachments };
       try {
         await database.update(outboundEmails).set({ context, updatedAt: new Date() })
           .where(and(eq(outboundEmails.id, row.id), eq(outboundEmails.organizationId, row.organizationId)));
       } catch (error) {
-        await removeEmailPdfAttachment(row.organizationId, attachment.objectPath);
+        await Promise.allSettled(attachments.map(attachment => removeEmailPdfAttachment(row.organizationId, attachment.objectPath)));
         throw error;
       }
       row.context = context;
@@ -214,7 +216,7 @@ export async function processClaimedEmail(database: Database, row: typeof outbou
   } catch (error) {
     // Never send an incomplete email when its selected report cannot be built.
     result = { attempted: true, sent: 0, failed: 1, failedRecipients: queuedToRecipients(row),
-      error: `Report attachment / email preparation failed: ${error instanceof Error ? error.message : String(error)}` };
+      error: `Selected attachment / email preparation failed: ${error instanceof Error ? error.message : String(error)}` };
   }
   const attemptCount = row.attemptCount + 1;
   const succeeded = result.attempted && result.failed === 0;

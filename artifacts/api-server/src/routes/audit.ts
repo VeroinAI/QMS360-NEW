@@ -88,6 +88,7 @@ import { requireFindingPriorityAction } from "@workspace/field-controls";
 import { auditIsComplete, buildConsolidatedAuditReport } from "../lib/audit-consolidated-report";
 import { AUDIT_PPTX_MIME, renderConsolidatedAuditPptx } from "../lib/audit-consolidated-pptx";
 import { auditPptxReportLayout } from "../lib/audit-pptx-report-layout";
+import { buildAuditChecklistXlsx } from "../lib/audit-checklist-xlsx";
 import { findingCreationDates } from "../lib/audit-photo-finding-metadata";
 import { renderConsolidatedAuditPdf } from "../lib/audit-consolidated-pdf";
 import { auditReportDetailsErrors, type AuditReportDetailsData } from "@workspace/field-controls";
@@ -5202,6 +5203,26 @@ router.get("/audits/:id/report/pptx", asyncHandler(async (req, res) => {
   res.setHeader("Content-Disposition", `attachment; filename="audit-report-${req.params.id}.pptx"`);
   res.send(bytes);
 }));
+
+export async function auditChecklistEmailXlsx(orgId: string, id: string) {
+  const [audit] = await db.select().from(audits).where(and(
+    active(audits, orgId), eq(audits.id, id),
+  )).limit(1);
+  if (!audit) throw new HttpError(404, "Audit not found in the event organization");
+  const areaRows = await auditAreaLabelsQuery(db, orgId);
+  const labels = new Map(areaRows.map(row => [row.value, row.label]));
+  const metadata = auditMeta(audit);
+  const checklist = Array.isArray(audit.checklistState) ? audit.checklistState : [];
+  const findings = await db.select().from(auditFindings).where(and(active(auditFindings, orgId), eq(auditFindings.auditId, id)));
+  const findingByChecklistId = new Map(findings
+    .map(finding => [(finding.evidence as AnyRow)?.sourceChecklistItemId, finding] as const)
+    .filter(([itemId]) => typeof itemId === "string"));
+  const rows = checklist.map((item: AnyRow) => ({
+    ...item,
+    findingDate: findingDateValue(item, findingByChecklistId.get(item.id)) ?? item.findingDate,
+  }));
+  return buildAuditChecklistXlsx(metadata.title || audit.referenceNumber, rows, labels);
+}
 
 export async function auditExecutionEmailReport(orgId: string, id: string, format: "pdf" | "pptx") {
   if (format === "pdf") return auditExecutionEmailPdf(orgId, id);

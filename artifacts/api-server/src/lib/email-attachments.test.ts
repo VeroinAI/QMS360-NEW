@@ -9,7 +9,9 @@ const { storeObject, getObject, removeObject } = vi.hoisted(() => ({
 
 vi.mock("./objectStorage", () => ({ storeObject, getObject, removeObject }));
 
-import { loadEmailPdfAttachments, removeEmailPdfAttachment, storeEmailPdfAttachment, storeEmailReportAttachment } from "./email-attachments";
+import {
+  loadEmailPdfAttachments, removeEmailPdfAttachment, storeEmailEvidenceAttachment, storeEmailPdfAttachment, storeEmailReportAttachment,
+} from "./email-attachments";
 
 describe("email PDF attachments", () => {
   beforeEach(() => {
@@ -46,6 +48,38 @@ describe("email PDF attachments", () => {
     expect(removeObject).toHaveBeenCalledWith(metadata.objectPath);
     await expect(loadEmailPdfAttachments("another-org", [metadata])).rejects.toThrow("invalid private object path");
     await expect(storeEmailReportAttachment("org", "audit", Buffer.from("%PDF-1.7\nwrong type"), "pptx")).rejects.toThrow("PPTX");
+  });
+
+  it("stores, loads and cleans up the Audit Checklist XLSX report", async () => {
+    const mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    const bytes = Buffer.from([0x50, 0x4b, 0x03, 0x04, 1, 2, 3, 4]);
+    const metadata = await storeEmailReportAttachment("org", "audit-checklist", bytes, "xlsx");
+    expect(metadata).toMatchObject({ filename: "audit-checklist.xlsx", contentType: mime });
+    getObject.mockResolvedValueOnce(new Response(bytes, { headers: { "content-type": mime, "content-length": String(bytes.length) } }));
+    expect((await loadEmailPdfAttachments("org", [metadata]))[0]).toMatchObject({
+      filename: "audit-checklist.xlsx", contentType: mime, content: bytes,
+    });
+    await removeEmailPdfAttachment("org", metadata.objectPath);
+    expect(removeObject).toHaveBeenCalledWith(metadata.objectPath);
+  });
+
+  it("snapshots a source file as an independent email attachment", async () => {
+    const bytes = Buffer.from("audit evidence");
+    const metadata = await storeEmailEvidenceAttachment("org", "audit-id", "evidence.txt", "text/plain", bytes);
+    expect(metadata).toMatchObject({
+      filename: "evidence.txt", contentType: "text/plain", sizeBytes: bytes.length,
+      objectPath: expect.stringMatching(/\.file$/),
+    });
+    getObject.mockResolvedValueOnce(new Response(bytes, {
+      headers: { "content-type": "text/plain", "content-length": String(bytes.length) },
+    }));
+    expect((await loadEmailPdfAttachments("org", [metadata]))[0]).toEqual({
+      filename: "evidence.txt", contentType: "text/plain", content: bytes,
+    });
+    await removeEmailPdfAttachment("org", metadata.objectPath);
+    expect(removeObject).toHaveBeenCalledWith(metadata.objectPath);
+    await expect(storeEmailEvidenceAttachment("org", "audit-id", "bad.exe", "application/x-msdownload", bytes))
+      .rejects.toThrow("unsupported");
   });
 
   it("rejects non-PDF and oversized bytes before storage", async () => {
