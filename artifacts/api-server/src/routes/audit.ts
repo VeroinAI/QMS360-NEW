@@ -105,6 +105,7 @@ import { CAR_WORD_MIME, renderCarWordReport } from "../lib/car-word-report";
 import { ATTENDANCE_REGISTER_MIME, attendanceIdentities, isAttendanceUserId, renderAuditAttendanceRegister } from "../lib/audit-attendance-register";
 
 import { captureCarSignature, checklistSignatureStatus } from "../lib/car-signature-evidence";
+import { draftAuditConclusion, AiUnavailableError } from "../lib/ai";
 
 const router = Router();
 const requireAuditAdmin = requireAppAdmin("audit");
@@ -3394,6 +3395,135 @@ router.put("/audits/:id/report-details", asyncHandler(async (req, res) => {
   });
   await auditLog(req, "update_report_details", "audit", row.id, before, row);
   res.json(auditDto(row, true));
+}));
+router.post("/audits/:id/report-details/ai-summary", asyncHandler(async (req, res) => {
+  const input = body<{ existingConclusion: string }>(Api.GenerateAuditConclusionSummaryBody, req);
+  const organizationId = actor(req).organizationId;
+  const [audit] = await db.select().from(audits).where(and(active(audits, organizationId), eq(audits.id, String(req.params.id))));
+  if (!audit) throw new HttpError(404, "Audit not found");
+  await assertAuditRecordAccess(req, "audit", audit.id);
+  const proposedDetails = { values: { overallConclusion: input.existingConclusion }, rows: {} };
+  await assertFieldAccess(req, "audit", "audit-execution", {
+    mode: "update", current: auditDto(audit), body: { reportDetails: proposedDetails },
+  });
+  await assertFieldControls(req, "audit", "audit-execution", {
+    mode: "update", current: auditDto(audit), body: { reportDetails: proposedDetails },
+  });
+
+  const [plan] = audit.auditPlanId ? await db.select().from(auditPlans).where(and(
+    active(auditPlans, organizationId), eq(auditPlans.id, audit.auditPlanId),
+  )) : [];
+  const [schedule] = plan?.auditScheduleId ? await db.select().from(auditSchedules).where(and(
+    active(auditSchedules, organizationId), eq(auditSchedules.id, plan.auditScheduleId),
+  )) : [];
+  const [project] = audit.projectId ? await db.select({ name: projects.name }).from(projects).where(and(
+    active(projects, organizationId), eq(projects.id, audit.projectId),
+  )) : [];
+  const findings = await db.select().from(auditFindings).where(and(
+    active(auditFindings, organizationId), eq(auditFindings.auditId, audit.id),
+  )).orderBy(desc(auditFindings.updatedAt));
+  const cars = findings.length ? await db.select().from(correctiveActionReports).where(and(
+    active(correctiveActionReports, organizationId),
+    inArray(correctiveActionReports.auditFindingId, findings.map(finding => finding.id)),
+  )) : [];
+  const auditMetadata = auditMeta(audit);
+  const planData = plan ? planMeta(plan) : {};
+  const scheduleData = schedule ? scheduleMeta(schedule) : {};
+  const text = (value: unknown, maxLength = 1200) =>
+    typeof value === "string" ? value.trim().slice(0, maxLength) : "";
+  const list = (value: unknown) => Array.isArray(value)
+    ? value.map(item => text(item, 250)).filter(Boolean).slice(0, 20) : [];
+  const checklistItems = (Array.isArray(audit.checklistState) ? audit.checklistState : [])
+    .filter((item: AnyRow) => item && typeof item === "object")
+    .map((item: AnyRow) => ({
+      clause: text(item.clause, 250),
+      auditArea: text(item.auditArea, 250),
+      question: text(item.question, 1000),
+      description: text(item.description, 1200),
+      result: text(item.auditFinding ?? item.result, 250),
+    }))
+    .filter(item => Object.values(item).some(Boolean));
+  const checklist = checklistItems.filter(item => item.result || item.description).slice(0, 40);
+  const countBy = (values: string[]) => values.reduce<Record<string, number>>((counts, value) => {
+    const key = value.trim() || "Unspecified";
+    counts[key] = (counts[key] ?? 0) + 1;
+    return counts;
+  }, {});
+  const findingTotals = countBy(findings.map(finding => `${finding.classification} / ${finding.status}`));
+  const checklistResultTotals = countBy(checklistItems.map(item => item.result).filter(Boolean));
+  const carStatusTotals = countBy(cars.map(car => car.workflowState));
+  const findingById = new Map(findings.map(finding => [finding.id, finding]));
+
+  try {
+    res.json(await draftAuditConclusion({
+      organizationId,
+      actorId: actor(req).id,
+      existingConclusion: input.existingConclusion,
+      evidence: {
+        audit: {
+          title: text(auditMetadata.title ?? audit.referenceNumber, 250),
+          referenceNumber: text(audit.referenceNumber, 120),
+          status: auditIsComplete(audit.workflowState) ? "Complete" : text(audit.workflowState, 100),
+          projectName: text(project?.name, 250),
+          auditTypes: list(scheduleData.auditTypes?.length ? scheduleData.auditTypes : planData.auditTypes),
+          category: text(scheduleData.auditCategory, 250),
+          location: text(scheduleData.location, 250),
+          startDate: text(scheduleData.plannedStartDate ?? planData.startDateTime, 100),
+          endDate: text(scheduleData.plannedEndDate ?? planData.endDateTime, 100),
+        },
+        plan: {
+          objective: text(planData.objectives, 2000),
+          description: text(planData.description, 2000),
+          scope: text(plan?.scope ?? planData.qaqcScope, 2000),
+          criteria: list(planData.auditCriteria?.length ? planData.auditCriteria : plan?.criteria),
+          methods: list(planData.auditMethods),
+          activities: (planData.activities ?? []).slice(0, 30).map(activity => ({
+            section: text(activity.section, 250), remarks: text(activity.remarks, 800),
+          })),
+        },
+        checklist: {
+          totalItems: checklistItems.length,
+          resultTotals: checklistResultTotals,
+          representativeItems: checklist,
+        },
+        findings: {
+          totalsByClassificationAndStatus: findingTotals,
+          representativeFindings: findings.slice(0, 40).map(finding => ({
+            description: text(finding.description, 1200),
+            clause: text(finding.evidence?.clause, 250),
+            classification: text(finding.classification, 250),
+            priority: text(finding.priority, 250),
+            riskLevel: text(finding.riskLevel, 250),
+            responsibleDepartment: text(finding.responsibleDepartment, 250),
+            status: text(finding.status, 100),
+          })),
+        },
+        correctiveActions: {
+          statusTotals: carStatusTotals,
+          representativeActions: cars.slice(0, 40).map(car => ({
+            finding: text(findingById.get(car.auditFindingId)?.description, 500),
+            rootCause: text(car.rootCause, 1000),
+            correction: text(car.correction, 1000),
+            correctiveAction: text(car.correctiveAction, 1000),
+            status: text(car.workflowState, 100),
+          })),
+        },
+        meetingMinutes: {
+          opening: text(auditMetadata.openingMeeting?.minutes, 2000),
+          closing: text(auditMetadata.closingMeeting?.minutes, 2000),
+        },
+        otherSavedConclusions: {
+          headline: text(auditMetadata.reportDetails?.values?.headlineConclusion, 1500),
+          objectivesAchieved: text(auditMetadata.reportDetails?.values?.objectivesAchieved, 1500),
+          effectiveness: text(auditMetadata.reportDetails?.values?.effectivenessConclusion, 1500),
+          keyMessages: text(auditMetadata.reportDetails?.values?.keyMessages, 1500),
+        },
+      },
+    }));
+  } catch (error) {
+    if (error instanceof AiUnavailableError) throw new HttpError(503, error.message);
+    throw error;
+  }
 }));
 router.put("/audits/:id", asyncHandler(async (req, res) => {
   const data = body<AnyRow>(Api.UpdateAuditBody, req);

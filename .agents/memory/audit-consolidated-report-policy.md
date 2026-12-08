@@ -296,3 +296,15 @@ email as a PDF, while limiting the replacement to the three named email events.
 
 **How to apply:** Reuse the PowerPoint report generation path before PDF
 conversion; do not create a second visual mapping or broaden the event scope.
+
+The Audit Report Details AI summary is a draft for the Overall conclusion field.
+Generate it from authorized saved audit data plus the field's current client value,
+including unsaved edits. Keep it editable and do not save it automatically.
+
+**Why:** The user asked AI to consider text already entered in Overall conclusion
+alongside other audit information, while retaining manual control of the final text.
+
+**How to apply:** Pass only the current conclusion from the client; load all other
+evidence server-side within the current audit's organization and access scope.
+Treat narrative input as untrusted, avoid unsupported compliance/effectiveness
+claims, and persist the final text only through Save Report Details.

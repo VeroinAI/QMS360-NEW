@@ -11209,6 +11209,30 @@ export const SaveAuditReportDetailsResponse = zod.object({
 
 
 /**
+ * @summary Generate an editable AI draft for the Audit overall conclusion
+ */
+export const GenerateAuditConclusionSummaryParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const generateAuditConclusionSummaryBodyExistingConclusionMax = 10000;
+
+
+
+export const GenerateAuditConclusionSummaryBody = zod.object({
+  "existingConclusion": zod.string().max(generateAuditConclusionSummaryBodyExistingConclusionMax).describe('Current editable conclusion text')
+})
+
+export const generateAuditConclusionSummaryResponseSummaryMax = 10000;
+
+
+
+export const GenerateAuditConclusionSummaryResponse = zod.object({
+  "summary": zod.string().min(1).max(generateAuditConclusionSummaryResponseSummaryMax)
+})
+
+
+/**
  * @summary Download the Word attendance register for an individual audit
  */
 export const DownloadAuditAttendanceRegisterParams = zod.object({
@@ -16433,7 +16457,7 @@ export const ListEmailRulesResponseItem = zod.object({
   "subjectTemplate": zod.string().max(listEmailRulesResponseRecipientConfigSubjectTemplateMax).optional(),
   "bodyTemplate": zod.string().max(listEmailRulesResponseRecipientConfigBodyTemplateMax).optional(),
   "reportAttachment": zod.union([zod.literal(null),zod.literal('lesson_pdf'),zod.literal('qaqc_report_pdf'),zod.literal('qaqc_dashboard_pdf'),zod.literal('audit_schedule_pdf'),zod.literal('audit_plan_pdf'),zod.literal('audit_report_pdf'),zod.literal('audit_report_pptx'),zod.literal('audit_attendance_register_docx')]).nullish().describe('Legacy single report selection. Used only when reportAttachments is omitted.'),
-  "reportAttachments": zod.array(zod.enum(['lesson_pdf', 'qaqc_report_pdf', 'qaqc_dashboard_pdf', 'audit_schedule_pdf', 'audit_plan_pdf', 'audit_report_pdf', 'audit_report_pptx', 'audit_attendance_register_docx'])).max(listEmailRulesResponseRecipientConfigReportAttachmentsMax).optional().describe('Event-specific generated reports to attach together. An empty array means no attachments and overrides the legacy single selection.'),
+  "reportAttachments": zod.array(zod.enum(['lesson_pdf', 'qaqc_report_pdf', 'qaqc_dashboard_pdf', 'audit_schedule_pdf', 'audit_plan_pdf', 'audit_report_pdf', 'audit_report_pptx', 'audit_attendance_register_docx', 'audit_checklist_xlsx', 'audit_additional_documents'])).max(listEmailRulesResponseRecipientConfigReportAttachmentsMax).optional().describe('Event-specific generated reports to attach together. An empty array means no attachments and overrides the legacy single selection.'),
   "bodyRichText": zod.record(zod.string(), zod.unknown()).nullish().describe('Validated rich email body document, supporting paragraphs, bold, italic, underline and hex text colors. Plain bodyTemplate is derived from this document.')
 }).optional(),
   "receiverUserId": zod.string().nullish(),
@@ -16501,7 +16525,7 @@ export const CreateEmailRuleBody = zod.object({
   "subjectTemplate": zod.string().max(createEmailRuleBodyRecipientConfigSubjectTemplateMax).optional(),
   "bodyTemplate": zod.string().max(createEmailRuleBodyRecipientConfigBodyTemplateMax).optional(),
   "reportAttachment": zod.union([zod.literal(null),zod.literal('lesson_pdf'),zod.literal('qaqc_report_pdf'),zod.literal('qaqc_dashboard_pdf'),zod.literal('audit_schedule_pdf'),zod.literal('audit_plan_pdf'),zod.literal('audit_report_pdf'),zod.literal('audit_report_pptx'),zod.literal('audit_attendance_register_docx')]).nullish().describe('Legacy single report selection. Used only when reportAttachments is omitted.'),
-  "reportAttachments": zod.array(zod.enum(['lesson_pdf', 'qaqc_report_pdf', 'qaqc_dashboard_pdf', 'audit_schedule_pdf', 'audit_plan_pdf', 'audit_report_pdf', 'audit_report_pptx', 'audit_attendance_register_docx'])).max(createEmailRuleBodyRecipientConfigReportAttachmentsMax).optional().describe('Event-specific generated reports to attach together. An empty array means no attachments and overrides the legacy single selection.'),
+  "reportAttachments": zod.array(zod.enum(['lesson_pdf', 'qaqc_report_pdf', 'qaqc_dashboard_pdf', 'audit_schedule_pdf', 'audit_plan_pdf', 'audit_report_pdf', 'audit_report_pptx', 'audit_attendance_register_docx', 'audit_checklist_xlsx', 'audit_additional_documents'])).max(createEmailRuleBodyRecipientConfigReportAttachmentsMax).optional().describe('Event-specific generated reports to attach together. An empty array means no attachments and overrides the legacy single selection.'),
   "bodyRichText": zod.record(zod.string(), zod.unknown()).nullish().describe('Validated rich email body document, supporting paragraphs, bold, italic, underline and hex text colors. Plain bodyTemplate is derived from this document.')
 }).optional(),
   "receiverUserId": zod.string().nullish(),
@@ -16566,7 +16590,7 @@ export const CreateEmailRuleResponse = zod.object({
   "subjectTemplate": zod.string().max(createEmailRuleResponseRecipientConfigSubjectTemplateMax).optional(),
   "bodyTemplate": zod.string().max(createEmailRuleResponseRecipientConfigBodyTemplateMax).optional(),
   "reportAttachment": zod.union([zod.literal(null),zod.literal('lesson_pdf'),zod.literal('qaqc_report_pdf'),zod.literal('qaqc_dashboard_pdf'),zod.literal('audit_schedule_pdf'),zod.literal('audit_plan_pdf'),zod.literal('audit_report_pdf'),zod.literal('audit_report_pptx'),zod.literal('audit_attendance_register_docx')]).nullish().describe('Legacy single report selection. Used only when reportAttachments is omitted.'),
-  "reportAttachments": zod.array(zod.enum(['lesson_pdf', 'qaqc_report_pdf', 'qaqc_dashboard_pdf', 'audit_schedule_pdf', 'audit_plan_pdf', 'audit_report_pdf', 'audit_report_pptx', 'audit_attendance_register_docx'])).max(createEmailRuleResponseRecipientConfigReportAttachmentsMax).optional().describe('Event-specific generated reports to attach together. An empty array means no attachments and overrides the legacy single selection.'),
+  "reportAttachments": zod.array(zod.enum(['lesson_pdf', 'qaqc_report_pdf', 'qaqc_dashboard_pdf', 'audit_schedule_pdf', 'audit_plan_pdf', 'audit_report_pdf', 'audit_report_pptx', 'audit_attendance_register_docx', 'audit_checklist_xlsx', 'audit_additional_documents'])).max(createEmailRuleResponseRecipientConfigReportAttachmentsMax).optional().describe('Event-specific generated reports to attach together. An empty array means no attachments and overrides the legacy single selection.'),
   "bodyRichText": zod.record(zod.string(), zod.unknown()).nullish().describe('Validated rich email body document, supporting paragraphs, bold, italic, underline and hex text colors. Plain bodyTemplate is derived from this document.')
 }).optional(),
   "receiverUserId": zod.string().nullish(),
@@ -16637,7 +16661,7 @@ export const UpdateEmailRuleBody = zod.object({
   "subjectTemplate": zod.string().max(updateEmailRuleBodyRecipientConfigSubjectTemplateMax).optional(),
   "bodyTemplate": zod.string().max(updateEmailRuleBodyRecipientConfigBodyTemplateMax).optional(),
   "reportAttachment": zod.union([zod.literal(null),zod.literal('lesson_pdf'),zod.literal('qaqc_report_pdf'),zod.literal('qaqc_dashboard_pdf'),zod.literal('audit_schedule_pdf'),zod.literal('audit_plan_pdf'),zod.literal('audit_report_pdf'),zod.literal('audit_report_pptx'),zod.literal('audit_attendance_register_docx')]).nullish().describe('Legacy single report selection. Used only when reportAttachments is omitted.'),
-  "reportAttachments": zod.array(zod.enum(['lesson_pdf', 'qaqc_report_pdf', 'qaqc_dashboard_pdf', 'audit_schedule_pdf', 'audit_plan_pdf', 'audit_report_pdf', 'audit_report_pptx', 'audit_attendance_register_docx'])).max(updateEmailRuleBodyRecipientConfigReportAttachmentsMax).optional().describe('Event-specific generated reports to attach together. An empty array means no attachments and overrides the legacy single selection.'),
+  "reportAttachments": zod.array(zod.enum(['lesson_pdf', 'qaqc_report_pdf', 'qaqc_dashboard_pdf', 'audit_schedule_pdf', 'audit_plan_pdf', 'audit_report_pdf', 'audit_report_pptx', 'audit_attendance_register_docx', 'audit_checklist_xlsx', 'audit_additional_documents'])).max(updateEmailRuleBodyRecipientConfigReportAttachmentsMax).optional().describe('Event-specific generated reports to attach together. An empty array means no attachments and overrides the legacy single selection.'),
   "bodyRichText": zod.record(zod.string(), zod.unknown()).nullish().describe('Validated rich email body document, supporting paragraphs, bold, italic, underline and hex text colors. Plain bodyTemplate is derived from this document.')
 }).optional(),
   "receiverUserId": zod.string().nullish(),
@@ -16702,7 +16726,7 @@ export const UpdateEmailRuleResponse = zod.object({
   "subjectTemplate": zod.string().max(updateEmailRuleResponseRecipientConfigSubjectTemplateMax).optional(),
   "bodyTemplate": zod.string().max(updateEmailRuleResponseRecipientConfigBodyTemplateMax).optional(),
   "reportAttachment": zod.union([zod.literal(null),zod.literal('lesson_pdf'),zod.literal('qaqc_report_pdf'),zod.literal('qaqc_dashboard_pdf'),zod.literal('audit_schedule_pdf'),zod.literal('audit_plan_pdf'),zod.literal('audit_report_pdf'),zod.literal('audit_report_pptx'),zod.literal('audit_attendance_register_docx')]).nullish().describe('Legacy single report selection. Used only when reportAttachments is omitted.'),
-  "reportAttachments": zod.array(zod.enum(['lesson_pdf', 'qaqc_report_pdf', 'qaqc_dashboard_pdf', 'audit_schedule_pdf', 'audit_plan_pdf', 'audit_report_pdf', 'audit_report_pptx', 'audit_attendance_register_docx'])).max(updateEmailRuleResponseRecipientConfigReportAttachmentsMax).optional().describe('Event-specific generated reports to attach together. An empty array means no attachments and overrides the legacy single selection.'),
+  "reportAttachments": zod.array(zod.enum(['lesson_pdf', 'qaqc_report_pdf', 'qaqc_dashboard_pdf', 'audit_schedule_pdf', 'audit_plan_pdf', 'audit_report_pdf', 'audit_report_pptx', 'audit_attendance_register_docx', 'audit_checklist_xlsx', 'audit_additional_documents'])).max(updateEmailRuleResponseRecipientConfigReportAttachmentsMax).optional().describe('Event-specific generated reports to attach together. An empty array means no attachments and overrides the legacy single selection.'),
   "bodyRichText": zod.record(zod.string(), zod.unknown()).nullish().describe('Validated rich email body document, supporting paragraphs, bold, italic, underline and hex text colors. Plain bodyTemplate is derived from this document.')
 }).optional(),
   "receiverUserId": zod.string().nullish(),
@@ -16779,7 +16803,7 @@ export const ReorderEmailRulesResponseItem = zod.object({
   "subjectTemplate": zod.string().max(reorderEmailRulesResponseRecipientConfigSubjectTemplateMax).optional(),
   "bodyTemplate": zod.string().max(reorderEmailRulesResponseRecipientConfigBodyTemplateMax).optional(),
   "reportAttachment": zod.union([zod.literal(null),zod.literal('lesson_pdf'),zod.literal('qaqc_report_pdf'),zod.literal('qaqc_dashboard_pdf'),zod.literal('audit_schedule_pdf'),zod.literal('audit_plan_pdf'),zod.literal('audit_report_pdf'),zod.literal('audit_report_pptx'),zod.literal('audit_attendance_register_docx')]).nullish().describe('Legacy single report selection. Used only when reportAttachments is omitted.'),
-  "reportAttachments": zod.array(zod.enum(['lesson_pdf', 'qaqc_report_pdf', 'qaqc_dashboard_pdf', 'audit_schedule_pdf', 'audit_plan_pdf', 'audit_report_pdf', 'audit_report_pptx', 'audit_attendance_register_docx'])).max(reorderEmailRulesResponseRecipientConfigReportAttachmentsMax).optional().describe('Event-specific generated reports to attach together. An empty array means no attachments and overrides the legacy single selection.'),
+  "reportAttachments": zod.array(zod.enum(['lesson_pdf', 'qaqc_report_pdf', 'qaqc_dashboard_pdf', 'audit_schedule_pdf', 'audit_plan_pdf', 'audit_report_pdf', 'audit_report_pptx', 'audit_attendance_register_docx', 'audit_checklist_xlsx', 'audit_additional_documents'])).max(reorderEmailRulesResponseRecipientConfigReportAttachmentsMax).optional().describe('Event-specific generated reports to attach together. An empty array means no attachments and overrides the legacy single selection.'),
   "bodyRichText": zod.record(zod.string(), zod.unknown()).nullish().describe('Validated rich email body document, supporting paragraphs, bold, italic, underline and hex text colors. Plain bodyTemplate is derived from this document.')
 }).optional(),
   "receiverUserId": zod.string().nullish(),
@@ -17047,7 +17071,7 @@ export const SimulateEmailRuleResponse = zod.object({
   "subjectTemplate": zod.string().max(simulateEmailRuleResponseRuleOneRecipientConfigSubjectTemplateMax).optional(),
   "bodyTemplate": zod.string().max(simulateEmailRuleResponseRuleOneRecipientConfigBodyTemplateMax).optional(),
   "reportAttachment": zod.union([zod.literal(null),zod.literal('lesson_pdf'),zod.literal('qaqc_report_pdf'),zod.literal('qaqc_dashboard_pdf'),zod.literal('audit_schedule_pdf'),zod.literal('audit_plan_pdf'),zod.literal('audit_report_pdf'),zod.literal('audit_report_pptx'),zod.literal('audit_attendance_register_docx')]).nullish().describe('Legacy single report selection. Used only when reportAttachments is omitted.'),
-  "reportAttachments": zod.array(zod.enum(['lesson_pdf', 'qaqc_report_pdf', 'qaqc_dashboard_pdf', 'audit_schedule_pdf', 'audit_plan_pdf', 'audit_report_pdf', 'audit_report_pptx', 'audit_attendance_register_docx'])).max(simulateEmailRuleResponseRuleOneRecipientConfigReportAttachmentsMax).optional().describe('Event-specific generated reports to attach together. An empty array means no attachments and overrides the legacy single selection.'),
+  "reportAttachments": zod.array(zod.enum(['lesson_pdf', 'qaqc_report_pdf', 'qaqc_dashboard_pdf', 'audit_schedule_pdf', 'audit_plan_pdf', 'audit_report_pdf', 'audit_report_pptx', 'audit_attendance_register_docx', 'audit_checklist_xlsx', 'audit_additional_documents'])).max(simulateEmailRuleResponseRuleOneRecipientConfigReportAttachmentsMax).optional().describe('Event-specific generated reports to attach together. An empty array means no attachments and overrides the legacy single selection.'),
   "bodyRichText": zod.record(zod.string(), zod.unknown()).nullish().describe('Validated rich email body document, supporting paragraphs, bold, italic, underline and hex text colors. Plain bodyTemplate is derived from this document.')
 }).optional(),
   "receiverUserId": zod.string().nullish(),

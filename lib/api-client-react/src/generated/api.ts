@@ -42,6 +42,8 @@ import type {
   AuditChecklistImportItem,
   AuditChecklistItemCreateInput,
   AuditChecklistItemInput,
+  AuditConclusionSummary,
+  AuditConclusionSummaryInput,
   AuditDelegationTaskOption,
   AuditDocumentStatusInput,
   AuditDronaImportInput,
@@ -23783,6 +23785,78 @@ export const useSaveAuditReportDetails = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getSaveAuditReportDetailsMutationOptions(options));
+    }
+
+export const getGenerateAuditConclusionSummaryUrl = (id: string,) => {
+
+
+
+
+  return `/api/audit/audits/${id}/report-details/ai-summary`
+}
+
+/**
+ * @summary Generate an editable AI draft for the Audit overall conclusion
+ */
+export const generateAuditConclusionSummary = async (id: string,
+    auditConclusionSummaryInput: AuditConclusionSummaryInput, options?: Parameters<typeof customFetch>[1]): Promise<AuditConclusionSummary> => {
+
+  return customFetch<AuditConclusionSummary>(getGenerateAuditConclusionSummaryUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(auditConclusionSummaryInput)
+  }
+);}
+
+
+
+
+
+export const getGenerateAuditConclusionSummaryMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof generateAuditConclusionSummary>>, TError,{id: string;data: BodyType<AuditConclusionSummaryInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof generateAuditConclusionSummary>>, TError,{id: string;data: BodyType<AuditConclusionSummaryInput>}, TContext> => {
+
+const mutationKey = ['generateAuditConclusionSummary'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof generateAuditConclusionSummary>>, {id: string;data: BodyType<AuditConclusionSummaryInput>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  generateAuditConclusionSummary(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type GenerateAuditConclusionSummaryMutationResult = NonNullable<Awaited<ReturnType<typeof generateAuditConclusionSummary>>>
+    export type GenerateAuditConclusionSummaryMutationBody = BodyType<AuditConclusionSummaryInput>
+    export type GenerateAuditConclusionSummaryMutationError = ErrorType<void>
+
+    /**
+ * @summary Generate an editable AI draft for the Audit overall conclusion
+ */
+export const useGenerateAuditConclusionSummary = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof generateAuditConclusionSummary>>, TError,{id: string;data: BodyType<AuditConclusionSummaryInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof generateAuditConclusionSummary>>,
+        TError,
+        {id: string;data: BodyType<AuditConclusionSummaryInput>},
+        TContext
+      > => {
+      return useMutation(getGenerateAuditConclusionSummaryMutationOptions(options));
     }
 
 export const getDownloadAuditAttendanceRegisterUrl = (id: string,) => {

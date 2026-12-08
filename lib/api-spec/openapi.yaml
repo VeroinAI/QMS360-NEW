@@ -2126,6 +2126,24 @@ paths:
       responses:
         "200": {description: Updated audit, content: {application/json: {schema: {$ref: "#/components/schemas/Audit"}}}}
         "422": {description: Invalid report details}
+  /audit/audits/{id}/report-details/ai-summary:
+    post:
+      operationId: generateAuditConclusionSummary
+      tags: [audit]
+      summary: Generate an editable AI draft for the Audit overall conclusion
+      parameters: [{$ref: "#/components/parameters/Id"}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AuditConclusionSummaryInput"}
+      responses:
+        "200": {description: Generated conclusion draft, content: {application/json: {schema: {$ref: "#/components/schemas/AuditConclusionSummary"}}}}
+        "403": {description: Audit edit access required}
+        "404": {description: Audit not found}
+        "409": {description: Audit report is locked for approval}
+        "422": {description: Invalid summary request}
+        "503": {description: AI assistance is temporarily unavailable}
   /audit/audits/{id}/attendance-register.docx:
     get:
       operationId: downloadAuditAttendanceRegister
@@ -3206,7 +3224,7 @@ components:
           uniqueItems: true
           items:
             type: string
-            enum: [lesson_pdf, qaqc_report_pdf, qaqc_dashboard_pdf, audit_schedule_pdf, audit_plan_pdf, audit_report_pdf, audit_report_pptx, audit_attendance_register_docx]
+            enum: [lesson_pdf, qaqc_report_pdf, qaqc_dashboard_pdf, audit_schedule_pdf, audit_plan_pdf, audit_report_pdf, audit_report_pptx, audit_attendance_register_docx, audit_checklist_xlsx, audit_additional_documents]
           description: Event-specific generated reports to attach together. An empty array means no attachments and overrides the legacy single selection.
         bodyRichText:
           type: [object, "null"]
@@ -5292,6 +5310,17 @@ components:
       properties:
         values: {type: object, maxProperties: 60, additionalProperties: {type: string, maxLength: 10000}}
         rows: {type: object, maxProperties: 10, additionalProperties: {type: array, maxItems: 200, items: {type: object, maxProperties: 10, additionalProperties: {type: string, maxLength: 10000}}}}
+    AuditConclusionSummaryInput:
+      type: object
+      additionalProperties: false
+      required: [existingConclusion]
+      properties:
+        existingConclusion: {type: string, maxLength: 10000, description: Current editable conclusion text, including unsaved edits}
+    AuditConclusionSummary:
+      type: object
+      required: [summary]
+      properties:
+        summary: {type: string, minLength: 1, maxLength: 10000}
     AuditReportSection:
       type: object
       required: [key, title, fields, tables, notes, photos]

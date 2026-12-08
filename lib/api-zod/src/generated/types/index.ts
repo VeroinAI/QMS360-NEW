@@ -57,6 +57,8 @@ export * from './auditChecklistItemCreateInputRiskLevel';
 export * from './auditChecklistItemInput';
 export * from './auditChecklistItemInputAuditFinding';
 export * from './auditChecklistItemInputRiskLevel';
+export * from './auditConclusionSummary';
+export * from './auditConclusionSummaryInput';
 export * from './auditDelegationTaskOption';
 export * from './auditDocumentStatusInput';
 export * from './auditDocumentStatusRow';

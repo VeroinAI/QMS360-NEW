@@ -648,6 +648,8 @@ export const EmailRecipientConfigReportAttachmentsItem = {
   audit_report_pdf: 'audit_report_pdf',
   audit_report_pptx: 'audit_report_pptx',
   audit_attendance_register_docx: 'audit_attendance_register_docx',
+  audit_checklist_xlsx: 'audit_checklist_xlsx',
+  audit_additional_documents: 'audit_additional_documents',
 } as const;
 
 /**
@@ -4646,6 +4648,22 @@ export interface AuditReportApprovalDecisionInput {
   decision: AuditReportApprovalDecisionInputDecision;
   /** @maxLength 4000 */
   remarks?: string;
+}
+
+export interface AuditConclusionSummaryInput {
+  /**
+     * Current editable conclusion text
+     * @maxLength 10000
+     */
+  existingConclusion: string;
+}
+
+export interface AuditConclusionSummary {
+  /**
+     * @minLength 1
+     * @maxLength 10000
+     */
+  summary: string;
 }
 
 export type AuditReportSectionFieldsItem = {
