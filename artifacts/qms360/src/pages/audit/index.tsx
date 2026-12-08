@@ -2,14 +2,17 @@ import { AuditReports } from "./audit-reports";
 import { formatDate, formatDateTime } from '@workspace/spreadsheet-dates';
 import { confirmedWorkflowMutation, workflowConfirmationMessage } from "@/lib/workflow-confirmation";
 import { responseFieldLabels } from "@/lib/response-field-labels";
-import { newPlanActivity, selectPlanActivity } from "@/lib/audit-plan-activities";
-import { activityRoleDefaults, activityAuditeeDefaults, activityAuditeeIds, withActivityAuditees } from "@/lib/audit-activity-defaults";
+import { defaultPlanActivities, newPlanActivity, selectPlanActivity, syncDefaultActivityAuditees } from "@/lib/audit-plan-activities";
+import { activityAuditeeIds, withActivityAuditees } from "@/lib/audit-activity-defaults";
 import { ActivityMultiSelect } from "./activity-role-fields";
 import { auditTeamLeadLabel } from "./team-lead-label";
 import { auditUserLabel } from "./audit-user-label";
 import { ScheduleActivityButton } from "./schedule-activity";
 import { AuditOverviewReferences } from "./overview-references";
-import { getAuditPlanDateRange, hasAuditActivityAuditeeSelection, meetingDateError } from "@workspace/field-controls";
+import {
+  duplicateAuditPlanActivitySections, getAuditPlanDateRange,
+  hasAuditActivityAuditeeSelection, isRepeatableAuditPlanActivity, meetingDateError,
+} from "@workspace/field-controls";
 import { appendChecklistEvidence, uploadChecklistEvidence, type PendingChecklistEvidence } from "./checklist-evidence-uploads";
 import { CarRegister, CarResponseDialog, CarReviewDialog } from "./car-register";
 import { CarApprovalDetails } from "./car-approval-details";
@@ -1551,9 +1554,12 @@ function PlanForm({ schedules, onClose, initial, presetSchedule, presetProgramme
   const [form, setForm] = useState<AuditPlan>(initial ? {
     ...initial, teamMemberIds: readOnly ? initial.teamMemberIds : auditTeamWithoutLead(initial.teamMemberIds, initial.leadAuditorId),
     auditMethods: initial.auditMethods ?? [], auditCriteria: initial.auditCriteria ?? [],
-    activities: datedActivities(initial.activities ?? [{
+     activities: datedActivities(initial.activities ?? [{
       id: `legacy-${initial.id}`, section: initial.activitySection, remarks: initial.activityRemarks, auditeeId: initial.activityAuditeeId,
-    }], initial.activityDateTime),
+     }], initial.activityDateTime).map(activity =>
+       activity.auditeeIds === undefined && !activity.auditeeId?.trim() && initial.auditeeUserIds?.length
+         ? withActivityAuditees(activity, initial.auditeeUserIds)
+         : activity),
   } : {
     id: crypto.randomUUID(), scheduleId: presetSchedule?.id ?? "", auditFeasible: true, auditTitle: presetSchedule?.title ?? "", leadAuditorId: "",
     teamMemberIds: [], auditeeId: "", auditeeUserIds: [], qaqcScope: "", auditTypes: [],
@@ -1599,6 +1605,7 @@ function PlanForm({ schedules, onClose, initial, presetSchedule, presetProgramme
   } });
   const auditeeRoles = useListAuditPlanNotificationRoles();
   const activityMaster = useLov("activities");
+  const defaultedActivitySchedule = useRef<string | null>(initial?.scheduleId ?? null);
   useEffect(() => { void readAuditPlanContext().then(setOfflineContext).catch(() => undefined); }, []);
   useEffect(() => {
     const loadedSchedules = [...new Map([...schedules, ...(programmeAudits.data ?? [])].map(schedule => [schedule.id, schedule])).values()];
@@ -1666,6 +1673,7 @@ function PlanForm({ schedules, onClose, initial, presetSchedule, presetProgramme
       ...current, scheduleId, auditTitle: schedule.title, qaqcScope: schedule.qaqcScope ?? "",
       auditeeUserIds: current.scheduleId === scheduleId ? current.auditeeUserIds : [],
       auditTypes: schedule.auditTypes ?? [], qaqcReference: schedule.qaqcReference ?? "",
+      activities: current.scheduleId === scheduleId ? current.activities : [newPlanActivity()],
     }));
     clearError("scheduleId", "auditTitle", "qaqcScope", "auditTypes", "qaqcReference", "leadAuditorId");
   };
@@ -1676,6 +1684,7 @@ function PlanForm({ schedules, onClose, initial, presetSchedule, presetProgramme
       ...current, scheduleId: "", auditTitle: "", qaqcScope: "", auditTypes: [],
       auditeeUserIds: [],
       qaqcReference: "",
+      activities: [newPlanActivity()],
     }));
     clearError("programmeId", "scheduleId", "auditTitle", "qaqcScope", "auditTypes", "qaqcReference", "leadAuditorId");
   };
@@ -1703,11 +1712,32 @@ function PlanForm({ schedules, onClose, initial, presetSchedule, presetProgramme
     });
     clearError("teamMemberIds", "auditeeUserIds");
   };
-  const toggleAuditee = (id: string, checked: boolean) => set("auditeeUserIds", checked
-    ? [...new Set([...selectedAuditeeIds, id])] : selectedAuditeeIds.filter(item => item !== id));
+  const toggleAuditee = (id: string, checked: boolean) => {
+    const nextAuditeeIds = checked
+      ? [...new Set([...selectedAuditeeIds, id])]
+      : selectedAuditeeIds.filter(item => item !== id);
+    setForm(current => ({
+      ...current,
+      auditeeUserIds: nextAuditeeIds,
+      ...(!initial ? {
+        activities: syncDefaultActivityAuditees(current.activities ?? [], current.auditeeUserIds ?? [], nextAuditeeIds),
+      } : {}),
+    }));
+    clearError("auditeeUserIds", "activities", ...activityRows.map(row => `activity-${row.id}-auditeeId`));
+  };
   const activityRows: AuditPlanActivity[] = form.activities !== undefined ? form.activities : [{
     id: `legacy-${form.id}`, section: form.activitySection, remarks: form.activityRemarks, auditeeId: form.activityAuditeeId,
   }];
+  const activityAuditeeOptions = initial
+    ? users.map(user => ({ id: user.id, name: auditUserLabel(user.fullName, user.email) }))
+    : selectedAuditeeIds.flatMap(id => {
+      const user = auditeeOptions.find(option => option.id === id);
+      return user ? [{ id, name: auditUserLabel(user.fullName, user.email) }] : [];
+    });
+  const activityAuditeeOptionIds = new Set(activityAuditeeOptions.map(option => option.id));
+  const activityAuditeeHistoricalOptions = [...new Set(activityRows.flatMap(activityAuditeeIds))]
+    .filter(id => !activityAuditeeOptionIds.has(id))
+    .map(id => ({ id, name: participantName(id) }));
   const dateBounds = {
     calendarStartDate: planDateRange?.from,
     dateRangeHint: planDateRange
@@ -1730,35 +1760,28 @@ function PlanForm({ schedules, onClose, initial, presetSchedule, presetProgramme
     const selected = activityMaster.options.find(activity => activity.value === section);
     const remarks = typeof selected?.metadata?.activityDefaultRemarks === "string"
       ? selected.metadata.activityDefaultRemarks : "";
-    const roleIds = activityRoleDefaults(selected?.metadata);
-    set("activities", selectPlanActivity(activityRows, id, section, remarks, ro("activityRemarks")).map(row => {
-      if (row.id !== id) return row;
-      const updated = disabled("activityRoleIds") ? row : { ...row, roleIds };
-      return disabled("activityAuditeeId") ? updated : withActivityAuditees(updated,
-        activityAuditeeDefaults(updated.roleIds ?? [], selectedSchedule?.activityRoleAssignments));
-    }));
+    set("activities", selectPlanActivity(activityRows, id, section, remarks, ro("activityRemarks")));
     clearError(`activity-${id}-section`, `activity-${id}-remarks`, "activities");
   };
-  const addActivity = () => set("activities", [...activityRows, newPlanActivity()]);
+  const addActivity = () => set("activities", [...activityRows, newPlanActivity(selectedAuditeeIds)]);
   const deleteActivity = (id: string) => set("activities", activityRows.filter(row => row.id !== id));
-  const setActivityRoles = (id: string, roleIds: string[]) => {
-    set("activities", activityRows.map(row => row.id !== id ? row : disabled("activityAuditeeId") ? { ...row, roleIds }
-      : withActivityAuditees({ ...row, roleIds }, activityAuditeeDefaults(roleIds, selectedSchedule?.activityRoleAssignments))));
-    clearError(`activity-${id}-auditeeId`, "activities");
-  };
   const setActivityAuditees = (id: string, auditeeIds: string[]) => {
     set("activities", activityRows.map(row => row.id === id ? withActivityAuditees(row, auditeeIds) : row));
     clearError(`activity-${id}-auditeeId`, "activities");
   };
   useEffect(() => {
-    if (disabled("activityRoleIds") || !activityMaster.options.length) return;
+    if (initial || !form.scheduleId || activityMaster.isLoading || activityMaster.error) return;
+    const key = JSON.stringify([form.scheduleId, [...form.auditTypes].sort()]);
+    if (defaultedActivitySchedule.current === key) return;
     setForm(current => {
-      if (!current.activities?.some(row => row.section && row.roleIds === undefined)) return current;
-      return { ...current, activities: current.activities.map(row => row.roleIds !== undefined ? row : {
-        ...row, roleIds: activityRoleDefaults(activityMaster.options.find(option => option.value === row.section)?.metadata),
-      }) };
+      if (current.scheduleId !== form.scheduleId) return current;
+      return {
+        ...current,
+        activities: defaultPlanActivities(activityMaster.options, current.auditTypes ?? [], current.auditeeUserIds ?? []),
+      };
     });
-  }, [activityMaster.options, readOnly]);
+    defaultedActivitySchedule.current = key;
+  }, [initial, form.scheduleId, form.auditTypes, activityMaster.options, activityMaster.isLoading, activityMaster.error]);
   const save = () => {
     const required: Array<[keyof AuditPlan | "circulation", unknown]> = [
       ["scheduleId", form.scheduleId], ["auditTitle", form.auditTitle], ["leadAuditorId", form.leadAuditorId],
@@ -1776,7 +1799,11 @@ function PlanForm({ schedules, onClose, initial, presetSchedule, presetProgramme
     else if (selectedAuditeeIds.some(id => !auditeeOptions.some(user => user.id === id)))
       nextErrors.auditeeUserIds = "Remove Auditees who are unavailable or are part of the Audit Team or Lead.";
     for (const row of activityRows) {
-      if (activityAuditeeIds(row).some(id => !users.some(user => user.id === id))) nextErrors[`activity-${row.id}-auditeeId`] = "Remove or replace activity users who are not eligible for this audit.";
+      if (activityAuditeeIds(row).some(id => !activityAuditeeOptionIds.has(id))) {
+        nextErrors[`activity-${row.id}-auditeeId`] = initial
+          ? "Remove or replace activity users who are not eligible for this audit."
+          : "Choose activity Auditees from the users selected in field 5.";
+      }
     }
     for (const key of ["auditMethods", "auditCriteria"] as const) {
       if (fc.fieldProps(key).required && !form[key]?.length) nextErrors[key] = "This field is required.";
@@ -1802,13 +1829,16 @@ function PlanForm({ schedules, onClose, initial, presetSchedule, presetProgramme
     activityRows.forEach(row => {
       if (!row.section.trim()) nextErrors[`activity-${row.id}-section`] = "Select an activity.";
       if (!row.remarks.trim()) nextErrors[`activity-${row.id}-remarks`] = "Enter activity remarks.";
-      if (!hasAuditActivityAuditeeSelection(row)) nextErrors[`activity-${row.id}-auditeeId`] = initial
-        ? "Select an Auditee Role or one or more auditees."
-        : "Select an Auditee Role for this activity.";
+      if (initial ? !hasAuditActivityAuditeeSelection(row) : !activityAuditeeIds(row).length) {
+        nextErrors[`activity-${row.id}-auditeeId`] = initial
+          ? "Select one or more Auditees for this activity."
+          : "Select one or more Auditees from field 5 for this activity.";
+      }
     });
-    activityRows.forEach((row, index) => {
+    const duplicateActivitySections = new Set(duplicateAuditPlanActivitySections(activityRows.map(row => row.section)));
+    activityRows.forEach(row => {
       const section = row.section.trim().toLocaleLowerCase();
-      if (section && activityRows.findIndex(candidate => candidate.section.trim().toLocaleLowerCase() === section) !== index) {
+      if (section && duplicateActivitySections.has(section)) {
         nextErrors[`activity-${row.id}-section`] = "This activity is already selected in another row.";
       }
     });
@@ -2017,37 +2047,24 @@ function PlanForm({ schedules, onClose, initial, presetSchedule, presetProgramme
     <PlanDateTimeField number={14} label="End Date & Time" remark={form.endDateTimeRemark} onRemarkChange={value => set("endDateTimeRemark", value)} remarkReadOnly={readOnly || ro("endDateTimeRemark")} error={errors.endDateTime} inputProps={{ ...dateBounds, value: form.endDateTime.slice(0,16), disabled: disabled("endDateTime"), ...invalid("endDateTime"), onChange: event => set("endDateTime", event.target.value) }}/>
     <PlanDateTimeField number={15} label="Opening Meeting" remark={form.openingMeetingDateTimeRemark} onRemarkChange={value => set("openingMeetingDateTimeRemark", value)} remarkReadOnly={readOnly || ro("openingMeetingDateTimeRemark")} error={errors.openingMeetingDateTime} inputProps={{ ...dateBounds, value: form.openingMeetingDateTime.slice(0,16), disabled: disabled("openingMeetingDateTime"), ...invalid("openingMeetingDateTime"), onChange: event => set("openingMeetingDateTime", event.target.value) }}/>
     <PlanDateTimeField number={16} label="Closing Meeting" remark={form.closingMeetingDateTimeRemark} onRemarkChange={value => set("closingMeetingDateTimeRemark", value)} remarkReadOnly={readOnly || ro("closingMeetingDateTimeRemark")} error={errors.closingMeetingDateTime} inputProps={{ ...dateBounds, value: form.closingMeetingDateTime.slice(0,16), disabled: disabled("closingMeetingDateTime"), ...invalid("closingMeetingDateTime"), onChange: event => set("closingMeetingDateTime", event.target.value) }}/>
-    <div className="min-w-0 max-w-full space-y-3"><div className="flex flex-wrap items-center justify-between gap-2"><div><Label>17. Activity Details *</Label><p className="mt-1 text-xs text-muted-foreground">Add one row for each Activities master-data value. Planned dates must fall within the linked Audit, including its first and last day.</p></div>{!readOnly && <Button type="button" variant="outline" size="sm" onClick={addActivity} disabled={activityStructureLocked}><Plus className="mr-2 size-4"/>Add row</Button>}</div>
-      <p className="text-sm text-muted-foreground">{initial
-        ? "Activity roles default from the Activities master. Auditees default from the selected schedule’s role assignments. You can change either selection; saved choices are not overwritten when defaults change."
-        : "Activity roles default from the Activities master. Schedule-assigned auditees are included when available; selecting an Auditee Role is sufficient when no users are assigned."}</p>
-      {auditeeRoles.isError && <p role="alert" className="text-sm text-destructive">Unable to load activity roles. <Button type="button" variant="link" onClick={() => void auditeeRoles.refetch()}>Retry</Button></p>}
-      <div className="overflow-x-auto rounded-lg border"><Table><TableHeader><TableRow><TableHead className="min-w-56">Activities / Section</TableHead><TableHead className="min-w-72">Remarks</TableHead><TableHead className="min-w-56">Auditee Role</TableHead>{initial && <TableHead className="min-w-56">Auditees for the Activity</TableHead>}<TableHead className="min-w-56">Planned Start *</TableHead><TableHead className="min-w-56">Planned End *</TableHead>{!readOnly && <TableHead className="w-16 text-right">Action</TableHead>}</TableRow></TableHeader><TableBody>
-        {activityRows.map(row => <TableRow key={row.id}><TableCell className="align-top"><Select value={row.section} disabled={disabled("activitySection") || activityMaster.isLoading} onValueChange={value => selectActivity(row.id, value)}><SelectTrigger {...invalid(`activity-${row.id}-section`)}><SelectValue placeholder={activityMaster.isLoading ? "Loading activities…" : "Select activity"}/></SelectTrigger><SelectContent>{activityMaster.options.map(activity => <SelectItem key={activity.value} value={activity.value} disabled={activity.value !== row.section && activityRows.some(candidate => candidate.section === activity.value)}>{activity.label}</SelectItem>)}</SelectContent></Select><ErrorText name={`activity-${row.id}-section`}/></TableCell>
+     <div className="min-w-0 max-w-full space-y-3"><div className="flex flex-wrap items-center justify-between gap-2"><div><Label>17. Activity Details *</Label><p className="mt-1 text-xs text-muted-foreground">Activities linked to the selected Audit Type are added automatically. Add OTHERS manually; it can appear more than once. Add each other activity once. Planned dates must fall within the linked Audit.</p></div>{!readOnly && <Button type="button" variant="outline" size="sm" onClick={addActivity} disabled={activityStructureLocked}><Plus className="mr-2 size-4"/>Add row</Button>}</div>
+       <p className="text-sm text-muted-foreground">Choose activity Auditees from the users selected in field 5. You can assign different people to each activity.</p>
+       {activityMaster.isLoading && <p className="text-sm text-muted-foreground">Loading Activities master…</p>}
+       {activityMaster.error && <p role="alert" className="text-sm text-destructive">Unable to load Activities master. <Button type="button" variant="link" onClick={() => void activityMaster.refetch()}>Retry</Button></p>}
+       <div className="overflow-x-auto rounded-lg border"><Table><TableHeader><TableRow><TableHead className="min-w-56">Activities / Section</TableHead><TableHead className="min-w-72">Remarks</TableHead><TableHead className="min-w-56">Auditees for the Activity</TableHead><TableHead className="min-w-56">Planned Start *</TableHead><TableHead className="min-w-56">Planned End *</TableHead>{!readOnly && <TableHead className="w-16 text-right">Action</TableHead>}</TableRow></TableHeader><TableBody>
+         {activityRows.map(row => <TableRow key={row.id}><TableCell className="align-top"><Select value={row.section} disabled={disabled("activitySection") || activityMaster.isLoading} onValueChange={value => selectActivity(row.id, value)}><SelectTrigger {...invalid(`activity-${row.id}-section`)}><SelectValue placeholder={activityMaster.isLoading ? "Loading activities…" : "Select activity"}/></SelectTrigger><SelectContent>{activityMaster.options.map(activity => <SelectItem key={activity.value} value={activity.value} disabled={!isRepeatableAuditPlanActivity(activity.value) && activity.value !== row.section && activityRows.some(candidate => candidate.id !== row.id && candidate.section.trim().toLocaleLowerCase() === activity.value.trim().toLocaleLowerCase())}>{activity.label}</SelectItem>)}</SelectContent></Select><ErrorText name={`activity-${row.id}-section`}/></TableCell>
           <TableCell className="align-top"><Textarea rows={3} value={row.remarks} disabled={disabled("activityRemarks")} {...invalid(`activity-${row.id}-remarks`)} onChange={event => setActivity(row.id, "remarks", event.target.value)} placeholder="Enter remarks"/><ErrorText name={`activity-${row.id}-remarks`}/></TableCell>
-          <TableCell className="align-top">
-            <ActivityMultiSelect label={`Select Auditee Role for ${row.section || "activity"}`}
-              options={(auditeeRoles.data ?? []).filter(role => role.active).map(role => ({ id: role.id, name: role.name }))}
-              value={row.roleIds ?? activityRoleDefaults(activityMaster.options.find(option => option.value === row.section)?.metadata)} disabled={disabled("activityRoleIds") || auditeeRoles.isLoading || auditeeRoles.isError || linkedSchedule.isFetching || !selectedSchedule}
-              onChange={ids => setActivityRoles(row.id, ids)}/>
-            {!readOnly && <Button type="button" variant="link" size="sm" disabled={disabled("activityRoleIds") || !row.section || activityMaster.isLoading || !!activityMaster.error || linkedSchedule.isFetching}
-              onClick={() => setActivityRoles(row.id, activityRoleDefaults(activityMaster.options.find(option => option.value === row.section)?.metadata))}>Use activity master roles</Button>}
-            {!initial && <ErrorText name={`activity-${row.id}-auditeeId`}/>}
-          </TableCell>
-          {initial && <TableCell className="align-top">
-            <ActivityMultiSelect label={`Select auditees for ${row.section || "activity"}`} options={users.map(user => ({ id: user.id, name: auditUserLabel(user.fullName, user.email) }))}
-              historicalOptions={activityAuditeeIds(row).map(id => ({ id, name: participantName(id) }))}
-              value={activityAuditeeIds(row)} disabled={disabled("activityAuditeeId")} onChange={ids => setActivityAuditees(row.id, ids)}/>
-            {!readOnly && <Button type="button" variant="link" size="sm" disabled={disabled("activityAuditeeId") || !selectedSchedule || linkedSchedule.isFetching || !activityAuditeeDefaults(row.roleIds ?? [], selectedSchedule?.activityRoleAssignments).length}
-              onClick={() => setActivityAuditees(row.id, activityAuditeeDefaults(row.roleIds ?? [], selectedSchedule?.activityRoleAssignments))}>Use schedule auditees</Button>}
-            <ErrorText name={`activity-${row.id}-auditeeId`}/>
-            {!!row.roleIds?.length && !activityAuditeeDefaults(row.roleIds, selectedSchedule?.activityRoleAssignments).length &&
-              <p className="mt-1 text-xs text-muted-foreground">No users are assigned to these roles in this schedule. Select auditees manually or update the schedule.</p>}
-          </TableCell>}
+           <TableCell className="align-top">
+             <ActivityMultiSelect label={`Select Auditees for ${row.section || "activity"}`} options={activityAuditeeOptions}
+               historicalOptions={activityAuditeeHistoricalOptions} value={activityAuditeeIds(row)}
+               disabled={disabled("activityAuditeeId") || (!initial && !selectedAuditeeIds.length)}
+               onChange={ids => setActivityAuditees(row.id, ids)}/>
+             <ErrorText name={`activity-${row.id}-auditeeId`}/>
+           </TableCell>
           <TableCell className="align-top"><Input aria-label={`Planned Start for ${row.section || "activity"}`} type="datetime-local" {...dateBounds} value={(row.plannedStartDateTime ?? "").slice(0,16)} disabled={disabled("activityPlannedStartDateTime")} {...invalid(`activity-${row.id}-plannedStartDateTime`)} onChange={event => setActivity(row.id, "plannedStartDateTime", event.target.value)}/><ErrorText name={`activity-${row.id}-plannedStartDateTime`}/>{row.legacyDateTimeDerived && <p className="mt-1 text-xs text-muted-foreground">Derived from saved legacy date/time. Confirm or correct before saving.</p>}</TableCell>
           <TableCell className="align-top"><Input aria-label={`Planned End for ${row.section || "activity"}`} type="datetime-local" {...dateBounds} value={(row.plannedEndDateTime ?? "").slice(0,16)} disabled={disabled("activityPlannedEndDateTime")} {...invalid(`activity-${row.id}-plannedEndDateTime`)} onChange={event => setActivity(row.id, "plannedEndDateTime", event.target.value)}/><ErrorText name={`activity-${row.id}-plannedEndDateTime`}/></TableCell>
           {!readOnly && <TableCell className="align-top text-right"><Button type="button" size="icon" variant="ghost" aria-label="Delete activity row" onClick={() => deleteActivity(row.id)} disabled={activityStructureLocked}><Trash2 className="size-4"/></Button></TableCell>}</TableRow>)}
-        {!activityRows.length && <TableRow><TableCell colSpan={5 + (initial ? 1 : 0) + (readOnly ? 0 : 1)} className="py-8 text-center text-sm text-muted-foreground">No activity rows. Add the first activity.</TableCell></TableRow>}
+         {!activityRows.length && <TableRow><TableCell colSpan={5 + (readOnly ? 0 : 1)} className="py-8 text-center text-sm text-muted-foreground">No activity rows. Add the first activity.</TableCell></TableRow>}
       </TableBody></Table></div><ErrorText name="activities"/></div>
     <div>
       <Label>18. Audit Plan Circulation *</Label>

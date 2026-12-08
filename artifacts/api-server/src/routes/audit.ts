@@ -96,7 +96,10 @@ import { auditReportDetailsErrors, type AuditReportDetailsData } from "@workspac
 import { auditModulePermissionCatalog, datedActivities, auditPlanDateErrors, plannedDate, auditPlanReplayMatches, type DatedActivity } from "@workspace/field-controls";
 import { activeAuditCapabilities } from "../lib/audit-capabilities";
 import { normalizeActivityAssignments, resolveActivityAssignments, type ActivityRoleAssignment } from "../lib/audit-activity-assignments";
-import { auditActivityAuditeeIds, hasAuditActivityAuditeeSelection } from "@workspace/field-controls";
+import {
+  auditActivityAuditeeIds, duplicateAuditPlanActivitySections,
+  hasAuditActivityAuditeeSelection,
+} from "@workspace/field-controls";
 import { auditModuleReadMatches, auditModulePermissionMatches } from "@workspace/field-controls";
 import { actionableFinding, carAuditContext, carContext as baseCarContext, carJson, carRegister, carLeadMarker } from "../lib/car-register";
 import { carWordReportData } from "../lib/car-word-report-data";
@@ -2466,11 +2469,20 @@ async function normalizeAuditPlan(req: Request, data: AnyRow, schedule: AnyRow, 
     throw new HttpError(422, "Complete all mandatory Audit Plan fields");
   }
   if (activities.some(activity => !activity.id || !activity.section?.trim() || !activity.remarks?.trim() || !hasAuditActivityAuditeeSelection(activity))) {
-    throw new HttpError(422, "Complete Activities / Section, Remarks and select an Auditee Role or auditee for every activity row");
+    throw new HttpError(422, "Complete Activities / Section and Remarks, and select at least one Auditee for every activity row");
   }
-  const normalizedActivitySections = activities.map(activity => activity.section.trim().toLocaleLowerCase());
-  if (new Set(normalizedActivitySections).size !== normalizedActivitySections.length) {
-    throw new HttpError(422, "Each Activities / Section value can be selected only once");
+  const duplicateActivitySections = duplicateAuditPlanActivitySections(activities.map(activity => activity.section));
+  if (duplicateActivitySections.length) {
+    throw new HttpError(422, "Each Activities / Section value except OTHERS can be selected only once");
+  }
+  if (!saved) {
+    const selectedPlanAuditees = new Set(auditeeUserIds ?? []);
+    if (activities.some(activity => {
+      const selectedActivityAuditees = auditActivityAuditeeIds(activity);
+      return !selectedActivityAuditees.length || selectedActivityAuditees.some(id => !selectedPlanAuditees.has(id));
+    })) {
+      throw new HttpError(422, "Select one or more activity Auditees from field 5 for every activity row");
+    }
   }
   await Promise.all(activities.map(activity =>
     assertLovValue(db, actor(req).organizationId, "activities", activity.section)));
