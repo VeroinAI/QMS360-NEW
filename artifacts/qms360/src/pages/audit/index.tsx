@@ -1660,8 +1660,16 @@ function PlanForm({ schedules, onClose, initial, presetSchedule, presetProgramme
       const next = { ...current, [key]: value };
       if (key !== "leadAuditorId" && key !== "teamMemberIds") return next;
       const teamMemberIds = auditTeamWithoutLead(next.teamMemberIds, next.leadAuditorId);
-      return { ...next, teamMemberIds, auditeeUserIds: next.auditeeUserIds === undefined || ro("auditeeId")
-        ? next.auditeeUserIds : withoutAuditTeam(next.auditeeUserIds, next.leadAuditorId, teamMemberIds, id => id) };
+      const auditeeUserIds = next.auditeeUserIds === undefined || ro("auditeeId")
+        ? next.auditeeUserIds : withoutAuditTeam(next.auditeeUserIds, next.leadAuditorId, teamMemberIds, id => id);
+      return {
+        ...next,
+        teamMemberIds,
+        auditeeUserIds,
+        ...(!initial && auditeeUserIds !== next.auditeeUserIds ? {
+          activities: syncDefaultActivityAuditees(next.activities ?? [], next.auditeeUserIds ?? [], auditeeUserIds ?? []),
+        } : {}),
+      };
     });
     clearError(String(key), ...(key === "leadAuditorId" ? ["teamMemberIds", "auditeeUserIds"] : []));
   };
@@ -1669,6 +1677,7 @@ function PlanForm({ schedules, onClose, initial, presetSchedule, presetProgramme
     if (presetSchedule) return;
     const schedule = approvedSchedules.find(item => item.id === scheduleId);
     if (!schedule) return;
+    if (form.scheduleId !== scheduleId) defaultedActivitySchedule.current = null;
     setForm(current => ({
       ...current, scheduleId, auditTitle: schedule.title, qaqcScope: schedule.qaqcScope ?? "",
       auditeeUserIds: current.scheduleId === scheduleId ? current.auditeeUserIds : [],
@@ -1680,6 +1689,7 @@ function PlanForm({ schedules, onClose, initial, presetSchedule, presetProgramme
   const selectProgramme = (id: string) => {
     if (presetSchedule) return;
     setProgrammeId(id);
+    defaultedActivitySchedule.current = null;
     setForm(current => ({
       ...current, scheduleId: "", auditTitle: "", qaqcScope: "", auditTypes: [],
       auditeeUserIds: [],
@@ -1707,8 +1717,16 @@ function PlanForm({ schedules, onClose, initial, presetSchedule, presetProgramme
         checked ? [...new Set([...current.teamMemberIds, id])] : current.teamMemberIds.filter(item => item !== id),
         current.leadAuditorId,
       );
-      return { ...current, teamMemberIds, auditeeUserIds: current.auditeeUserIds === undefined || ro("auditeeId")
-        ? current.auditeeUserIds : withoutAuditTeam(current.auditeeUserIds, current.leadAuditorId, teamMemberIds, value => value) };
+      const auditeeUserIds = current.auditeeUserIds === undefined || ro("auditeeId")
+        ? current.auditeeUserIds : withoutAuditTeam(current.auditeeUserIds, current.leadAuditorId, teamMemberIds, value => value);
+      return {
+        ...current,
+        teamMemberIds,
+        auditeeUserIds,
+        ...(!initial && auditeeUserIds !== current.auditeeUserIds ? {
+          activities: syncDefaultActivityAuditees(current.activities ?? [], current.auditeeUserIds ?? [], auditeeUserIds ?? []),
+        } : {}),
+      };
     });
     clearError("teamMemberIds", "auditeeUserIds");
   };

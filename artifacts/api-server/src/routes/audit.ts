@@ -2475,15 +2475,6 @@ async function normalizeAuditPlan(req: Request, data: AnyRow, schedule: AnyRow, 
   if (duplicateActivitySections.length) {
     throw new HttpError(422, "Each Activities / Section value except OTHERS can be selected only once");
   }
-  if (!saved) {
-    const selectedPlanAuditees = new Set(auditeeUserIds ?? []);
-    if (activities.some(activity => {
-      const selectedActivityAuditees = auditActivityAuditeeIds(activity);
-      return !selectedActivityAuditees.length || selectedActivityAuditees.some(id => !selectedPlanAuditees.has(id));
-    })) {
-      throw new HttpError(422, "Select one or more activity Auditees from field 5 for every activity row");
-    }
-  }
   await Promise.all(activities.map(activity =>
     assertLovValue(db, actor(req).organizationId, "activities", activity.section)));
   assertPlanDates(data, schedule, activities);
@@ -2524,6 +2515,15 @@ async function normalizeAuditPlan(req: Request, data: AnyRow, schedule: AnyRow, 
     const eligible = auditeeUserIds?.length ? await auditPlanUsers(actor(req).organizationId, context, false, true) : [];
     const error = auditPlanAuditeeSelectionError(auditeeUserIds ?? [], data.leadAuditorId, data.teamMemberIds, new Set(eligible.map(user => user.id)));
     if (error) throw new HttpError(422, error);
+  }
+  if (!saved && auditeeUserIds !== undefined) {
+    const selectedPlanAuditees = new Set(auditeeUserIds);
+    if (activities.some(activity => {
+      const selectedActivityAuditees = auditActivityAuditeeIds(activity);
+      return !selectedActivityAuditees.length || selectedActivityAuditees.some(id => !selectedPlanAuditees.has(id));
+    })) {
+      throw new HttpError(422, "Select one or more activity Auditees from field 5 for every activity row");
+    }
   }
   const circulationRoleIds = data.circulationRoleIds === undefined
     ? undefined : [...new Set(data.circulationRoleIds)] as string[];
