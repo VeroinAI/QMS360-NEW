@@ -30,11 +30,11 @@ removal leaves no team members. Do not modify historical read-only records.
 
 ## Activity-level Auditees (replacing Auditee Role)
 
-The Activity Details table no longer displays an Auditee Role column. Both Create Audit Plan and Edit Audit Plan display “Auditees for the Activity”. On Create Audit Plan, the options for “Auditees for the Activity” are restricted to the users selected in field 5 (Auditee), and each activity row requires at least one selected user from field 5 (both in the UI and on the API). Changing field 5 (or removing a user from field 5 because they were picked as Lead or Audit Team) updates untouched activity defaults and strips removed users from activity rows on new plans.
+The Activity Details table no longer displays an Auditee Role column. Both Create Audit Plan and Edit Audit Plan display “Auditees for the Activity” as a multi-select field. On Create Audit Plan, the options for “Auditees for the Activity” are restricted to the users selected in field 5 (Auditee), rows start with no users pre-selected so the user chooses them manually, and each activity row requires at least one selected user from field 5 (both in the UI and on the API). Changing field 5 (or removing a user from field 5 because they were picked as Lead or Audit Team) only strips removed users from activity rows on new plans without auto-selecting new users.
 
-**Why:** Business users removed activity-level Auditee Roles and want per-activity Auditees selected directly from the plan's field 5 Auditees during plan creation.
+**Why:** Business users removed activity-level Auditee Roles and want per-activity Auditees selected manually (multi-select) from the plan's field 5 Auditees during plan creation rather than auto-populated.
 
-**How to apply:** Keep form and API validation consistent for new plans (`!saved`). Preserve stored `roleIds` and broader historical auditee selections on existing plans when editing legacy records so older plans remain readable and editable without destructive migration.
+**How to apply:** Keep form and API validation consistent for new plans (`!saved`). Never pre-select field 5 users on new or auto-populated activity rows. Preserve stored `roleIds` and broader historical auditee selections on existing plans when editing legacy records so older plans remain readable and editable without destructive migration.
 
 ## Circulation selection policy
 

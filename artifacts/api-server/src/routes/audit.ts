@@ -2477,6 +2477,25 @@ async function normalizeAuditPlan(req: Request, data: AnyRow, schedule: AnyRow, 
   }
   await Promise.all(activities.map(activity =>
     assertLovValue(db, actor(req).organizationId, "activities", activity.section)));
+  if (!saved) {
+    const activeActivities = await getLovValues(db, actor(req).organizationId, "activities");
+    const hasAuditTypeLinks = activeActivities.some(option => {
+      const linked = (option.metadata as Record<string, unknown> | null)?.auditTypeValues;
+      return Array.isArray(linked) && linked.some(value => typeof value === "string");
+    });
+    if (hasAuditTypeLinks) {
+      const selectedTypes = new Set<string>(data.auditTypes);
+      const allowedSections = new Set(
+        activeActivities.filter(option => {
+          const linked = (option.metadata as Record<string, unknown> | null)?.auditTypeValues;
+          return Array.isArray(linked) && linked.some(value => typeof value === "string" && selectedTypes.has(value));
+        }).map(option => option.value),
+      );
+      if (activities.some(activity => !allowedSections.has(activity.section))) {
+        throw new HttpError(422, "Select only Activities linked to the selected Audit Type.");
+      }
+    }
+  }
   assertPlanDates(data, schedule, activities);
   const context = await scheduleParticipantContext(actor(req).organizationId, schedule);
   const options = await auditPlanUsers(actor(req).organizationId, context);

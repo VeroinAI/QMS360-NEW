@@ -2,7 +2,7 @@ import { AuditReports } from "./audit-reports";
 import { formatDate, formatDateTime } from '@workspace/spreadsheet-dates';
 import { confirmedWorkflowMutation, workflowConfirmationMessage } from "@/lib/workflow-confirmation";
 import { responseFieldLabels } from "@/lib/response-field-labels";
-import { defaultPlanActivities, newPlanActivity, selectPlanActivity, syncDefaultActivityAuditees } from "@/lib/audit-plan-activities";
+import { activitiesForAuditTypes, defaultPlanActivities, newPlanActivity, pruneActivityAuditees, selectPlanActivity } from "@/lib/audit-plan-activities";
 import { activityAuditeeIds, withActivityAuditees } from "@/lib/audit-activity-defaults";
 import { ActivityMultiSelect } from "./activity-role-fields";
 import { auditTeamLeadLabel } from "./team-lead-label";
@@ -1667,7 +1667,7 @@ function PlanForm({ schedules, onClose, initial, presetSchedule, presetProgramme
         teamMemberIds,
         auditeeUserIds,
         ...(!initial && auditeeUserIds !== next.auditeeUserIds ? {
-          activities: syncDefaultActivityAuditees(next.activities ?? [], next.auditeeUserIds ?? [], auditeeUserIds ?? []),
+          activities: pruneActivityAuditees(next.activities ?? [], auditeeUserIds ?? []),
         } : {}),
       };
     });
@@ -1724,7 +1724,7 @@ function PlanForm({ schedules, onClose, initial, presetSchedule, presetProgramme
         teamMemberIds,
         auditeeUserIds,
         ...(!initial && auditeeUserIds !== current.auditeeUserIds ? {
-          activities: syncDefaultActivityAuditees(current.activities ?? [], current.auditeeUserIds ?? [], auditeeUserIds ?? []),
+          activities: pruneActivityAuditees(current.activities ?? [], auditeeUserIds ?? []),
         } : {}),
       };
     });
@@ -1738,7 +1738,7 @@ function PlanForm({ schedules, onClose, initial, presetSchedule, presetProgramme
       ...current,
       auditeeUserIds: nextAuditeeIds,
       ...(!initial ? {
-        activities: syncDefaultActivityAuditees(current.activities ?? [], current.auditeeUserIds ?? [], nextAuditeeIds),
+        activities: pruneActivityAuditees(current.activities ?? [], nextAuditeeIds),
       } : {}),
     }));
     clearError("auditeeUserIds", "activities", ...activityRows.map(row => `activity-${row.id}-auditeeId`));
@@ -1781,7 +1781,8 @@ function PlanForm({ schedules, onClose, initial, presetSchedule, presetProgramme
     set("activities", selectPlanActivity(activityRows, id, section, remarks, ro("activityRemarks")));
     clearError(`activity-${id}-section`, `activity-${id}-remarks`, "activities");
   };
-  const addActivity = () => set("activities", [...activityRows, newPlanActivity(selectedAuditeeIds)]);
+  const availableActivityOptions = activitiesForAuditTypes(activityMaster.options, form.auditTypes);
+  const addActivity = () => set("activities", [...activityRows, newPlanActivity()]);
   const deleteActivity = (id: string) => set("activities", activityRows.filter(row => row.id !== id));
   const setActivityAuditees = (id: string, auditeeIds: string[]) => {
     set("activities", activityRows.map(row => row.id === id ? withActivityAuditees(row, auditeeIds) : row));
@@ -1795,7 +1796,7 @@ function PlanForm({ schedules, onClose, initial, presetSchedule, presetProgramme
       if (current.scheduleId !== form.scheduleId) return current;
       return {
         ...current,
-        activities: defaultPlanActivities(activityMaster.options, current.auditTypes ?? [], current.auditeeUserIds ?? []),
+        activities: defaultPlanActivities(activityMaster.options, current.auditTypes ?? []),
       };
     });
     defaultedActivitySchedule.current = key;
@@ -1846,6 +1847,9 @@ function PlanForm({ schedules, onClose, initial, presetSchedule, presetProgramme
     if (!activityRows.length) nextErrors.activities = "Add at least one activity row.";
     activityRows.forEach(row => {
       if (!row.section.trim()) nextErrors[`activity-${row.id}-section`] = "Select an activity.";
+      else if (!initial && !activityMaster.isLoading && !activityMaster.error && !availableActivityOptions.some(option => option.value === row.section)) {
+        nextErrors[`activity-${row.id}-section`] = "Select an activity linked to the selected Audit Type.";
+      }
       if (!row.remarks.trim()) nextErrors[`activity-${row.id}-remarks`] = "Enter activity remarks.";
       if (initial ? !hasAuditActivityAuditeeSelection(row) : !activityAuditeeIds(row).length) {
         nextErrors[`activity-${row.id}-auditeeId`] = initial
@@ -2070,7 +2074,7 @@ function PlanForm({ schedules, onClose, initial, presetSchedule, presetProgramme
        {activityMaster.isLoading && <p className="text-sm text-muted-foreground">Loading Activities master…</p>}
        {activityMaster.error && <p role="alert" className="text-sm text-destructive">Unable to load Activities master. <Button type="button" variant="link" onClick={() => void activityMaster.refetch()}>Retry</Button></p>}
        <div className="overflow-x-auto rounded-lg border"><Table><TableHeader><TableRow><TableHead className="min-w-56">Activities / Section</TableHead><TableHead className="min-w-72">Remarks</TableHead><TableHead className="min-w-56">Auditees for the Activity</TableHead><TableHead className="min-w-56">Planned Start *</TableHead><TableHead className="min-w-56">Planned End *</TableHead>{!readOnly && <TableHead className="w-16 text-right">Action</TableHead>}</TableRow></TableHeader><TableBody>
-         {activityRows.map(row => <TableRow key={row.id}><TableCell className="align-top"><Select value={row.section} disabled={disabled("activitySection") || activityMaster.isLoading} onValueChange={value => selectActivity(row.id, value)}><SelectTrigger {...invalid(`activity-${row.id}-section`)}><SelectValue placeholder={activityMaster.isLoading ? "Loading activities…" : "Select activity"}/></SelectTrigger><SelectContent>{activityMaster.options.map(activity => <SelectItem key={activity.value} value={activity.value} disabled={!isRepeatableAuditPlanActivity(activity.value) && activity.value !== row.section && activityRows.some(candidate => candidate.id !== row.id && candidate.section.trim().toLocaleLowerCase() === activity.value.trim().toLocaleLowerCase())}>{activity.label}</SelectItem>)}</SelectContent></Select><ErrorText name={`activity-${row.id}-section`}/></TableCell>
+         {activityRows.map(row => <TableRow key={row.id}><TableCell className="align-top"><Select value={row.section} disabled={disabled("activitySection") || activityMaster.isLoading} onValueChange={value => selectActivity(row.id, value)}><SelectTrigger {...invalid(`activity-${row.id}-section`)}><SelectValue placeholder={activityMaster.isLoading ? "Loading activities…" : !form.auditTypes.length ? "Select an audit first" : !availableActivityOptions.length ? "No activities for this Audit Type" : "Select activity"}/></SelectTrigger><SelectContent>{availableActivityOptions.map(activity => <SelectItem key={activity.value} value={activity.value} disabled={!isRepeatableAuditPlanActivity(activity.value) && activity.value !== row.section && activityRows.some(candidate => candidate.id !== row.id && candidate.section.trim().toLocaleLowerCase() === activity.value.trim().toLocaleLowerCase())}>{activity.label}</SelectItem>)}{row.section && !availableActivityOptions.some(activity => activity.value === row.section) && <SelectItem key={row.section} value={row.section} disabled>{activityMaster.options.find(activity => activity.value === row.section)?.label ?? row.section}</SelectItem>}</SelectContent></Select><ErrorText name={`activity-${row.id}-section`}/></TableCell>
           <TableCell className="align-top"><Textarea rows={3} value={row.remarks} disabled={disabled("activityRemarks")} {...invalid(`activity-${row.id}-remarks`)} onChange={event => setActivity(row.id, "remarks", event.target.value)} placeholder="Enter remarks"/><ErrorText name={`activity-${row.id}-remarks`}/></TableCell>
            <TableCell className="align-top">
              <ActivityMultiSelect label={`Select Auditees for ${row.section || "activity"}`} options={activityAuditeeOptions}

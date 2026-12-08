@@ -123,9 +123,10 @@ beforeAll(async () => {
     organizationId: org, name: "Activities", code: "activities", appKey: "audit",
   }).returning();
   await db.insert(masterDataValues).values([
-    { organizationId: org, groupId: activityGroup!.id, value: "Planning", label: "Planning" },
-    { organizationId: org, groupId: activityGroup!.id, value: "Inspection", label: "Inspection" },
-    { organizationId: org, groupId: activityGroup!.id, value: "OTHERS", label: "OTHERS" },
+    { organizationId: org, groupId: activityGroup!.id, value: "Planning", label: "Planning", metadata: { auditTypeValues: ["Quality Internal Product Audit"] } },
+    { organizationId: org, groupId: activityGroup!.id, value: "Inspection", label: "Inspection", metadata: { auditTypeValues: ["Quality Internal Process Audit"] } },
+    { organizationId: org, groupId: activityGroup!.id, value: "Unmapped", label: "Unmapped", metadata: {} },
+    { organizationId: org, groupId: activityGroup!.id, value: "OTHERS", label: "OTHERS", metadata: { auditTypeValues: ["Quality Internal Product Audit"] } },
   ]);
 
   await db.insert(auditSchedules).values([
@@ -207,6 +208,26 @@ afterAll(async () => {
 });
 
 describe("Audit Plan Activity Details rules", () => {
+  it("rejects activities that are not linked to the selected Audit Type on create", async () => {
+    const otherType = await api("/plans", "POST", planPayload({
+      activities: [{
+        id: randomUUID(), section: "Inspection", remarks: "Process only", auditeeId: auditeeOneId, auditeeIds: [auditeeOneId],
+        plannedStartDateTime: "2026-10-01T10:00", plannedEndDateTime: "2026-10-01T11:00",
+      }],
+    }));
+    expect(otherType.status, JSON.stringify(otherType.data)).toBe(422);
+    expect(otherType.data.error).toContain("Audit Type");
+
+    const unmapped = await api("/plans", "POST", planPayload({
+      activities: [{
+        id: randomUUID(), section: "Unmapped", remarks: "Not linked", auditeeId: auditeeOneId, auditeeIds: [auditeeOneId],
+        plannedStartDateTime: "2026-10-01T10:00", plannedEndDateTime: "2026-10-01T11:00",
+      }],
+    }));
+    expect(unmapped.status, JSON.stringify(unmapped.data)).toBe(422);
+    expect(unmapped.data.error).toContain("Audit Type");
+  });
+
   it("rejects duplicate non-OTHERS activities on create", async () => {
     const res = await api("/plans", "POST", planPayload({
       activities: [

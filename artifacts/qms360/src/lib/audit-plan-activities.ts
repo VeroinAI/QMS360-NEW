@@ -1,44 +1,52 @@
 import type { AuditPlanActivity } from "@workspace/api-client-react";
 import { auditActivityAuditeeIds, isRepeatableAuditPlanActivity } from "@workspace/field-controls";
 
-export function newPlanActivity(auditeeIds: readonly string[] = []): AuditPlanActivity {
-  const selectedAuditees = [...new Set(auditeeIds)];
+export type ActivityMasterOption = {
+  value: string;
+  label: string;
+  metadata?: Record<string, unknown>;
+};
+
+export function newPlanActivity(): AuditPlanActivity {
   return {
-    id: crypto.randomUUID(), section: "", remarks: "", auditeeId: selectedAuditees[0] ?? "",
-    ...(selectedAuditees.length ? { auditeeIds: selectedAuditees } : {}),
+    id: crypto.randomUUID(), section: "", remarks: "", auditeeId: "",
   };
 }
 
-export function defaultPlanActivities(
-  options: Array<{ value: string; label: string; metadata?: Record<string, unknown> }>,
+export function activitiesForAuditTypes<T extends ActivityMasterOption>(
+  options: readonly T[],
   auditTypes: readonly string[],
-  auditeeIds: readonly string[] = [],
-): AuditPlanActivity[] {
+): T[] {
   const selectedTypes = new Set(auditTypes);
-  return options.flatMap(option => {
+  if (!selectedTypes.size) return [];
+  return options.filter(option => {
     const linkedTypes = option.metadata?.auditTypeValues;
-    if (isRepeatableAuditPlanActivity(option.value) || !Array.isArray(linkedTypes)
-      || !linkedTypes.some(type => typeof type === "string" && selectedTypes.has(type))) return [];
+    return Array.isArray(linkedTypes) && linkedTypes.some(type => typeof type === "string" && selectedTypes.has(type));
+  });
+}
+
+export function defaultPlanActivities(
+  options: readonly ActivityMasterOption[],
+  auditTypes: readonly string[],
+): AuditPlanActivity[] {
+  return activitiesForAuditTypes(options, auditTypes).flatMap(option => {
+    if (isRepeatableAuditPlanActivity(option.value)) return [];
     return [{
-      ...newPlanActivity(auditeeIds),
+      ...newPlanActivity(),
       section: option.value,
       remarks: typeof option.metadata?.activityDefaultRemarks === "string" ? option.metadata.activityDefaultRemarks : "",
     }];
   });
 }
 
-export function syncDefaultActivityAuditees(
-  rows: AuditPlanActivity[], previousPlanAuditees: readonly string[], nextPlanAuditees: readonly string[],
+export function pruneActivityAuditees(
+  rows: AuditPlanActivity[], allowedPlanAuditees: readonly string[],
 ): AuditPlanActivity[] {
-  const previous = new Set(previousPlanAuditees);
-  const next = new Set(nextPlanAuditees);
-  const sameSelection = (first: readonly string[], second: ReadonlySet<string>) =>
-    first.length === second.size && first.every(id => second.has(id));
+  const allowed = new Set(allowedPlanAuditees);
   return rows.map(row => {
     const selected = auditActivityAuditeeIds(row);
-    const nextSelected = sameSelection(selected, previous)
-      ? [...next]
-      : selected.filter(id => next.has(id));
+    const nextSelected = selected.filter(id => allowed.has(id));
+    if (nextSelected.length === selected.length) return row;
     return {
       ...row,
       auditeeIds: nextSelected,
