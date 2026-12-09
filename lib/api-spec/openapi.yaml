@@ -2436,6 +2436,8 @@ paths:
   /audit/admin/director-assignments:
     get: {operationId: listAuditDirectorAssignments, tags: [audit-admin], summary: List QA/QC Director assignments and available choices, responses: {"200": {description: Director assignments, content: {application/json: {schema: {$ref: "#/components/schemas/AuditDirectorAssignmentList"}}}}, "403": {description: Audit administrator access required}}}
     post: {operationId: createAuditDirectorAssignment, tags: [audit-admin], summary: Assign a QA/QC Director to a project or department from an effective date, requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/AuditDirectorAssignmentInput"}}}}, responses: {"201": {description: Assignment created, content: {application/json: {schema: {$ref: "#/components/schemas/AuditDirectorAssignment"}}}}, "403": {description: Audit administrator access required}, "409": {description: Assignment overlaps another director assignment}, "422": {description: "Invalid scope, user, date or missing signature"}}}
+  /audit/admin/director-assignments/bulk:
+    post: {operationId: createAuditDirectorAssignmentsBulk, tags: [audit-admin], summary: Assign a QA/QC Director to multiple projects and/or departments from an effective date, requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/AuditDirectorAssignmentBulkInput"}}}}, responses: {"201": {description: Assignments created, content: {application/json: {schema: {$ref: "#/components/schemas/AuditDirectorAssignmentBulkResult"}}}}, "403": {description: Audit administrator access required}, "409": {description: One or more scopes have overlapping director assignments}, "422": {description: "Invalid scope, user, date or missing signature"}}}
   /audit/admin/director-assignments/{id}/end:
     post: {operationId: endAuditDirectorAssignment, tags: [audit-admin], summary: End a QA/QC Director assignment, parameters: [{$ref: "#/components/parameters/Id"}], requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/AuditDirectorAssignmentEndInput"}}}}, responses: {"200": {description: Assignment ended, content: {application/json: {schema: {$ref: "#/components/schemas/AuditDirectorAssignment"}}}}, "403": {description: Audit administrator access required}, "404": {description: Assignment not found}, "422": {description: Invalid end date}}}
   /audit/admin/access-queue:
@@ -5348,6 +5350,31 @@ components:
         scopeId: {type: string, minLength: 1}
         userId: {type: string, minLength: 1}
         effectiveFrom: {type: string, format: date}
+    AuditDirectorAssignmentScopeTarget:
+      type: object
+      additionalProperties: false
+      required: [scopeType, scopeId]
+      properties:
+        scopeType: {type: string, enum: [project, department]}
+        scopeId: {type: string, minLength: 1}
+    AuditDirectorAssignmentBulkInput:
+      type: object
+      additionalProperties: false
+      required: [scopes, userId, effectiveFrom]
+      properties:
+        scopes:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items: {$ref: "#/components/schemas/AuditDirectorAssignmentScopeTarget"}
+        userId: {type: string, minLength: 1}
+        effectiveFrom: {type: string, format: date}
+    AuditDirectorAssignmentBulkResult:
+      type: object
+      required: [items, createdCount]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/AuditDirectorAssignment"}}
+        createdCount: {type: number}
     AuditDirectorAssignmentEndInput:
       type: object
       additionalProperties: false

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   getListAuditDirectorAssignmentsQueryKey,
-  useCreateAuditDirectorAssignment,
+  useCreateAuditDirectorAssignmentsBulk,
   useEndAuditDirectorAssignment,
   useListAuditDirectorAssignments,
   type AuditDirectorAssignment,
@@ -25,6 +25,7 @@ import {
 import { formatDate, type DateFormat } from '@workspace/spreadsheet-dates';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -71,10 +72,12 @@ export function AuditDirectorAssignmentsTab() {
   const listQuery = useListAuditDirectorAssignments({
     query: { queryKey: getListAuditDirectorAssignmentsQueryKey() },
   });
-  const createAssignment = useCreateAuditDirectorAssignment();
+  const bulkCreateAssignment = useCreateAuditDirectorAssignmentsBulk();
   const endAssignment = useEndAuditDirectorAssignment();
   const [scopeType, setScopeType] = useState<ScopeType>('project');
-  const [scopeId, setScopeId] = useState('');
+  const [selectedProjectIds, setSelectedProjectIds] = useState<string[]>([]);
+  const [selectedDepartmentIds, setSelectedDepartmentIds] = useState<string[]>([]);
+  const [scopeSearch, setScopeSearch] = useState('');
   const [userId, setUserId] = useState('');
   const [effectiveFrom, setEffectiveFrom] = useState(today());
   const [view, setView] = useState<ViewFilter>('active');
@@ -84,13 +87,72 @@ export function AuditDirectorAssignmentsTab() {
   const [savedMessage, setSavedMessage] = useState('');
 
   const payload = listQuery.data;
+  const dateFormat = (payload?.dateFormat || 'DD/MM/YYYY') as DateFormat;
+
   useEffect(() => {
     if (payload?.today) {
       setEffectiveFrom(payload.today);
       setEffectiveTo(payload.today);
     }
   }, [payload?.today]);
+
   const scopes = scopeType === 'project' ? payload?.projects ?? [] : payload?.departments ?? [];
+  const filteredScopes = useMemo(() => {
+    const query = scopeSearch.trim().toLocaleLowerCase();
+    if (!query) return scopes;
+    return scopes.filter((scope) =>
+      scope.name.toLocaleLowerCase().includes(query) || (scope.code ?? '').toLocaleLowerCase().includes(query),
+    );
+  }, [scopes, scopeSearch]);
+
+  const activeScopeSelection = scopeType === 'project' ? selectedProjectIds : selectedDepartmentIds;
+  const activeScopeSet = useMemo(() => new Set(activeScopeSelection), [activeScopeSelection]);
+  const totalSelected = selectedProjectIds.length + selectedDepartmentIds.length;
+
+  const currentOrScheduledByScope = useMemo(() => {
+    const map = new Map<string, { active?: AuditDirectorAssignment; scheduled?: AuditDirectorAssignment }>();
+    for (const item of payload?.items ?? []) {
+      const key = `${item.scopeType}:${item.scopeId}`;
+      const existing = map.get(key) ?? {};
+      if (item.state === 'active' && !existing.active) existing.active = item;
+      if (item.state === 'scheduled' && !existing.scheduled) existing.scheduled = item;
+      map.set(key, existing);
+    }
+    return map;
+  }, [payload?.items]);
+
+  const toggleScope = (id: string) => {
+    const updater = (prev: string[]) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]);
+    if (scopeType === 'project') {
+      setSelectedProjectIds(updater);
+    } else {
+      setSelectedDepartmentIds(updater);
+    }
+  };
+
+  const selectAllVisible = () => {
+    const visibleIds = filteredScopes.map((scope) => scope.id);
+    const updater = (prev: string[]) => Array.from(new Set([...prev, ...visibleIds]));
+    if (scopeType === 'project') {
+      setSelectedProjectIds(updater);
+    } else {
+      setSelectedDepartmentIds(updater);
+    }
+  };
+
+  const clearCurrentScopeType = () => {
+    if (scopeType === 'project') {
+      setSelectedProjectIds([]);
+    } else {
+      setSelectedDepartmentIds([]);
+    }
+  };
+
+  const clearAllScopes = () => {
+    setSelectedProjectIds([]);
+    setSelectedDepartmentIds([]);
+  };
+
   const selectedUser = payload?.users.find((user) => user.id === userId);
   const activeCount = payload?.items.filter((item) => item.active).length ?? 0;
   const scheduledCount = payload?.items.filter((item) => item.state === 'scheduled').length ?? 0;
@@ -107,14 +169,29 @@ export function AuditDirectorAssignmentsTab() {
   const invalidate = () => client.invalidateQueries({ queryKey: getListAuditDirectorAssignmentsQueryKey() });
   const submitAssignment = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!scopeId || !userId || !effectiveFrom) return;
+    const targetScopes = [
+      ...selectedProjectIds.map((scopeId) => ({ scopeType: 'project' as const, scopeId })),
+      ...selectedDepartmentIds.map((scopeId) => ({ scopeType: 'department' as const, scopeId })),
+    ];
+    if (targetScopes.length === 0 || !userId || !effectiveFrom) return;
     setSavedMessage('');
-    createAssignment.mutate({ data: { scopeType, scopeId, userId, effectiveFrom } }, {
-      onSuccess: () => {
+    bulkCreateAssignment.mutate({ data: { scopes: targetScopes, userId, effectiveFrom } }, {
+      onSuccess: (result) => {
         void invalidate();
-        setSavedMessage('Director assignment saved.');
-        toast({ title: 'Assignment saved', description: 'The effective responsibility is now recorded.' });
-        setScopeId('');
+        const count = result.createdCount;
+        const message = count === 1
+          ? 'Director assignment saved.'
+          : `Director assigned to ${count} scopes.`;
+        setSavedMessage(message);
+        toast({
+          title: count === 1 ? 'Assignment saved' : `${count} assignments saved`,
+          description: count === 1
+            ? 'The effective responsibility is now recorded.'
+            : 'All selected project and department responsibilities are now recorded.',
+        });
+        setSelectedProjectIds([]);
+        setSelectedDepartmentIds([]);
+        setScopeSearch('');
         setUserId('');
       },
       onError: (error) => toast({ title: 'Could not save assignment', description: errorText(error), variant: 'destructive' }),
@@ -132,6 +209,12 @@ export function AuditDirectorAssignmentsTab() {
       onError: (error) => toast({ title: 'Could not end assignment', description: errorText(error), variant: 'destructive' }),
     });
   };
+
+  const allVisibleSelected = filteredScopes.length > 0 && filteredScopes.every((scope) => activeScopeSet.has(scope.id));
+  const selectionSummaryParts = [
+    selectedProjectIds.length > 0 ? `${selectedProjectIds.length} ${selectedProjectIds.length === 1 ? 'project' : 'projects'}` : null,
+    selectedDepartmentIds.length > 0 ? `${selectedDepartmentIds.length} ${selectedDepartmentIds.length === 1 ? 'department' : 'departments'}` : null,
+  ].filter(Boolean);
 
   if (listQuery.isLoading) return <div className="space-y-5">
     <div className="grid gap-4 md:grid-cols-[1fr_320px]">
@@ -176,7 +259,7 @@ export function AuditDirectorAssignmentsTab() {
       </div>
     </header>
 
-    <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_350px]">
+    <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_370px]">
       <section className="min-w-0 overflow-hidden rounded-2xl border border-[#e1ddd3] bg-[#fffefa] shadow-[0_8px_28px_rgba(50,43,59,.045)]">
         <div className="flex flex-col gap-4 border-b border-[#ece8df] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -198,18 +281,18 @@ export function AuditDirectorAssignmentsTab() {
             </div>
           </div>
         </div>
-        {savedMessage && <div className="mx-5 mt-4 flex items-center gap-2 rounded-lg border border-[#cfe0d7] bg-[#f0f7f2] px-3 py-2 text-xs font-medium text-[#286b59]" role="status" data-testid="status-assignment-saved"><Check className="h-4 w-4" />{savedMessage}<button type="button" className="ml-auto rounded p-1 hover:bg-[#e1efe5]" aria-label="Dismiss save message" onClick={() => setSavedMessage('')} data-testid="button-dismiss-save-message"><X className="h-3.5 w-3.5" /></button></div>}
+        {savedMessage && <div className="mx-5 mt-4 flex items-center gap-2 rounded-lg border border-[#cfe0d7] bg-[#f0f7f2] px-3 py-2 text-xs font-medium text-[#286b59]" role="status" data-testid="status-assignment-saved"><Check className="h-4 w-4 shrink-0" />{savedMessage}<button type="button" className="ml-auto rounded p-1 hover:bg-[#e1efe5]" aria-label="Dismiss save message" onClick={() => setSavedMessage('')} data-testid="button-dismiss-save-message"><X className="h-3.5 w-3.5" /></button></div>}
         {filteredAssignments.length === 0 ? <div className="px-6 py-14 text-center" data-testid="empty-director-assignments">
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-dashed border-[#d6d0c4] bg-[#f8f6f0] text-[#796f85]"><FileSignature className="h-6 w-6" /></div>
           <h3 className="mt-4 font-display text-lg font-semibold">{payload.items.length === 0 ? 'No directors assigned yet' : 'No matching assignments'}</h3>
-          <p className="mx-auto mt-1 max-w-sm text-sm text-[#817b80]">{payload.items.length === 0 ? 'Start by assigning an existing QMS360 user to a project or Department Master scope.' : 'Try another search or switch the register filter.'}</p>
+          <p className="mx-auto mt-1 max-w-sm text-sm text-[#817b80]">{payload.items.length === 0 ? 'Start by assigning an existing QMS360 user to one or more projects or Department Master scopes.' : 'Try another search or switch the register filter.'}</p>
           {payload.items.length > 0 && <Button variant="outline" size="sm" className="mt-4 border-[#d9d3c8]" onClick={() => { setSearch(''); setView('all'); }} data-testid="button-clear-assignment-filters">Show all records</Button>}
         </div> : <>
           <div className="hidden grid-cols-[minmax(190px,1.15fr)_minmax(190px,1.1fr)_minmax(150px,.8fr)_minmax(130px,.75fr)_100px] gap-4 bg-[#f8f6f0] px-5 py-2.5 font-mono text-[9px] font-semibold uppercase tracking-[.16em] text-[#8a8378] lg:grid">
             <span>Scope</span><span>Responsible user</span><span>Designation / signature</span><span>Effective period</span><span className="text-right">Status</span>
           </div>
           <div className="divide-y divide-[#eeeae2]">
-            {filteredAssignments.map((assignment) => <AssignmentRow key={assignment.id} assignment={assignment} dateFormat={(payload.dateFormat || 'DD/MM/YYYY') as DateFormat} onEnd={(item) => { setEnding(item); setEffectiveTo(payload.today); }} />)}
+            {filteredAssignments.map((assignment) => <AssignmentRow key={assignment.id} assignment={assignment} dateFormat={dateFormat} onEnd={(item) => { setEnding(item); setEffectiveTo(payload.today); }} />)}
           </div>
         </>}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#ece8df] bg-[#fbfaf7] px-5 py-3 text-[11px] text-[#837d82]">
@@ -220,23 +303,123 @@ export function AuditDirectorAssignmentsTab() {
 
       <aside className="overflow-hidden rounded-2xl border border-[#d9d3c8] bg-[#f4f1e9] xl:sticky xl:top-5">
         <div className="border-b border-[#e1dbcf] px-5 py-4">
-          <div className="flex items-center gap-2"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#51466c] text-white"><Plus className="h-4 w-4" /></span><div><h2 className="font-display text-lg font-semibold">Assign a director</h2><p className="text-xs text-[#7f7871]">Add one scoped responsibility</p></div></div>
+          <div className="flex items-center gap-2"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#51466c] text-white"><Plus className="h-4 w-4" /></span><div><h2 className="font-display text-lg font-semibold">Assign a director</h2><p className="text-xs text-[#7f7871]">Assign to one or multiple scopes</p></div></div>
         </div>
         <form onSubmit={submitAssignment} className="space-y-4 p-5">
           <fieldset className="space-y-2">
-            <legend className="mb-2 text-xs font-semibold text-[#615b62]">Scope type</legend>
+            <legend className="mb-2 text-xs font-semibold text-[#615b62]">Scopes (select projects and/or departments)</legend>
             <div className="grid grid-cols-2 rounded-lg border border-[#dfd9ce] bg-[#fbfaf7] p-1">
-              {(['project', 'department'] as ScopeType[]).map((kind) => <button key={kind} type="button" onClick={() => { setScopeType(kind); setScopeId(''); }} className={`rounded-md px-2 py-2 text-xs font-medium capitalize transition-colors ${scopeType === kind ? 'bg-[#51466c] text-white' : 'text-[#736d73] hover:bg-[#f0ede5]'}`} aria-pressed={scopeType === kind} data-testid={`button-scope-${kind}`}>{kind === 'department' ? 'Department Master' : 'Project'}</button>)}
+              {(['project', 'department'] as ScopeType[]).map((kind) => {
+                const count = kind === 'project' ? selectedProjectIds.length : selectedDepartmentIds.length;
+                return <button key={kind} type="button" onClick={() => { setScopeType(kind); setScopeSearch(''); }} className={`flex items-center justify-center gap-1.5 rounded-md px-2 py-2 text-xs font-medium transition-colors ${scopeType === kind ? 'bg-[#51466c] text-white' : 'text-[#736d73] hover:bg-[#f0ede5]'}`} aria-pressed={scopeType === kind} data-testid={`button-scope-${kind}`}>
+                  <span>{kind === 'department' ? 'Department Master' : 'Project'}</span>
+                  {count > 0 && <span className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] leading-none ${scopeType === kind ? 'bg-white/20 text-white' : 'bg-[#e9e5f1] text-[#51466c]'}`} data-testid={`badge-selected-${kind}-count`}>{count}</span>}
+                </button>;
+              })}
             </div>
           </fieldset>
-          <div className="space-y-1.5">
-            <Label htmlFor="director-scope" className="text-xs font-semibold text-[#615b62]">{scopeType === 'project' ? 'Project' : 'Department Master scope'}</Label>
-            <Select value={scopeId} onValueChange={setScopeId}>
-              <SelectTrigger id="director-scope" className="border-[#ddd7cc] bg-[#fffefa]" data-testid="select-assignment-scope"><SelectValue placeholder={`Choose a ${scopeType === 'project' ? 'project' : 'department'}`} /></SelectTrigger>
-              <SelectContent>{scopes.map((scope) => <SelectItem key={scope.id} value={scope.id}>{scope.name}{scope.code ? ` · ${scope.code}` : ''}</SelectItem>)}</SelectContent>
-            </Select>
-            {scopes.length === 0 && <p className="text-[11px] text-[#8a8178]">No {scopeType === 'project' ? 'projects' : 'departments'} are available.</p>}
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <Label htmlFor="director-scope-search" className="text-xs font-semibold text-[#615b62]">
+                {scopeType === 'project' ? 'Projects' : 'Department Master scopes'}
+              </Label>
+              <div className="flex items-center gap-2 text-[11px]">
+                <button
+                  type="button"
+                  onClick={selectAllVisible}
+                  disabled={filteredScopes.length === 0 || allVisibleSelected}
+                  className="font-medium text-[#51466c] hover:underline disabled:cursor-not-allowed disabled:text-[#a69fa8] disabled:no-underline"
+                  data-testid="button-select-all-scopes"
+                >
+                  Select all{scopeSearch.trim() ? ' shown' : ''}
+                </button>
+                <span className="text-[#c9c2b6]">·</span>
+                <button
+                  type="button"
+                  onClick={clearCurrentScopeType}
+                  disabled={activeScopeSelection.length === 0}
+                  className="font-medium text-[#7c747e] hover:underline disabled:cursor-not-allowed disabled:text-[#b7b0a5] disabled:no-underline"
+                  data-testid="button-clear-tab-scopes"
+                >
+                  Clear
+                </button>
+              </div>
+            </div>
+
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#8f8990]" />
+              <Input
+                id="director-scope-search"
+                aria-label={`Filter ${scopeType === 'project' ? 'projects' : 'departments'}`}
+                className="h-8 border-[#ddd7cc] bg-[#fffefa] pl-8 text-xs"
+                placeholder={scopeType === 'project' ? 'Search projects…' : 'Search departments…'}
+                value={scopeSearch}
+                onChange={(event) => setScopeSearch(event.target.value)}
+                data-testid="input-search-scopes"
+              />
+            </div>
+
+            <div className="max-h-52 overflow-y-auto rounded-xl border border-[#ddd7cc] bg-[#fffefa] divide-y divide-[#f0ece3]" data-testid="list-assignment-scopes">
+              {filteredScopes.length === 0 ? (
+                <p className="px-3 py-5 text-center text-xs text-[#8a8178]">
+                  {scopes.length === 0
+                    ? `No ${scopeType === 'project' ? 'projects' : 'departments'} are available.`
+                    : `No ${scopeType === 'project' ? 'projects' : 'departments'} match "${scopeSearch.trim()}".`}
+                </p>
+              ) : filteredScopes.map((scope) => {
+                const checked = activeScopeSet.has(scope.id);
+                const existing = currentOrScheduledByScope.get(`${scopeType}:${scope.id}`);
+                return (
+                  <label
+                    key={scope.id}
+                    className={`flex cursor-pointer items-start gap-2.5 px-3 py-2.5 text-xs transition-colors hover:bg-[#faf8f3] ${checked ? 'bg-[#f4f1f8]' : ''}`}
+                    data-testid={`option-scope-${scopeType}-${scope.id}`}
+                  >
+                    <Checkbox
+                      checked={checked}
+                      onCheckedChange={() => toggleScope(scope.id)}
+                      className="mt-0.5 border-[#b8b0c4] data-[state=checked]:border-[#51466c] data-[state=checked]:bg-[#51466c]"
+                      data-testid={`checkbox-scope-${scopeType}-${scope.id}`}
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-medium text-[#302b3b]">
+                        {scope.name}{scope.code ? <span className="font-normal text-[#857e86]"> · {scope.code}</span> : null}
+                      </span>
+                      {existing?.scheduled ? (
+                        <span className="mt-0.5 block truncate text-[10px] text-[#8a6a2e]">
+                          Scheduled {dateLabel(existing.scheduled.effectiveFrom, dateFormat)}: {existing.scheduled.userName}
+                        </span>
+                      ) : existing?.active ? (
+                        <span className="mt-0.5 block truncate text-[10px] text-[#7c757e]">
+                          Current: {existing.active.userName}
+                        </span>
+                      ) : (
+                        <span className="mt-0.5 block text-[10px] text-[#9b948b]">Unassigned</span>
+                      )}
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+
+            {totalSelected > 0 && (
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-[#dcd6e6] bg-[#efecf5] px-3 py-2 text-[11px] text-[#4c4166]" data-testid="status-selected-scopes">
+                <span className="font-medium">
+                  Selected: {selectionSummaryParts.join(' and ')}
+                </span>
+                <button
+                  type="button"
+                  onClick={clearAllScopes}
+                  className="shrink-0 font-semibold text-[#51466c] hover:underline"
+                  data-testid="button-clear-all-scopes"
+                >
+                  Clear all
+                </button>
+              </div>
+            )}
           </div>
+
           <div className="space-y-1.5">
             <Label htmlFor="director-user" className="text-xs font-semibold text-[#615b62]">Existing QMS360 user</Label>
             <Select value={userId} onValueChange={setUserId}>
@@ -257,11 +440,13 @@ export function AuditDirectorAssignmentsTab() {
             <Label htmlFor="effective-from" className="text-xs font-semibold text-[#615b62]">Effective from</Label>
             <div className="relative"><CalendarDays className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8b8193]" /><Input id="effective-from" type="date" required value={effectiveFrom} onChange={(event) => setEffectiveFrom(event.target.value)} className="border-[#ddd7cc] bg-[#fffefa] pl-9" data-testid="input-effective-from" /></div>
           </div>
-          <p className="flex gap-2 rounded-lg bg-[#ebe7de] px-3 py-2.5 text-[11px] leading-4 text-[#706961]"><ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#70618a]" />A user can hold responsibility across multiple scopes. Effective-date conflicts are checked when you save.</p>
-           <Button type="submit" className="w-full bg-[#51466c] text-white hover:bg-[#403654]" disabled={!scopeId || !userId || !effectiveFrom || !selectedUser?.hasSignature || !selectedUser.designation?.trim() || createAssignment.isPending} data-testid="button-save-director-assignment">
-            {createAssignment.isPending ? <><RefreshCw className="mr-2 h-4 w-4 animate-spin" />Saving assignment…</> : <><Check className="mr-2 h-4 w-4" />Save assignment</>}
+          <p className="flex gap-2 rounded-lg bg-[#ebe7de] px-3 py-2.5 text-[11px] leading-4 text-[#706961]"><ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#70618a]" />Select one or multiple projects and departments. Existing active assignments end the day before the new start date; conflicts block the batch.</p>
+          <Button type="submit" className="w-full bg-[#51466c] text-white hover:bg-[#403654]" disabled={totalSelected === 0 || !userId || !effectiveFrom || !selectedUser?.hasSignature || !selectedUser.designation?.trim() || bulkCreateAssignment.isPending} data-testid="button-save-director-assignment">
+            {bulkCreateAssignment.isPending
+              ? <><RefreshCw className="mr-2 h-4 w-4 animate-spin" />{totalSelected > 1 ? `Assigning ${totalSelected} scopes…` : 'Saving assignment…'}</>
+              : <><Check className="mr-2 h-4 w-4" />{totalSelected > 1 ? `Assign to ${totalSelected} scopes` : 'Save assignment'}</>}
           </Button>
-          <p className="text-center font-mono text-[9px] uppercase tracking-[.12em] text-[#91897e]">One user · one scope · dated record</p>
+          <p className="text-center font-mono text-[9px] uppercase tracking-[.12em] text-[#91897e]">One director · one or many scopes · dated record</p>
         </form>
       </aside>
     </div>
@@ -276,7 +461,7 @@ export function AuditDirectorAssignmentsTab() {
           <div className="rounded-xl border border-[#e6e1d7] bg-[#f8f6f0] p-3">
             <p className="font-mono text-[9px] uppercase tracking-[.16em] text-[#898174]">{ending.scopeType === 'department' ? 'Department Master' : 'Project'}</p>
             <p className="mt-1 text-sm font-semibold">{ending.scopeName}</p>
-            <p className="mt-1 text-xs text-[#7b747b]">{ending.userName} · begins {dateLabel(ending.effectiveFrom, (payload.dateFormat || 'DD/MM/YYYY') as DateFormat)}</p>
+            <p className="mt-1 text-xs text-[#7b747b]">{ending.userName} · begins {dateLabel(ending.effectiveFrom, dateFormat)}</p>
           </div>
           <div className="space-y-1.5"><Label htmlFor="effective-to" className="text-xs font-semibold">{ending.state === 'scheduled' ? 'Cancel before start' : 'Effective through'}</Label><Input id="effective-to" type="date" required min={ending.state === 'scheduled' ? payload.today : ending.effectiveFrom} max={ending.state === 'scheduled' ? dayBefore(ending.effectiveFrom) : undefined} value={effectiveTo} onChange={(event) => setEffectiveTo(event.target.value)} data-testid="input-effective-to" /></div>
         </div>}
@@ -300,7 +485,7 @@ function AssignmentRow({ assignment, dateFormat, onEnd }: { assignment: AuditDir
     <div className="min-w-0">
       <div className="flex items-center gap-2"><span className={`rounded px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-[.08em] ${assignment.scopeType === 'project' ? 'bg-[#eee9f4] text-[#65577e]' : 'bg-[#e8eee7] text-[#45664f]'}`}>{assignment.scopeType === 'project' ? 'Project' : 'Department'}</span></div>
       <p className="mt-1.5 truncate text-sm font-semibold" data-testid={`text-assignment-scope-${assignment.id}`}>{assignment.scopeName}</p>
-       <p className="mt-0.5 text-[10px] text-[#928a83] lg:hidden">{dateLabel(assignment.effectiveFrom, dateFormat)} — {assignmentEndLabel(assignment, dateFormat)}</p>
+      <p className="mt-0.5 text-[10px] text-[#928a83] lg:hidden">{dateLabel(assignment.effectiveFrom, dateFormat)} — {assignmentEndLabel(assignment, dateFormat)}</p>
     </div>
     <div className="flex min-w-0 items-center gap-3">
       <PersonMark name={assignment.userName} />

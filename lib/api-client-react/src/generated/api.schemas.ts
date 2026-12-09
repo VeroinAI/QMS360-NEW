@@ -4711,6 +4711,36 @@ export interface AuditDirectorAssignmentInput {
   effectiveFrom: string;
 }
 
+export type AuditDirectorAssignmentScopeTargetScopeType = typeof AuditDirectorAssignmentScopeTargetScopeType[keyof typeof AuditDirectorAssignmentScopeTargetScopeType];
+
+
+export const AuditDirectorAssignmentScopeTargetScopeType = {
+  project: 'project',
+  department: 'department',
+} as const;
+
+export interface AuditDirectorAssignmentScopeTarget {
+  scopeType: AuditDirectorAssignmentScopeTargetScopeType;
+  /** @minLength 1 */
+  scopeId: string;
+}
+
+export interface AuditDirectorAssignmentBulkInput {
+  /**
+     * @minItems 1
+     * @maxItems 500
+     */
+  scopes: AuditDirectorAssignmentScopeTarget[];
+  /** @minLength 1 */
+  userId: string;
+  effectiveFrom: string;
+}
+
+export interface AuditDirectorAssignmentBulkResult {
+  items: AuditDirectorAssignment[];
+  createdCount: number;
+}
+
 export interface AuditDirectorAssignmentEndInput {
   effectiveTo: string;
 }

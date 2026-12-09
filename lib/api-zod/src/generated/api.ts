@@ -15665,6 +15665,45 @@ export const CreateAuditDirectorAssignmentResponse = zod.object({
 
 
 /**
+ * @summary Assign a QA/QC Director to multiple projects and/or departments from an effective date
+ */
+
+export const createAuditDirectorAssignmentsBulkBodyScopesMax = 500;
+
+
+
+
+export const CreateAuditDirectorAssignmentsBulkBody = zod.object({
+  "scopes": zod.array(zod.object({
+  "scopeType": zod.enum(['project', 'department']),
+  "scopeId": zod.string().min(1)
+})).min(1).max(createAuditDirectorAssignmentsBulkBodyScopesMax),
+  "userId": zod.string().min(1),
+  "effectiveFrom": zod.coerce.date()
+})
+
+export const CreateAuditDirectorAssignmentsBulkResponse = zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.string(),
+  "scopeType": zod.enum(['project', 'department']),
+  "scopeId": zod.string(),
+  "scopeName": zod.string(),
+  "userId": zod.string(),
+  "userName": zod.string(),
+  "userEmail": zod.string().optional(),
+  "designation": zod.string().nullable(),
+  "hasSignature": zod.boolean(),
+  "effectiveFrom": zod.coerce.date(),
+  "effectiveTo": zod.coerce.date().nullable(),
+  "cancelledAt": zod.coerce.date().nullable(),
+  "active": zod.boolean(),
+  "state": zod.enum(['active', 'scheduled', 'ended', 'cancelled'])
+})),
+  "createdCount": zod.number()
+})
+
+
+/**
  * @summary End a QA/QC Director assignment
  */
 export const EndAuditDirectorAssignmentParams = zod.object({

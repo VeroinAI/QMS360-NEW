@@ -46,6 +46,8 @@ import type {
   AuditConclusionSummaryInput,
   AuditDelegationTaskOption,
   AuditDirectorAssignment,
+  AuditDirectorAssignmentBulkInput,
+  AuditDirectorAssignmentBulkResult,
   AuditDirectorAssignmentEndInput,
   AuditDirectorAssignmentInput,
   AuditDirectorAssignmentList,
@@ -28690,6 +28692,77 @@ export const useCreateAuditDirectorAssignment = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getCreateAuditDirectorAssignmentMutationOptions(options));
+    }
+
+export const getCreateAuditDirectorAssignmentsBulkUrl = () => {
+
+
+
+
+  return `/api/audit/admin/director-assignments/bulk`
+}
+
+/**
+ * @summary Assign a QA/QC Director to multiple projects and/or departments from an effective date
+ */
+export const createAuditDirectorAssignmentsBulk = async (auditDirectorAssignmentBulkInput: AuditDirectorAssignmentBulkInput, options?: Parameters<typeof customFetch>[1]): Promise<AuditDirectorAssignmentBulkResult> => {
+
+  return customFetch<AuditDirectorAssignmentBulkResult>(getCreateAuditDirectorAssignmentsBulkUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(auditDirectorAssignmentBulkInput)
+  }
+);}
+
+
+
+
+
+export const getCreateAuditDirectorAssignmentsBulkMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAuditDirectorAssignmentsBulk>>, TError,{data: BodyType<AuditDirectorAssignmentBulkInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createAuditDirectorAssignmentsBulk>>, TError,{data: BodyType<AuditDirectorAssignmentBulkInput>}, TContext> => {
+
+const mutationKey = ['createAuditDirectorAssignmentsBulk'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createAuditDirectorAssignmentsBulk>>, {data: BodyType<AuditDirectorAssignmentBulkInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  createAuditDirectorAssignmentsBulk(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateAuditDirectorAssignmentsBulkMutationResult = NonNullable<Awaited<ReturnType<typeof createAuditDirectorAssignmentsBulk>>>
+    export type CreateAuditDirectorAssignmentsBulkMutationBody = BodyType<AuditDirectorAssignmentBulkInput>
+    export type CreateAuditDirectorAssignmentsBulkMutationError = ErrorType<void>
+
+    /**
+ * @summary Assign a QA/QC Director to multiple projects and/or departments from an effective date
+ */
+export const useCreateAuditDirectorAssignmentsBulk = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAuditDirectorAssignmentsBulk>>, TError,{data: BodyType<AuditDirectorAssignmentBulkInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createAuditDirectorAssignmentsBulk>>,
+        TError,
+        {data: BodyType<AuditDirectorAssignmentBulkInput>},
+        TContext
+      > => {
+      return useMutation(getCreateAuditDirectorAssignmentsBulkMutationOptions(options));
     }
 
 export const getEndAuditDirectorAssignmentUrl = (id: string,) => {

@@ -9,7 +9,13 @@ import { standardAuditCategories } from "../lib/audit-category-rule";
 import { auditDepartmentId, processDepartmentAllowed, intersectAuditScopes } from "../lib/audit-department-scope";
 import { visibleAdminUsers, searchAdminUsers } from "../lib/admin-user-discovery";
 import { auditOverviewContext } from "../lib/audit-overview-context";
-import { directorAssignmentCutovers } from "../lib/audit-director-assignment-timeline";
+import {
+  directorAssignmentCutovers,
+  directorScopeKey,
+  normalizeBulkDirectorScopes,
+  planBulkDirectorAssignments,
+  type ScopedExistingDirectorAssignment,
+} from "../lib/audit-director-assignment-timeline";
 import { auditScheduleApprovalPermission } from "@workspace/field-controls";
 import { reportReviewers, submitReportApproval, canReviewReport, reviewReportApproval, reportContentLocked, reportApprovalSummary, type AuditReportApprovalState } from "../lib/audit-report-approval";
 import { Router, type Request, type Response } from "express";
@@ -5717,6 +5723,108 @@ router.post("/admin/director-assignments", asyncHandler(async (req, res) => {
     ? (await db.select({ name: projects.name }).from(projects).where(eq(projects.id, scopeId)))[0]?.name ?? "Unavailable scope"
     : (await roleDepartments(organizationId)).find(department => department.id === scopeId)?.name ?? "Unavailable scope",
   user, today));
+}));
+router.post("/admin/director-assignments/bulk", asyncHandler(async (req, res) => {
+  const input = body<Api.AuditDirectorAssignmentBulkInput>(Api.CreateAuditDirectorAssignmentsBulkBody, req);
+  const effectiveFrom = input.effectiveFrom instanceof Date
+    ? input.effectiveFrom.toISOString().slice(0, 10) : String(input.effectiveFrom);
+  if (!validDirectorDate(effectiveFrom)) throw new HttpError(422, "Enter a valid effective date.");
+  const normalizedScopes = normalizeBulkDirectorScopes(input.scopes);
+  if (normalizedScopes.length === 0) throw new HttpError(422, "Select at least one project or department.");
+  const organizationId = actor(req).organizationId;
+  const [settings] = await db.select({ timezone: organizationSettings.timezone }).from(organizationSettings)
+    .where(eq(organizationSettings.organizationId, organizationId)).limit(1);
+  const today = organizationLocalDay(new Date(), settings?.timezone || "Asia/Riyadh");
+  if (effectiveFrom < today) {
+    throw new HttpError(422, "A new director assignment must start today or on a future date. Existing history is retained.");
+  }
+  const [user] = await db.select().from(users).where(and(
+    eq(users.id, input.userId), eq(users.organizationId, organizationId),
+    eq(users.accessStatus, "active"), isNull(users.deletedAt),
+  ));
+  if (!user) throw new HttpError(422, "Select an active user in this organization.");
+  if (!user.designation?.trim() || !user.signaturePath) {
+    throw new HttpError(422, "The selected user's profile must include a designation and signature before assignment.");
+  }
+  try {
+    await readAuditPlanSignature(user.signaturePath);
+  } catch {
+    throw new HttpError(422, "The selected user's signature cannot be read. Update the signature in the user's profile first.");
+  }
+  const projectIds = normalizedScopes.filter(scope => scope.scopeType === "project").map(scope => scope.scopeId);
+  const departmentIds = normalizedScopes.filter(scope => scope.scopeType === "department").map(scope => scope.scopeId);
+  const [projectRows, allDepartments] = await Promise.all([
+    projectIds.length > 0
+      ? db.select({ id: projects.id, name: projects.name }).from(projects).where(and(
+        inArray(projects.id, projectIds), eq(projects.organizationId, organizationId),
+        eq(projects.status, "active"), isNull(projects.deletedAt),
+      ))
+      : Promise.resolve([]),
+    departmentIds.length > 0 ? roleDepartments(organizationId) : Promise.resolve([]),
+  ]);
+  const projectById = new Map(projectRows.map(project => [project.id, project]));
+  if (projectById.size !== projectIds.length) {
+    throw new HttpError(422, "Every selected project must be active and belong to this organization.");
+  }
+  const departmentById = new Map(allDepartments.map(department => [department.id, department]));
+  if (departmentIds.some(id => !departmentById.has(id))) {
+    throw new HttpError(422, "Every selected department must be active in Department Master.");
+  }
+  const resolvedScopes = normalizedScopes.map(scope => ({
+    ...scope,
+    scopeName: scope.scopeType === "project"
+      ? projectById.get(scope.scopeId)!.name
+      : departmentById.get(scope.scopeId)!.name,
+  }));
+  const scopeNameByKey = new Map(resolvedScopes.map(scope => [directorScopeKey(scope.scopeType, scope.scopeId), scope.scopeName]));
+
+  const created = await db.transaction(async tx => {
+    await tx.execute(sql`SELECT id FROM shared.organizations WHERE id = ${organizationId}::uuid FOR UPDATE`);
+    const scopeFilters = [];
+    if (projectIds.length > 0) {
+      scopeFilters.push(and(inArray(auditDirectorAssignments.projectId, projectIds), isNull(auditDirectorAssignments.departmentId)));
+    }
+    if (departmentIds.length > 0) {
+      scopeFilters.push(and(inArray(auditDirectorAssignments.departmentId, departmentIds), isNull(auditDirectorAssignments.projectId)));
+    }
+    const overlappingRows = await tx.select().from(auditDirectorAssignments).where(and(
+      eq(auditDirectorAssignments.organizationId, organizationId),
+      scopeFilters.length === 1 ? scopeFilters[0] : or(...scopeFilters),
+      eq(auditDirectorAssignments.status, "active"), isNull(auditDirectorAssignments.deletedAt),
+      or(isNull(auditDirectorAssignments.effectiveTo), gte(auditDirectorAssignments.effectiveTo, effectiveFrom)),
+    )).for("update");
+    const overlapping: ScopedExistingDirectorAssignment[] = overlappingRows.map(row => ({
+      id: row.id,
+      effectiveFrom: row.effectiveFrom,
+      scopeType: row.projectId ? "project" : "department",
+      scopeId: row.projectId ?? row.departmentId!,
+    }));
+    const plan = planBulkDirectorAssignments(resolvedScopes, overlapping, effectiveFrom);
+    if (!plan.ok) throw new HttpError(409, plan.reason);
+    for (const cutover of plan.cutovers) {
+      await tx.update(auditDirectorAssignments).set({
+        effectiveTo: cutover.effectiveTo, endedById: actor(req).id, updatedAt: new Date(),
+      }).where(eq(auditDirectorAssignments.id, cutover.id));
+    }
+    const rows = await tx.insert(auditDirectorAssignments).values(resolvedScopes.map(scope => ({
+      organizationId,
+      projectId: scope.scopeType === "project" ? scope.scopeId : null,
+      departmentId: scope.scopeType === "department" ? scope.scopeId : null,
+      userId: input.userId,
+      effectiveFrom,
+      createdById: actor(req).id,
+    }))).returning();
+    return rows;
+  });
+  for (const row of created) {
+    await auditLog(req, "assign", "audit_director_assignment", row.id, undefined, row);
+  }
+  const items = created.map(row => {
+    const scopeType = row.projectId ? "project" as const : "department" as const;
+    const scopeId = row.projectId ?? row.departmentId!;
+    return directorAssignmentDto(row, scopeNameByKey.get(directorScopeKey(scopeType, scopeId)) ?? "Unavailable scope", user, today);
+  });
+  res.status(201).json({ items, createdCount: items.length });
 }));
 router.post("/admin/director-assignments/:id/end", asyncHandler(async (req, res) => {
   const input = body<Api.AuditDirectorAssignmentEndInput>(Api.EndAuditDirectorAssignmentBody, req);
