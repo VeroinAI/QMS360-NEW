@@ -47,8 +47,18 @@ describe("Original Audit PowerPoint report template", () => {
     for (const doc of docs) {
       const shape = (id: number) => Array.from(doc.getElementsByTagNameNS(P, "sp")).find(s => s.getElementsByTagNameNS(P, "cNvPr")[0]?.getAttribute("id") === String(id))!;
       const strings = (id: number) => Array.from(shape(id).getElementsByTagNameNS(A, "t")).map(t => t.textContent ?? "");
+      const rect = (id: number) => {
+        const s = shape(id);
+        return {
+          y: Number(s.getElementsByTagNameNS(A, "off")[0]!.getAttribute("y")),
+          cy: Number(s.getElementsByTagNameNS(A, "ext")[0]!.getAttribute("cy")),
+        };
+      };
+      expect(strings(42).join(" ")).toBe("Not represented in the Opening meeting");
       expect(strings(37).join(" ")).toBe("Not represented in Closing meeting");
-      expect(shape(38).getElementsByTagNameNS(A, "p").length).toBeLessThanOrEqual(4);
+      expect(rect(39).y + rect(39).cy).toBeLessThan(rect(34).y);
+      expect(rect(34).y + rect(34).cy).toBeLessThanOrEqual(6217920);
+      expect(rect(38).y + rect(38).cy).toBeLessThanOrEqual(rect(34).y + rect(34).cy);
       output += strings(38).join(" ") + " ";
     }
     for (const name of names) expect(output).toContain(name);

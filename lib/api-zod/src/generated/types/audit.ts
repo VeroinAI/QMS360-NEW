@@ -28,6 +28,8 @@ export interface Audit {
   readonly planNumber?: string | null;
   /** Whether the linked non-deleted Audit Plan is available in this organization; supplied on audit detail */
   readonly planAvailable?: boolean;
+  /** Saved user IDs from the linked Audit Plan 5. Auditee field used to pre-fill Opening and Closing Meeting attendees before first save */
+  readonly planAuditeeUserIds?: readonly string[];
   /**
      * Linked project name
      * @nullable

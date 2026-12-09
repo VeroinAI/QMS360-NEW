@@ -3,7 +3,13 @@ import { validFindingDate } from "./car-dates";
 import { auditReportDetailGroups, datedActivities, plannedDate, type AuditReportDetailsData } from "@workspace/field-controls";
 import { fillAuditPptxWorkbookFields } from "./audit-pptx-workbook-fields";
 import { CONFORMING_HEADERS } from "./audit-pptx-conforming-layout";
-import { meetingAttendeeLabel, notRepresentedClosingAttendees, NOT_REPRESENTED_CLOSING } from "@workspace/field-controls";
+import {
+  meetingAttendeeLabel,
+  notRepresentedClosingAttendees,
+  notRepresentedOpeningAttendees,
+  NOT_REPRESENTED_CLOSING,
+  NOT_REPRESENTED_OPENING,
+} from "@workspace/field-controls";
 
 type Row = Record<string, any>;
 export type ReportSectionData = {
@@ -116,13 +122,18 @@ export function buildConsolidatedAuditReport(input: {
       `${planned(a.plannedStartDateTime)}${a.legacyDateTimeDerived && !["-", "To Be Mapped"].includes(planned(a.plannedStartDateTime)) ? " (derived legacy)" : ""}`,
       `${planned(a.plannedEndDateTime)}${a.legacyDateTimeDerived && !["-", "To Be Mapped"].includes(planned(a.plannedEndDateTime)) ? " (derived legacy)" : ""}`,
       value(a.section), value(a.remarks), a.auditeeIds !== undefined ? namesOf(a.auditeeIds) : name(a.auditeeId)]) });
+  const namedAttendees = Array.from(names, ([id, fullName]) => ({ id, fullName }));
   fields(programme, [
     ["Opening meeting", date(audit.openingMeeting?.heldAt)], ["Opening minutes", audit.openingMeeting?.minutes],
     ["Audit team", namesOf(plan?.teamMemberIds, participantSeparator)],
     ["Auditees present", namesOf(audit.openingMeeting?.attendees, participantSeparator)],
+    [NOT_REPRESENTED_OPENING, Array.isArray(plan?.auditeeUserIds) && plan.auditeeUserIds.length > 0 && Array.isArray(audit.openingMeeting?.attendees)
+      ? notRepresentedOpeningAttendees(plan.auditeeUserIds, audit.openingMeeting.attendees)
+        .map(id => meetingAttendeeLabel(id, namedAttendees)).join(participantSeparator) || "None"
+      : missing],
     [NOT_REPRESENTED_CLOSING, Array.isArray(audit.openingMeeting?.attendees) && Array.isArray(audit.closingMeeting?.attendees)
       ? notRepresentedClosingAttendees(audit.openingMeeting.attendees, audit.closingMeeting.attendees)
-        .map(id => meetingAttendeeLabel(id, Array.from(names, ([id, fullName]) => ({ id, fullName })))).join(", ") || "None"
+        .map(id => meetingAttendeeLabel(id, namedAttendees)).join(", ") || "None"
       : missing], ["Closing meeting", date(audit.closingMeeting?.heldAt)],
     ["Closing minutes", audit.closingMeeting?.minutes],
   ]);

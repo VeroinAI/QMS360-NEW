@@ -9750,6 +9750,7 @@ export const SendAuditPlanForExecutionResponse = zod.object({
   "planId": zod.string(),
   "planNumber": zod.string().nullish().describe('Saved number of the linked Audit Plan; null when not assigned or the plan is unavailable'),
   "planAvailable": zod.boolean().optional().describe('Whether the linked non-deleted Audit Plan is available in this organization; supplied on audit detail'),
+  "planAuditeeUserIds": zod.array(zod.string()).optional().describe('Saved user IDs from the linked Audit Plan 5. Auditee field used to pre-fill Opening and Closing Meeting attendees before first save'),
   "projectName": zod.string().nullish().describe('Linked project name'),
   "reportNumber": zod.string().nullish().describe('Immutable server-generated Audit Report number issued on first successful report-details save'),
   "reportApproval": zod.object({
@@ -10025,6 +10026,7 @@ export const ListAuditsResponse = zod.object({
   "planId": zod.string(),
   "planNumber": zod.string().nullish().describe('Saved number of the linked Audit Plan; null when not assigned or the plan is unavailable'),
   "planAvailable": zod.boolean().optional().describe('Whether the linked non-deleted Audit Plan is available in this organization; supplied on audit detail'),
+  "planAuditeeUserIds": zod.array(zod.string()).optional().describe('Saved user IDs from the linked Audit Plan 5. Auditee field used to pre-fill Opening and Closing Meeting attendees before first save'),
   "projectName": zod.string().nullish().describe('Linked project name'),
   "reportNumber": zod.string().nullish().describe('Immutable server-generated Audit Report number issued on first successful report-details save'),
   "reportApproval": zod.object({
@@ -10372,6 +10374,7 @@ export const GetAuditResponse = zod.object({
   "planId": zod.string(),
   "planNumber": zod.string().nullish().describe('Saved number of the linked Audit Plan; null when not assigned or the plan is unavailable'),
   "planAvailable": zod.boolean().optional().describe('Whether the linked non-deleted Audit Plan is available in this organization; supplied on audit detail'),
+  "planAuditeeUserIds": zod.array(zod.string()).optional().describe('Saved user IDs from the linked Audit Plan 5. Auditee field used to pre-fill Opening and Closing Meeting attendees before first save'),
   "projectName": zod.string().nullish().describe('Linked project name'),
   "reportNumber": zod.string().nullish().describe('Immutable server-generated Audit Report number issued on first successful report-details save'),
   "reportApproval": zod.object({
@@ -10749,6 +10752,7 @@ export const CompleteAuditResponse = zod.object({
   "planId": zod.string(),
   "planNumber": zod.string().nullish().describe('Saved number of the linked Audit Plan; null when not assigned or the plan is unavailable'),
   "planAvailable": zod.boolean().optional().describe('Whether the linked non-deleted Audit Plan is available in this organization; supplied on audit detail'),
+  "planAuditeeUserIds": zod.array(zod.string()).optional().describe('Saved user IDs from the linked Audit Plan 5. Auditee field used to pre-fill Opening and Closing Meeting attendees before first save'),
   "projectName": zod.string().nullish().describe('Linked project name'),
   "reportNumber": zod.string().nullish().describe('Immutable server-generated Audit Report number issued on first successful report-details save'),
   "reportApproval": zod.object({
@@ -10964,6 +10968,7 @@ export const ReviewAuditReportResponse = zod.object({
   "planId": zod.string(),
   "planNumber": zod.string().nullish().describe('Saved number of the linked Audit Plan; null when not assigned or the plan is unavailable'),
   "planAvailable": zod.boolean().optional().describe('Whether the linked non-deleted Audit Plan is available in this organization; supplied on audit detail'),
+  "planAuditeeUserIds": zod.array(zod.string()).optional().describe('Saved user IDs from the linked Audit Plan 5. Auditee field used to pre-fill Opening and Closing Meeting attendees before first save'),
   "projectName": zod.string().nullish().describe('Linked project name'),
   "reportNumber": zod.string().nullish().describe('Immutable server-generated Audit Report number issued on first successful report-details save'),
   "reportApproval": zod.object({
@@ -11183,6 +11188,7 @@ export const SaveAuditReportDetailsResponse = zod.object({
   "planId": zod.string(),
   "planNumber": zod.string().nullish().describe('Saved number of the linked Audit Plan; null when not assigned or the plan is unavailable'),
   "planAvailable": zod.boolean().optional().describe('Whether the linked non-deleted Audit Plan is available in this organization; supplied on audit detail'),
+  "planAuditeeUserIds": zod.array(zod.string()).optional().describe('Saved user IDs from the linked Audit Plan 5. Auditee field used to pre-fill Opening and Closing Meeting attendees before first save'),
   "projectName": zod.string().nullish().describe('Linked project name'),
   "reportNumber": zod.string().nullish().describe('Immutable server-generated Audit Report number issued on first successful report-details save'),
   "reportApproval": zod.object({
@@ -11521,6 +11527,7 @@ export const CreateAuditChecklistItemResponse = zod.object({
   "planId": zod.string(),
   "planNumber": zod.string().nullish().describe('Saved number of the linked Audit Plan; null when not assigned or the plan is unavailable'),
   "planAvailable": zod.boolean().optional().describe('Whether the linked non-deleted Audit Plan is available in this organization; supplied on audit detail'),
+  "planAuditeeUserIds": zod.array(zod.string()).optional().describe('Saved user IDs from the linked Audit Plan 5. Auditee field used to pre-fill Opening and Closing Meeting attendees before first save'),
   "projectName": zod.string().nullish().describe('Linked project name'),
   "reportNumber": zod.string().nullish().describe('Immutable server-generated Audit Report number issued on first successful report-details save'),
   "reportApproval": zod.object({
@@ -11743,6 +11750,7 @@ export const EditAuditChecklistItemResponse = zod.object({
   "planId": zod.string(),
   "planNumber": zod.string().nullish().describe('Saved number of the linked Audit Plan; null when not assigned or the plan is unavailable'),
   "planAvailable": zod.boolean().optional().describe('Whether the linked non-deleted Audit Plan is available in this organization; supplied on audit detail'),
+  "planAuditeeUserIds": zod.array(zod.string()).optional().describe('Saved user IDs from the linked Audit Plan 5. Auditee field used to pre-fill Opening and Closing Meeting attendees before first save'),
   "projectName": zod.string().nullish().describe('Linked project name'),
   "reportNumber": zod.string().nullish().describe('Immutable server-generated Audit Report number issued on first successful report-details save'),
   "reportApproval": zod.object({
@@ -11953,6 +11961,7 @@ export const DeleteAuditChecklistItemResponse = zod.object({
   "planId": zod.string(),
   "planNumber": zod.string().nullish().describe('Saved number of the linked Audit Plan; null when not assigned or the plan is unavailable'),
   "planAvailable": zod.boolean().optional().describe('Whether the linked non-deleted Audit Plan is available in this organization; supplied on audit detail'),
+  "planAuditeeUserIds": zod.array(zod.string()).optional().describe('Saved user IDs from the linked Audit Plan 5. Auditee field used to pre-fill Opening and Closing Meeting attendees before first save'),
   "projectName": zod.string().nullish().describe('Linked project name'),
   "reportNumber": zod.string().nullish().describe('Immutable server-generated Audit Report number issued on first successful report-details save'),
   "reportApproval": zod.object({
@@ -12175,6 +12184,7 @@ export const ImportAuditChecklistItemsResponse = zod.object({
   "planId": zod.string(),
   "planNumber": zod.string().nullish().describe('Saved number of the linked Audit Plan; null when not assigned or the plan is unavailable'),
   "planAvailable": zod.boolean().optional().describe('Whether the linked non-deleted Audit Plan is available in this organization; supplied on audit detail'),
+  "planAuditeeUserIds": zod.array(zod.string()).optional().describe('Saved user IDs from the linked Audit Plan 5. Auditee field used to pre-fill Opening and Closing Meeting attendees before first save'),
   "projectName": zod.string().nullish().describe('Linked project name'),
   "reportNumber": zod.string().nullish().describe('Immutable server-generated Audit Report number issued on first successful report-details save'),
   "reportApproval": zod.object({
@@ -12401,6 +12411,7 @@ export const CreateAuditFindingItemResponse = zod.object({
   "planId": zod.string(),
   "planNumber": zod.string().nullish().describe('Saved number of the linked Audit Plan; null when not assigned or the plan is unavailable'),
   "planAvailable": zod.boolean().optional().describe('Whether the linked non-deleted Audit Plan is available in this organization; supplied on audit detail'),
+  "planAuditeeUserIds": zod.array(zod.string()).optional().describe('Saved user IDs from the linked Audit Plan 5. Auditee field used to pre-fill Opening and Closing Meeting attendees before first save'),
   "projectName": zod.string().nullish().describe('Linked project name'),
   "reportNumber": zod.string().nullish().describe('Immutable server-generated Audit Report number issued on first successful report-details save'),
   "reportApproval": zod.object({
@@ -12613,6 +12624,7 @@ export const AssignAuditFindingActionTakerResponse = zod.object({
   "planId": zod.string(),
   "planNumber": zod.string().nullish().describe('Saved number of the linked Audit Plan; null when not assigned or the plan is unavailable'),
   "planAvailable": zod.boolean().optional().describe('Whether the linked non-deleted Audit Plan is available in this organization; supplied on audit detail'),
+  "planAuditeeUserIds": zod.array(zod.string()).optional().describe('Saved user IDs from the linked Audit Plan 5. Auditee field used to pre-fill Opening and Closing Meeting attendees before first save'),
   "projectName": zod.string().nullish().describe('Linked project name'),
   "reportNumber": zod.string().nullish().describe('Immutable server-generated Audit Report number issued on first successful report-details save'),
   "reportApproval": zod.object({
@@ -12824,6 +12836,7 @@ export const UpdateAuditFindingDateResponse = zod.object({
   "planId": zod.string(),
   "planNumber": zod.string().nullish().describe('Saved number of the linked Audit Plan; null when not assigned or the plan is unavailable'),
   "planAvailable": zod.boolean().optional().describe('Whether the linked non-deleted Audit Plan is available in this organization; supplied on audit detail'),
+  "planAuditeeUserIds": zod.array(zod.string()).optional().describe('Saved user IDs from the linked Audit Plan 5. Auditee field used to pre-fill Opening and Closing Meeting attendees before first save'),
   "projectName": zod.string().nullish().describe('Linked project name'),
   "reportNumber": zod.string().nullish().describe('Immutable server-generated Audit Report number issued on first successful report-details save'),
   "reportApproval": zod.object({
@@ -13038,6 +13051,7 @@ export const ReplaceAuditOrganizationChartResponse = zod.object({
   "planId": zod.string(),
   "planNumber": zod.string().nullish().describe('Saved number of the linked Audit Plan; null when not assigned or the plan is unavailable'),
   "planAvailable": zod.boolean().optional().describe('Whether the linked non-deleted Audit Plan is available in this organization; supplied on audit detail'),
+  "planAuditeeUserIds": zod.array(zod.string()).optional().describe('Saved user IDs from the linked Audit Plan 5. Auditee field used to pre-fill Opening and Closing Meeting attendees before first save'),
   "projectName": zod.string().nullish().describe('Linked project name'),
   "reportNumber": zod.string().nullish().describe('Immutable server-generated Audit Report number issued on first successful report-details save'),
   "reportApproval": zod.object({
@@ -13269,6 +13283,7 @@ export const UpdateAuditGoodPracticesResponse = zod.object({
   "planId": zod.string(),
   "planNumber": zod.string().nullish().describe('Saved number of the linked Audit Plan; null when not assigned or the plan is unavailable'),
   "planAvailable": zod.boolean().optional().describe('Whether the linked non-deleted Audit Plan is available in this organization; supplied on audit detail'),
+  "planAuditeeUserIds": zod.array(zod.string()).optional().describe('Saved user IDs from the linked Audit Plan 5. Auditee field used to pre-fill Opening and Closing Meeting attendees before first save'),
   "projectName": zod.string().nullish().describe('Linked project name'),
   "reportNumber": zod.string().nullish().describe('Immutable server-generated Audit Report number issued on first successful report-details save'),
   "reportApproval": zod.object({
@@ -13503,6 +13518,7 @@ export const UpdateAuditOverallProjectProgressResponse = zod.object({
   "planId": zod.string(),
   "planNumber": zod.string().nullish().describe('Saved number of the linked Audit Plan; null when not assigned or the plan is unavailable'),
   "planAvailable": zod.boolean().optional().describe('Whether the linked non-deleted Audit Plan is available in this organization; supplied on audit detail'),
+  "planAuditeeUserIds": zod.array(zod.string()).optional().describe('Saved user IDs from the linked Audit Plan 5. Auditee field used to pre-fill Opening and Closing Meeting attendees before first save'),
   "projectName": zod.string().nullish().describe('Linked project name'),
   "reportNumber": zod.string().nullish().describe('Immutable server-generated Audit Report number issued on first successful report-details save'),
   "reportApproval": zod.object({
@@ -13735,6 +13751,7 @@ export const UpdateAuditDocumentStatusResponse = zod.object({
   "planId": zod.string(),
   "planNumber": zod.string().nullish().describe('Saved number of the linked Audit Plan; null when not assigned or the plan is unavailable'),
   "planAvailable": zod.boolean().optional().describe('Whether the linked non-deleted Audit Plan is available in this organization; supplied on audit detail'),
+  "planAuditeeUserIds": zod.array(zod.string()).optional().describe('Saved user IDs from the linked Audit Plan 5. Auditee field used to pre-fill Opening and Closing Meeting attendees before first save'),
   "projectName": zod.string().nullish().describe('Linked project name'),
   "reportNumber": zod.string().nullish().describe('Immutable server-generated Audit Report number issued on first successful report-details save'),
   "reportApproval": zod.object({
@@ -15106,6 +15123,7 @@ export const GetGeneratedAuditReportResponse = zod.object({
   "planId": zod.string(),
   "planNumber": zod.string().nullish().describe('Saved number of the linked Audit Plan; null when not assigned or the plan is unavailable'),
   "planAvailable": zod.boolean().optional().describe('Whether the linked non-deleted Audit Plan is available in this organization; supplied on audit detail'),
+  "planAuditeeUserIds": zod.array(zod.string()).optional().describe('Saved user IDs from the linked Audit Plan 5. Auditee field used to pre-fill Opening and Closing Meeting attendees before first save'),
   "projectName": zod.string().nullish().describe('Linked project name'),
   "reportNumber": zod.string().nullish().describe('Immutable server-generated Audit Report number issued on first successful report-details save'),
   "reportApproval": zod.object({

@@ -81,9 +81,15 @@ describe("Requested Audit PowerPoint report corrections", () => {
       }
     }
     const programme = parse(files["ppt/slides/slide5.xml"]!);
+    const openingHeading = shape(programme, 42)!, openingNames = shape(programme, 43)!;
     const heading = shape(programme, 37)!, names = shape(programme, 38)!;
+    expect(text(openingHeading)).toBe("Not represented in the Opening meeting");
     expect(text(heading)).toBe("Not represented in Closing meeting");
-    expect(Number(els(heading, A, "ext")[0]!.getAttribute("cy"))).toBeGreaterThanOrEqual(2 * 1250 * 127);
+    expect(Number(els(openingHeading, A, "off")[0]!.getAttribute("y")))
+      .toBeLessThan(Number(els(heading, A, "off")[0]!.getAttribute("y")));
+    expect(Number(els(heading, A, "ext")[0]!.getAttribute("cy"))).toBeGreaterThanOrEqual(1250 * 127);
+    const openingNamesY = Number(els(openingNames, A, "off")[0]!.getAttribute("y"));
+    expect(openingNamesY).toBeGreaterThan(Number(els(openingHeading, A, "off")[0]!.getAttribute("y")) + Number(els(openingHeading, A, "ext")[0]!.getAttribute("cy")));
     const namesY = Number(els(names, A, "off")[0]!.getAttribute("y"));
     expect(namesY).toBeGreaterThan(Number(els(heading, A, "off")[0]!.getAttribute("y")) + Number(els(heading, A, "ext")[0]!.getAttribute("cy")));
     expect(namesY + Number(els(names, A, "ext")[0]!.getAttribute("cy"))).toBeLessThanOrEqual(6217920);

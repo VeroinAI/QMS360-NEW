@@ -2240,10 +2240,11 @@ function Audits() {
   </div>;
 }
 
-function MeetingEditor({ auditId, kind, value, openingAttendees }: { auditId: string; kind: "opening" | "closing"; value?: MeetingMinutes; openingAttendees?: readonly string[] }) {
+function MeetingEditor({ auditId, kind, value, openingAttendees, defaultAttendees }: { auditId: string; kind: "opening" | "closing"; value?: MeetingMinutes; openingAttendees?: readonly string[]; defaultAttendees?: readonly string[] }) {
+  const initialAttendees = () => value ? value.attendees : [...new Set(defaultAttendees ?? [])];
   const [form, setForm] = useState<MeetingMinutes>(value ? { ...value,
     heldAt: value.heldAtLocal ?? value.heldAt,
-  } : { heldAt: "", attendees: [], minutes: "" });
+  } : { heldAt: "", attendees: initialAttendees(), minutes: "" });
   const [attendeePickerOpen, setAttendeePickerOpen] = useState(false);
   const qc = useQueryClient(); const { toast } = useToast();
   const permissions = useAuditCapabilities();
@@ -2280,13 +2281,23 @@ function MeetingEditor({ auditId, kind, value, openingAttendees }: { auditId: st
     <MeetingHeldAt kind={kind} value={form.heldAt ?? ""} locked={locked} loading={auditContext.isLoading}
       from={bounds?.fromDate} to={bounds?.toDate} onChange={heldAt => setForm(v => ({ ...v, heldAt }))}/>
     <div className="space-y-2">
-      <Label id={`${kind}-meeting-attendees`}>Attendees</Label>
+      <div className="flex items-center justify-between gap-2">
+        <Label id={`${kind}-meeting-attendees`}>Attendees</Label>
+        {!locked && form.attendees.length > 0 && (
+          <Button type="button" variant="ghost" size="sm" className="h-auto px-2 py-0.5 text-xs text-muted-foreground hover:text-destructive" onClick={() => setForm(current => ({ ...current, attendees: [] }))}>
+            Remove all
+          </Button>
+        )}
+      </div>
       <Popover open={attendeePickerOpen} onOpenChange={setAttendeePickerOpen}>
         <PopoverTrigger asChild><Button type="button" variant="outline" role="combobox" aria-labelledby={`${kind}-meeting-attendees`} aria-expanded={attendeePickerOpen} disabled={locked || attendeeOptions.isLoading || !!attendeeOptions.error} className="w-full justify-between font-normal">{attendeeOptions.isLoading ? "Loading Audit users…" : `Select Audit users${form.attendees.length ? ` (${form.attendees.length} selected)` : ""}`}<ChevronDown className="ml-2 size-4 opacity-50"/></Button></PopoverTrigger>
-        <PopoverContent align="start" className="w-[min(28rem,calc(100vw-2rem))] p-0"><Command><CommandInput placeholder="Search Audit users…"/><CommandList><CommandEmpty>No matching Audit users.</CommandEmpty><CommandGroup>{selectableUsers.map(user => <CommandItem key={user.id} value={`${user.fullName} ${user.email ?? ""} ${user.designation ?? ""} ${user.id}`} onSelect={() => toggleAttendee(user.id)}><Check className={`mr-2 size-4 ${form.attendees.includes(user.id) ? "opacity-100" : "opacity-0"}`}/><span>{auditUserLabel(user.fullName, user.email)}{user.designation ? <span className="text-muted-foreground"> — {user.designation}</span> : null}</span></CommandItem>)}</CommandGroup></CommandList></Command></PopoverContent>
+        <PopoverContent align="start" className="w-[min(28rem,calc(100vw-2rem))] p-0"><Command><CommandInput placeholder="Search project / department users…"/><CommandList><CommandEmpty>No matching Audit users.</CommandEmpty><CommandGroup>{selectableUsers.map(user => <CommandItem key={user.id} value={`${user.fullName} ${user.email ?? ""} ${user.designation ?? ""} ${user.id}`} onSelect={() => toggleAttendee(user.id)}><Check className={`mr-2 size-4 ${form.attendees.includes(user.id) ? "opacity-100" : "opacity-0"}`}/><span>{auditUserLabel(user.fullName, user.email)}{user.designation ? <span className="text-muted-foreground"> — {user.designation}</span> : null}</span></CommandItem>)}</CommandGroup></CommandList></Command></PopoverContent>
       </Popover>
+      <p className="text-xs text-muted-foreground">
+        Pre-filled from Audit Plan &ldquo;5. Auditee&rdquo; by default. You can add additional Audit users from this project or department, or remove attendees.
+      </p>
       {attendeeOptions.error && <p className="text-sm text-destructive">Unable to load Audit users. <button type="button" className="underline" onClick={() => void attendeeOptions.refetch()}>Retry</button></p>}
-      {form.attendees.length > 0 && <div className="flex flex-wrap gap-2">{form.attendees.map(id => <Badge key={id} variant="secondary" className="gap-1.5 py-1">{attendeeLabel(id)}{!locked && <button type="button" aria-label={`Remove ${attendeeLabel(id)}`} onClick={() => toggleAttendee(id)}><XCircle className="size-3.5"/></button>}</Badge>)}</div>}
+      {form.attendees.length > 0 && <div className="flex flex-wrap gap-2">{form.attendees.map(id => <Badge key={id} variant="secondary" className="gap-1.5 py-1">{attendeeLabel(id)}{!locked && <button type="button" className="text-muted-foreground hover:text-destructive" aria-label={`Remove ${attendeeLabel(id)}`} onClick={() => toggleAttendee(id)}><XCircle className="size-3.5"/></button>}</Badge>)}</div>}
     </div>
     {kind === "closing" && <NotRepresentedClosingAttendees opening={openingAttendees} closing={value || form.heldAt || form.minutes || form.attendees.length ? form.attendees : undefined}
       users={users} loading={attendeeOptions.isLoading} error={!!attendeeOptions.error}/>}
@@ -2548,10 +2559,10 @@ function AuditWorkspace() {
   const reportLocked = audit.reportApproval?.status === "Pending approval" || audit.reportApproval?.status === "Approved";
   return <div className="space-y-5"><Button variant="ghost" asChild><Link href="/audit/audits"><ArrowLeft className="mr-2 size-4"/>All audits</Link></Button><PageHeader title={audit.title} description={`Execution workspace · ${audit.status}`} action={<div className="flex flex-wrap gap-2"><MarkCompleteButton audit={audit}/><ReportButton audit={audit}/><AttendanceRegisterButton auditId={audit.id}/></div>}/><Tabs defaultValue="overview"><TabsList className="h-auto flex-wrap"><TabsTrigger value="overview">Overview</TabsTrigger><TabsTrigger value="checklist">Checklist</TabsTrigger><TabsTrigger value="opening">Opening meeting</TabsTrigger><TabsTrigger value="findings">Findings</TabsTrigger><TabsTrigger value="evidence">Additional Documents</TabsTrigger><TabsTrigger value="closing">Closing meeting</TabsTrigger><TabsTrigger value="report-details">Report details</TabsTrigger></TabsList>
     <TabsContent value="overview"><Card><CardHeader><CardTitle>Audit overview</CardTitle></CardHeader><CardContent className="grid gap-4 sm:grid-cols-3"><div><Label>Status</Label><div><Badge>{audit.status}</Badge></div></div><AuditOverviewReferences audit={audit}/><div><Label>Started</Label><p>{date(audit.startedAt)}</p></div><div><Label>Completed</Label><p>{date(audit.closedAt)}</p></div><div><Label>Checklist</Label><p>{audit.checklist?.length??0} items</p></div></CardContent></Card></TabsContent>
-    <TabsContent value="checklist"><Checklist auditId={id} initial={(audit.checklist??[]).filter(item => item.source !== "finding")}/></TabsContent><TabsContent value="opening"><MeetingEditor auditId={id} kind="opening" value={audit.openingMeeting}/></TabsContent><TabsContent value="findings"><FindingsGrid auditId={id} items={audit.checklist??[]} auditTitle={audit.title} registerRows={audit.findingRegister} awaitingSubmission={!audit.reportApproval || ["Not submitted", "Sent back"].includes(audit.reportApproval.status)}/></TabsContent>
+    <TabsContent value="checklist"><Checklist auditId={id} initial={(audit.checklist??[]).filter(item => item.source !== "finding")}/></TabsContent><TabsContent value="opening"><MeetingEditor key={`${audit.id}-opening`} auditId={id} kind="opening" value={audit.openingMeeting} defaultAttendees={audit.planAuditeeUserIds}/></TabsContent><TabsContent value="findings"><FindingsGrid auditId={id} items={audit.checklist??[]} auditTitle={audit.title} registerRows={audit.findingRegister} awaitingSubmission={!audit.reportApproval || ["Not submitted", "Sent back"].includes(audit.reportApproval.status)}/></TabsContent>
     <TabsContent value="evidence"><div className="space-y-4"><AdditionalDocumentSections auditId={id} documents={audit.additionalDocuments} checklist={audit.checklist ?? []}
       addGoodPractice={<Checklist auditId={id} goodPracticeOnly locked={reportLocked}/>}/><AuditAttachments auditId={id}/></div></TabsContent>
-    <TabsContent value="closing"><MeetingEditor auditId={id} kind="closing" value={audit.closingMeeting} openingAttendees={audit.openingMeeting?.attendees}/></TabsContent><TabsContent value="report-details"><AuditReportDetailsEditor audit={audit}/></TabsContent></Tabs></div>;
+    <TabsContent value="closing"><MeetingEditor key={`${audit.id}-closing`} auditId={id} kind="closing" value={audit.closingMeeting} openingAttendees={audit.openingMeeting?.attendees} defaultAttendees={audit.planAuditeeUserIds}/></TabsContent><TabsContent value="report-details"><AuditReportDetailsEditor audit={audit}/></TabsContent></Tabs></div>;
 }
 
 function CarEditor({car,onClose}:{car:CorrectiveActionReport;onClose:()=>void}) {

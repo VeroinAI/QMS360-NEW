@@ -77,4 +77,49 @@ describe("Audit report participation names", () => {
       expect(scopeParagraphs).toContain("Project management and organization");
     }
   });
+
+  it("derives Not represented in the Opening meeting from Plan 5. Auditee minus Opening Meeting Attendees and places it before Closing", async () => {
+    const u1 = "11111111-1111-4111-8111-111111111111";
+    const u2 = "22222222-2222-4222-8222-222222222222";
+    const u3 = "33333333-3333-4333-8333-333333333333";
+    const sections = buildConsolidatedAuditReport({
+      audit: {
+        openingMeeting: { attendees: [u1, u3] },
+        closingMeeting: { attendees: [u3] },
+      },
+      plan: { teamMemberIds: [u3], auditeeUserIds: [u1, u2] },
+      legacyFindings: [], cars: [], evidence: [],
+      names: new Map([
+        [u1, "Fahad Al-Mutairi / Program Director"],
+        [u2, "Noura Al-Qahtani / Corporate QA/QC Manager"],
+        [u3, "Sara Al-Dosari / Site Engineer"],
+      ]),
+      roleNames: new Map(), pptxWorkbookMappings: true,
+    });
+    const programme = sections.find(section => section.key === "programme")!;
+    expect(programme.fields.find(f => f.label === "Not represented in the Opening meeting")?.value)
+      .toBe("Noura Al-Qahtani / Corporate QA/QC Manager");
+    expect(programme.fields.find(f => f.label === "Not represented in Closing meeting")?.value)
+      .toBe("Fahad Al-Mutairi / Program Director");
+
+    const pptx = await renderConsolidatedAuditPptx({ sections, reportLayout: "project" });
+    const files = unzipSync(new Uint8Array(pptx));
+    const doc = new DOMParser().parseFromString(strFromU8(files["ppt/slides/slide5.xml"]!), "application/xml");
+    const P = "http://schemas.openxmlformats.org/presentationml/2006/main";
+    const A = "http://schemas.openxmlformats.org/drawingml/2006/main";
+    const shape = (id: string) => Array.from(doc.getElementsByTagNameNS(P, "sp")).find(item =>
+      item.getElementsByTagNameNS(P, "cNvPr")[0]?.getAttribute("id") === id)!;
+    const textOf = (id: string) => Array.from(shape(id).getElementsByTagNameNS(A, "t")).map(t => t.textContent ?? "").join("");
+    const yOf = (id: string) => Number(shape(id).getElementsByTagNameNS(A, "off")[0]!.getAttribute("y"));
+    const bottomOf = (id: string) => yOf(id) + Number(shape(id).getElementsByTagNameNS(A, "ext")[0]!.getAttribute("cy"));
+
+    expect(textOf("42")).toBe("Not represented in the Opening meeting");
+    expect(textOf("43")).toBe("Noura Al-Qahtani / Corporate QA/QC Manager");
+    expect(textOf("37")).toBe("Not represented in Closing meeting");
+    expect(textOf("38")).toBe("Fahad Al-Mutairi / Program Director");
+    expect(bottomOf("24")).toBeLessThan(yOf("29"));
+    expect(bottomOf("29")).toBeLessThan(yOf("39"));
+    expect(bottomOf("39")).toBeLessThan(yOf("34"));
+    expect(bottomOf("34")).toBeLessThanOrEqual(6217920);
+  });
 });

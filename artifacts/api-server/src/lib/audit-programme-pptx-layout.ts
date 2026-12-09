@@ -74,6 +74,112 @@ export function programmeParticipantBoxHeight(lineCount: number, maxHeight: numb
   return Math.min(maxHeight, contentHeight);
 }
 
+export const PARTICIPATION_TOP = 1463040;
+export const PARTICIPATION_BOTTOM = 6217920;
+export const PARTICIPATION_CARD_GAP = 108000;
+export const PARTICIPATION_HEADING_TOP_PAD = 96000;
+export const PARTICIPATION_HEADING_HEIGHT = 228600;
+export const PARTICIPATION_HEADING_GAP = 36000;
+export const PARTICIPATION_BODY_TOP_OFFSET = PARTICIPATION_HEADING_TOP_PAD + PARTICIPATION_HEADING_HEIGHT + PARTICIPATION_HEADING_GAP;
+export const PARTICIPATION_BOTTOM_PAD = 96000;
+export const PARTICIPATION_LINE_HEIGHT_EMU = 1250 * 127; // 158,750 EMU
+export const PARTICIPATION_BODY_PAD = 36576;
+export const PARTICIPATION_MIN_CARD_HEIGHT = 660000;
+
+export type ParticipationCardLayout = {
+  lines: string[];
+  cardY: number;
+  cardHeight: number;
+  headingY: number;
+  headingHeight: number;
+  bodyY: number;
+  bodyHeight: number;
+  circleY: number;
+  iconY: number;
+};
+
+export function participationCardHeight(lineCount: number): number {
+  const lines = Math.max(1, Math.floor(lineCount));
+  const bodyHeight = lines * PARTICIPATION_LINE_HEIGHT_EMU + PARTICIPATION_BODY_PAD;
+  return Math.max(PARTICIPATION_MIN_CARD_HEIGHT, PARTICIPATION_BODY_TOP_OFFSET + bodyHeight + PARTICIPATION_BOTTOM_PAD);
+}
+
+function participantWrappedLines(text: string, ems: number): string[] {
+  const names = text.split(/\r?\n/).map(name => name.trim()).filter(Boolean);
+  if (!names.length) return [PPTX_EMPTY];
+  const lines = names.flatMap(name => participantLines(name, ems));
+  return lines.length ? lines : [PPTX_EMPTY];
+}
+
+/**
+ * Lay out the 4 right-hand participation cards (Audit team, Auditees present,
+ * Not represented in the Opening meeting, Not represented in Closing meeting)
+ * so all 4 fit cleanly within a single slide whenever possible, and dynamically
+ * continue overflow lines onto additional slides without overlapping cards or footer.
+ */
+export function programmeParticipationPages(
+  cards: readonly [string, string, string, string],
+  widths: readonly [number, number, number, number],
+): ParticipationCardLayout[][] {
+  const allLines = cards.map((text, index) => participantWrappedLines(text, widths[index]!));
+  const offsets = [0, 0, 0, 0];
+  const availableHeight = PARTICIPATION_BOTTOM - PARTICIPATION_TOP - PARTICIPATION_CARD_GAP * 3;
+  const pages: ParticipationCardLayout[][] = [];
+
+  const hasRemaining = () => offsets.some((offset, i) => offset < allLines[i]!.length);
+  const totalHeightFor = (counts: readonly number[]) =>
+    counts.reduce((sum, count) => sum + participationCardHeight(count), 0);
+
+  while (hasRemaining() || pages.length === 0) {
+    const counts = [0, 0, 0, 0];
+    for (let i = 0; i < 4; i++) {
+      const remaining = allLines[i]!.length - offsets[i]!;
+      counts[i] = remaining > 0 ? 1 : 0;
+    }
+
+    let grew = true;
+    while (grew) {
+      grew = false;
+      for (let i = 0; i < 4; i++) {
+        const remaining = allLines[i]!.length - offsets[i]!;
+        if (counts[i]! >= remaining) continue;
+        const nextCounts = [...counts];
+        nextCounts[i] = nextCounts[i]! + 1;
+        if (totalHeightFor(nextCounts) <= availableHeight) {
+          counts[i] = nextCounts[i]!;
+          grew = true;
+        }
+      }
+    }
+
+    let y = PARTICIPATION_TOP;
+    const page: ParticipationCardLayout[] = [];
+    for (let i = 0; i < 4; i++) {
+      const take = counts[i]!;
+      const slice = take > 0 ? allLines[i]!.slice(offsets[i]!, offsets[i]! + take) : [PPTX_EMPTY];
+      offsets[i] = offsets[i]! + take;
+      const cardHeight = participationCardHeight(slice.length);
+      const bodyHeight = slice.length * PARTICIPATION_LINE_HEIGHT_EMU + PARTICIPATION_BODY_PAD;
+      const circleY = y + Math.min(140000, Math.max(80000, Math.round((cardHeight - 457200) / 2)));
+      const iconY = circleY + Math.round((457200 - 210312) / 2);
+      page.push({
+        lines: slice,
+        cardY: y,
+        cardHeight,
+        headingY: y + PARTICIPATION_HEADING_TOP_PAD,
+        headingHeight: PARTICIPATION_HEADING_HEIGHT,
+        bodyY: y + PARTICIPATION_BODY_TOP_OFFSET,
+        bodyHeight,
+        circleY,
+        iconY,
+      });
+      y += cardHeight + PARTICIPATION_CARD_GAP;
+    }
+    pages.push(page);
+  }
+  return pages;
+}
+
 export function programmeEntries(rows: string[][]): Array<{ times: string; details: string }> {
   return rows.map(row => {
     const times = `Start: ${programmeDate(row[0])}\nEnd: ${programmeDate(row[1])}`;

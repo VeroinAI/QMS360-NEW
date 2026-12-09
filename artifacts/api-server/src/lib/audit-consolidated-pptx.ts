@@ -3,7 +3,8 @@ import { DOMParser, XMLSerializer, type Document, type Element, type Node } from
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import type { ReportSectionData } from "./audit-consolidated-report";
 import { auditPptxMappings, mappedText, PPTX_EMPTY, PPTX_UNMAPPED } from "./audit-pptx-mapping";
-import { programmePages, programmeLines, programmeParticipantBoxHeight, programmeParticipantPages } from "./audit-programme-pptx-layout";
+import { NOT_REPRESENTED_CLOSING, NOT_REPRESENTED_OPENING } from "@workspace/field-controls";
+import { programmePages, programmeParticipationPages, type ParticipationCardLayout } from "./audit-programme-pptx-layout";
 import { scopePages, type ScopeLine } from "./audit-pptx-scope-layout";
 import { photographicPages, renderPhotographicPage } from "./audit-pptx-photo-layout";
 import { ofiPages, renderOfiPage } from "./audit-pptx-ofi-layout";
@@ -152,15 +153,56 @@ function programmeBox(doc: Document, id: number, text: string, size: number, lin
     for (const tag of ["rPr", "endParaRPr"]) for (const r of elements(p, A, tag)) r.setAttribute("sz", String(size));
   }
 }
-function programmeParticipantBox(doc: Document, id: number, lines: string[]) {
-  const node = shape(doc, id)!;
+function setNodeVerticalRect(node: Element, y: number, height?: number) {
   const transform = elements(node, A, "xfrm")[0]!;
-  const offset = elements(transform, A, "off")[0]!;
-  const extent = elements(transform, A, "ext")[0]!;
-  const maxHeight = Number(extent.getAttribute("cy"));
-  programmeBox(doc, id, lines.join("\n") || PPTX_EMPTY, PARTICIPANT_TEXT_SIZE, 1250, {
-    y: Number(offset.getAttribute("y")), width: Number(extent.getAttribute("cx")),
-    height: programmeParticipantBoxHeight(lines.length, maxHeight),
+  elements(transform, A, "off")[0]!.setAttribute("y", String(y));
+  if (height !== undefined) elements(transform, A, "ext")[0]!.setAttribute("cy", String(height));
+}
+function cloneSlideNode(doc: Document, source: Element, newId: number, newName: string, beforeNode: Element): Element {
+  const cloned = source.cloneNode(true) as Element;
+  const info = elements(cloned, P, "cNvPr")[0]!;
+  info.setAttribute("id", String(newId));
+  info.setAttribute("name", newName);
+  beforeNode.parentNode!.insertBefore(cloned, beforeNode);
+  return cloned;
+}
+function renderParticipationCards(doc: Document, layouts: ParticipationCardLayout[]) {
+  const picById = (id: number) => elements(doc, P, "pic").find(pic => shapeId(pic) === id)!;
+  const closingBg = shape(doc, 34)!;
+  // Clone the warning card (shapes 34-38) immediately before Closing meeting for Opening meeting.
+  const openingBg = cloneSlideNode(doc, closingBg, 39, "Shape 39", closingBg);
+  const openingCircle = cloneSlideNode(doc, shape(doc, 35)!, 40, "Shape 40", closingBg);
+  const openingIcon = cloneSlideNode(doc, picById(36), 41, "Image 41", closingBg);
+  const openingHeading = cloneSlideNode(doc, shape(doc, 37)!, 42, "Text 42", closingBg);
+  const openingBody = cloneSlideNode(doc, shape(doc, 38)!, 43, "Text 43", closingBg);
+
+  const cardSpecs: Array<{
+    bg: Element; circle: Element; icon: Element; headingId: number; bodyId: number;
+    headingText?: string;
+  }> = [
+    { bg: shape(doc, 24)!, circle: shape(doc, 25)!, icon: picById(26), headingId: 27, bodyId: 28 },
+    { bg: shape(doc, 29)!, circle: shape(doc, 30)!, icon: picById(31), headingId: 32, bodyId: 33 },
+    { bg: openingBg, circle: openingCircle, icon: openingIcon, headingId: 42, bodyId: 43, headingText: NOT_REPRESENTED_OPENING },
+    { bg: closingBg, circle: shape(doc, 35)!, icon: picById(36), headingId: 37, bodyId: 38, headingText: NOT_REPRESENTED_CLOSING },
+  ];
+  void openingHeading;
+  void openingBody;
+
+  cardSpecs.forEach((spec, index) => {
+    const layout = layouts[index]!;
+    setNodeVerticalRect(spec.bg, layout.cardY, layout.cardHeight);
+    setNodeVerticalRect(spec.circle, layout.circleY);
+    setNodeVerticalRect(spec.icon, layout.iconY);
+    if (spec.headingText) {
+      programmeBox(doc, spec.headingId, spec.headingText, 1100, 1250, {
+        y: layout.headingY, width: 4206240, height: layout.headingHeight,
+      });
+    } else {
+      setNodeVerticalRect(shape(doc, spec.headingId)!, layout.headingY, layout.headingHeight);
+    }
+    programmeBox(doc, spec.bodyId, layout.lines.join("\n") || PPTX_EMPTY, PARTICIPANT_TEXT_SIZE, 1250, {
+      y: layout.bodyY, width: 4206240, height: layout.bodyHeight,
+    });
   });
 }
 function programmeParticipantTextWidth(doc: Document, id: number): number {
@@ -250,10 +292,12 @@ export async function renderConsolidatedAuditPptx(input: {
   const scopeTemplate = parse(files["ppt/slides/slide4.xml"]!);
   const scopeTileWidths = new Map([11, 16, 21].map(id => [id, scopeTileTextWidthEm(scopeTemplate, id)]));
   const participationTemplate = parse(files["ppt/slides/slide5.xml"]!);
-  const participantTextWidths = {
-    team: programmeParticipantTextWidth(participationTemplate, 28),
-    auditees: programmeParticipantTextWidth(participationTemplate, 33),
-  };
+  const participantTextWidths: readonly [number, number, number, number] = [
+    programmeParticipantTextWidth(participationTemplate, 28),
+    programmeParticipantTextWidth(participationTemplate, 33),
+    programmeParticipantTextWidth(participationTemplate, 38),
+    programmeParticipantTextWidth(participationTemplate, 38),
+  ];
   for (let slideNumber = 1; slideNumber <= 18; slideNumber++) {
     if (input.reportLayout && !includeAuditPptxSlide(input.reportLayout, slideNumber)) continue;
     if (slideNumber === 16 && input.skipPriorityActions) continue;
@@ -300,17 +344,26 @@ export async function renderConsolidatedAuditPptx(input: {
     // The timeline is exclusively the Audit Plan activities. Recorded meetings
     // contribute to participation, not additional programme milestones.
     const activities = programmePages(activityRows);
-    const participation = [
-      programmeParticipantPages(mapping?.shapes[28] ?? PPTX_EMPTY, 4, participantTextWidths.team),
-      programmeParticipantPages(mapping?.shapes[33] ?? PPTX_EMPTY, 5, participantTextWidths.auditees),
-      chunks(programmeLines(mapping?.shapes[38] ?? PPTX_EMPTY, 26), 4),
-    ];
+    const notRepresentedOpening = mappedText(section("programme")?.fields.find(f => f.label === NOT_REPRESENTED_OPENING)?.value);
+    const participation = programmeParticipationPages(
+      [
+        mapping?.shapes[28] ?? PPTX_EMPTY,
+        mapping?.shapes[33] ?? PPTX_EMPTY,
+        notRepresentedOpening,
+        mapping?.shapes[38] ?? PPTX_EMPTY,
+      ],
+      participantTextWidths,
+    );
+    const emptyParticipationPage = programmeParticipationPages(
+      [PPTX_EMPTY, PPTX_EMPTY, PPTX_EMPTY, PPTX_EMPTY],
+      participantTextWidths,
+    )[0]!;
     const themeRows = (section("findings-summary")?.tables[1]?.rows ?? [])
       .filter(row => row.some(cell => ![PPTX_EMPTY, PPTX_UNMAPPED].includes(mappedText(cell))));
     const themes = chunks(themeRows, 3);
     const scopeText = [6, 11, 16, 21].map(id => scopePages(
       mapping?.shapes[id] ?? PPTX_EMPTY, id === 6, scopeTileWidths.get(id) ?? 21));
-    const count = Math.max(1, ...pages.map(p => p.length), slideNumber === 5 ? activities.length : 1,
+    const count = Math.max(1, ...pages.map(p => p.length), slideNumber === 5 ? Math.max(activities.length, participation.length) : 1,
       ofi?.length ?? 1,
       ncr?.length ?? 1,
       designProcurement?.length ?? 1,
@@ -319,8 +372,7 @@ export async function renderConsolidatedAuditPptx(input: {
       control?.length ?? 1,
       conforming?.length ?? 1,
       slideNumber === 13 ? photos.length : 1, slideNumber === 7 ? themes.length : 1,
-      ...(slideNumber === 4 ? scopeText.map(pages => pages.length) : [1]),
-      ...(slideNumber === 5 ? participation.map(p => p.length) : [1]));
+      ...(slideNumber === 4 ? scopeText.map(pages => pages.length) : [1]));
     for (let page = 0; page < count; page++) {
       const doc = parse(sourceSlide);
       // Clean template instructions before inserting record data; brackets in
@@ -350,8 +402,6 @@ export async function renderConsolidatedAuditPptx(input: {
         cells.forEach((cell, col) => setText(cell, col === 0 ? (slideNumber === 11 ? "Non-conformities" : "Opportunities for improvement") : ""));
       }
       if (slideNumber === 5) {
-        programmeBox(doc, 37, "Not represented in\nClosing meeting", 1100, 1250,
-          { y: 5010912, width: 4206240, height: 381000 });
         const markerCenters: number[] = [];
         const remove = (id: number) => { const node = shape(doc, id); node?.parentNode?.removeChild(node); };
         for (let i = 0; i < 5; i++) {
@@ -377,10 +427,7 @@ export async function renderConsolidatedAuditPptx(input: {
           elements(connector, A, "off")[0]!.setAttribute("y", String(markerCenters[0]));
           elements(connector, A, "ext")[0]!.setAttribute("cy", String(markerCenters.at(-1)! - markerCenters[0]!));
         }
-        programmeParticipantBox(doc, 28, participation[0]?.[page] ?? [PPTX_EMPTY]);
-        programmeParticipantBox(doc, 33, participation[1]?.[page] ?? [PPTX_EMPTY]);
-        programmeBox(doc, 38, participation[2]?.[page]?.join("\n") ?? PPTX_EMPTY, 1100, 1250,
-          { y: 5437512, width: 4206240, height: 685800 });
+        renderParticipationCards(doc, participation[page] ?? emptyParticipationPage);
         setShape(doc, 6, String(outputSlides.length + 1));
       }
       if (slideNumber === 4) [6, 11, 16, 21].forEach((id, i) => scopeBox(doc, id, scopeText[i]?.[page] ?? []));
