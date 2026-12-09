@@ -74,6 +74,7 @@ export async function getUserContext(userId: string) {
       organizationId: users.organizationId,
       organizationName: organizations.name,
       platformRole: platformRoles.name,
+      signaturePath: users.signaturePath,
     })
     .from(users)
     .innerJoin(organizations, eq(users.organizationId, organizations.id))
@@ -110,6 +111,7 @@ export async function getUserContext(userId: string) {
     organizationName: user.organizationName,
     workspaceRoles: roleRows.map((row) => row.name),
     organizationId: user.organizationId,
+    hasSignature: Boolean(user.signaturePath),
   };
 }
 

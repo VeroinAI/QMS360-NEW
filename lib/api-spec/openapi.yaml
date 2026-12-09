@@ -855,6 +855,38 @@ paths:
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/PlatformDateFormat"}}}}
       responses:
         "200": {description: Saved date format, content: {application/json: {schema: {$ref: "#/components/schemas/PlatformDateFormat"}}}}
+  /platform/signature-policy:
+    get:
+      operationId: getPlatformSignaturePolicy
+      tags: [platform]
+      summary: Get organization self-service user signature upload and missing-signature policy
+      responses:
+        "200": {description: Signature policy, content: {application/json: {schema: {$ref: "#/components/schemas/PlatformSignaturePolicy"}}}}
+    put:
+      operationId: updatePlatformSignaturePolicy
+      tags: [platform]
+      summary: Update organization self-service user signature upload and missing-signature policy (administrator only)
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/PlatformSignaturePolicy"}}}}
+      responses:
+        "200": {description: Saved signature policy, content: {application/json: {schema: {$ref: "#/components/schemas/PlatformSignaturePolicy"}}}}
+        "403": {description: Platform administrator access required}
+  /platform/me/signature:
+    get:
+      operationId: getMySignature
+      tags: [platform]
+      summary: Stream the current signed-in user's signature image
+      responses:
+        "200": {description: Signature image, content: {image/png: {}, image/jpeg: {}, image/webp: {}}}
+        "404": {description: Signature not found}
+    put:
+      operationId: updateMySignature
+      tags: [platform]
+      summary: Upload or replace the current signed-in user's signature image
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/MySignatureInput"}}}}
+      responses:
+        "200": {description: Updated signature status, content: {application/json: {schema: {$ref: "#/components/schemas/MySignatureResult"}}}}
+        "403": {description: Self-service signature upload is disabled}
+        "422": {description: Invalid signature image}
   /platform/organization-settings:
     get:
       operationId: getOrganizationSettings
@@ -2976,6 +3008,25 @@ components:
         dateFormat:
           type: string
           enum: [DD/MM/YYYY, MM/DD/YYYY, YYYY-MM-DD, DD-MM-YYYY, MM-DD-YYYY]
+    PlatformSignaturePolicy:
+      type: object
+      additionalProperties: false
+      required: [enabled, missingPolicy]
+      properties:
+        enabled: {type: boolean}
+        missingPolicy: {type: string, enum: [warning, error]}
+    MySignatureInput:
+      type: object
+      additionalProperties: false
+      required: [signatureDataUrl]
+      properties:
+        signatureDataUrl: {type: string, minLength: 1}
+    MySignatureResult:
+      type: object
+      required: [hasSignature, signatureUrl]
+      properties:
+        hasSignature: {type: boolean}
+        signatureUrl: {type: [string, "null"]}
     AuthenticationConfiguration:
       type: object
       required: [mode, localLoginAllowed, dronaReady, blockers]
@@ -3602,6 +3653,8 @@ components:
           type: array
           items:
             type: string
+        hasSignature:
+          type: boolean
     PasswordChangeInput:
       type: object
       required: [password]

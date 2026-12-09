@@ -376,7 +376,8 @@ export const LoginResponse = zod.object({
   "fullName": zod.string(),
   "platformRole": zod.string(),
   "organizationName": zod.string(),
-  "workspaceRoles": zod.array(zod.string())
+  "workspaceRoles": zod.array(zod.string()),
+  "hasSignature": zod.boolean().optional()
 })
 })
 
@@ -408,7 +409,8 @@ export const RegisterResponse = zod.object({
   "fullName": zod.string(),
   "platformRole": zod.string(),
   "organizationName": zod.string(),
-  "workspaceRoles": zod.array(zod.string())
+  "workspaceRoles": zod.array(zod.string()),
+  "hasSignature": zod.boolean().optional()
 })
 })
 
@@ -456,7 +458,8 @@ export const DronaSignInResponse = zod.object({
   "fullName": zod.string(),
   "platformRole": zod.string(),
   "organizationName": zod.string(),
-  "workspaceRoles": zod.array(zod.string())
+  "workspaceRoles": zod.array(zod.string()),
+  "hasSignature": zod.boolean().optional()
 })
 })
 
@@ -484,7 +487,8 @@ export const ContainerSsoResponse = zod.object({
   "fullName": zod.string(),
   "platformRole": zod.string(),
   "organizationName": zod.string(),
-  "workspaceRoles": zod.array(zod.string())
+  "workspaceRoles": zod.array(zod.string()),
+  "hasSignature": zod.boolean().optional()
 })
 })
 
@@ -499,7 +503,8 @@ export const GetCurrentUserResponse = zod.object({
   "fullName": zod.string(),
   "platformRole": zod.string(),
   "organizationName": zod.string(),
-  "workspaceRoles": zod.array(zod.string())
+  "workspaceRoles": zod.array(zod.string()),
+  "hasSignature": zod.boolean().optional()
 })
 
 
@@ -522,7 +527,8 @@ export const ChangePasswordResponse = zod.object({
   "fullName": zod.string(),
   "platformRole": zod.string(),
   "organizationName": zod.string(),
-  "workspaceRoles": zod.array(zod.string())
+  "workspaceRoles": zod.array(zod.string()),
+  "hasSignature": zod.boolean().optional()
 })
 
 
@@ -1789,6 +1795,51 @@ export const UpdatePlatformDateFormatBody = zod.object({
 
 export const UpdatePlatformDateFormatResponse = zod.object({
   "dateFormat": zod.enum(['DD/MM/YYYY', 'MM/DD/YYYY', 'YYYY-MM-DD', 'DD-MM-YYYY', 'MM-DD-YYYY'])
+})
+
+
+/**
+ * @summary Get organization self-service user signature upload and missing-signature policy
+ */
+export const GetPlatformSignaturePolicyResponse = zod.object({
+  "enabled": zod.boolean(),
+  "missingPolicy": zod.enum(['warning', 'error'])
+})
+
+
+/**
+ * @summary Update organization self-service user signature upload and missing-signature policy (administrator only)
+ */
+export const UpdatePlatformSignaturePolicyBody = zod.object({
+  "enabled": zod.boolean(),
+  "missingPolicy": zod.enum(['warning', 'error'])
+})
+
+export const UpdatePlatformSignaturePolicyResponse = zod.object({
+  "enabled": zod.boolean(),
+  "missingPolicy": zod.enum(['warning', 'error'])
+})
+
+
+/**
+ * @summary Stream the current signed-in user's signature image
+ */
+export const GetMySignatureResponse = zod.unknown()
+
+
+/**
+ * @summary Upload or replace the current signed-in user's signature image
+ */
+
+
+
+export const UpdateMySignatureBody = zod.object({
+  "signatureDataUrl": zod.string().min(1)
+})
+
+export const UpdateMySignatureResponse = zod.object({
+  "hasSignature": zod.boolean(),
+  "signatureUrl": zod.string().nullable()
 })
 
 

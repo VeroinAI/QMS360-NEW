@@ -32,6 +32,7 @@ import { EmailQueueTab } from './email-queue-tab';
 import { ProjectMasterTab } from './project-master-tab';
 import { DateFormatTab } from './date-format-tab';
 import { AuditDirectorAssignmentsTab } from './audit-director-assignments-tab';
+import { UserSignaturePolicyTab } from './user-signature-policy-tab';
 
 const icons = { platform: CloudCog, email: Mail, ai: Bot, oracle_adw: Database, bi: FileSpreadsheet, source_api: PlugZap } as Record<string, typeof CloudCog>;
 const labels = { platform: 'Platform sync', email: 'Email SMTP', ai: 'AI provider', oracle_adw: 'Oracle ADW', bi: 'BI / Excel export', source_api: 'Source system API' } as Record<string, string>;
@@ -457,6 +458,7 @@ export function CockpitPage() {
           <TabsTrigger value="email">Email rules</TabsTrigger>
           {isPlaceholderAdmin && <TabsTrigger value="email-placeholders" data-testid="tab-email-placeholders">Email placeholders</TabsTrigger>}
           {isPlaceholderAdmin && <TabsTrigger value="director-assignments" data-testid="tab-director-assignments">QA/QC Director Assignments</TabsTrigger>}
+          {isPlaceholderAdmin && <TabsTrigger value="user-signature" data-testid="tab-user-signature">User signature</TabsTrigger>}
           {currentUser.data?.platformRole === 'Super Admin' && <TabsTrigger value="email-queue">Email queue</TabsTrigger>}
           <TabsTrigger value="import">Data import</TabsTrigger>
           <TabsTrigger value="project-master">Project master</TabsTrigger>
@@ -489,6 +491,7 @@ export function CockpitPage() {
         </TabsContent>
         {isPlaceholderAdmin && <TabsContent value="email-placeholders"><EmailPlaceholdersTab userId={currentUser.data?.id} organizationName={currentUser.data?.organizationName} /></TabsContent>}
         {isPlaceholderAdmin && <TabsContent value="director-assignments"><AuditDirectorAssignmentsTab /></TabsContent>}
+        {isPlaceholderAdmin && <TabsContent value="user-signature"><UserSignaturePolicyTab /></TabsContent>}
         {currentUser.data?.platformRole === 'Super Admin' && <TabsContent value="email-queue"><EmailQueueTab /></TabsContent>}
 
         <TabsContent value="import"><ImportTab /></TabsContent>

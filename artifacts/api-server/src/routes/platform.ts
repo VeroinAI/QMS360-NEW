@@ -1,8 +1,11 @@
+import { Readable } from "node:stream";
 import { Router, type IRouter } from "express";
 import { and, asc, desc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import {
   GetApplicationAccessResponse, GetFieldSettingsResponse, GetNumberingConfigResponse, GetOrganizationSettingsResponse,
   GetPlatformContextResponse, GetPlatformReferenceDataResponse,
+  GetPlatformSignaturePolicyResponse, UpdatePlatformSignaturePolicyBody,
+  UpdateMySignatureBody, UpdateMySignatureResponse,
   ListBusinessUnitsResponse, ListPlatformProjectsResponse, ListRoleAssignmentProjectsResponse, ResetNumberingPatternResponse,
   SetUserTemporaryPasswordBody, UpdateUserPlatformRoleBody, UpdateUserPlatformRoleResponse,
   UpdateUserEmailBody, UpdateUserEmailResponse,
@@ -15,7 +18,10 @@ import { requireAdmin, requireAuth, requirePlatformRole } from "../middlewares/a
 import { hashPassword } from "../lib/auth";
 import { runEscalationSweep } from "../lib/escalation";
 import { dispatchEmailRule } from "../lib/email-rules";
-import { paginated, pagination, writeAuditLog, type AppKey } from "../lib/workspace";
+import { HttpError, paginated, pagination, writeAuditLog, type AppKey } from "../lib/workspace";
+import { getObject, storeObject } from "../lib/objectStorage";
+import { toStorageKey } from "../lib/storage-config";
+import { decodeProfileSignature } from "../lib/profile-signature";
 import { catalogKeys, FIELD_CATALOG } from "../lib/field-access";
 import {
   effectivePattern, formatReferenceNumber, getNumberingMap, isConfigured, NUMBERING_MODULES,
@@ -513,6 +519,104 @@ router.put("/platform/date-format", requireAuth, requireAdmin, asyncHandler(asyn
   });
   invalidateOrganizationDateFormat(organizationId);
   res.json(parsed.data);
+}));
+
+function parseUserSignaturePolicy(branding: Record<string, unknown> | null | undefined): {
+  enabled: boolean;
+  missingPolicy: "warning" | "error";
+} {
+  const raw = branding?.userSignaturePolicy;
+  if (!raw || typeof raw !== "object") return { enabled: false, missingPolicy: "warning" };
+  const record = raw as Record<string, unknown>;
+  return {
+    enabled: record.enabled === true,
+    missingPolicy: record.missingPolicy === "error" ? "error" : "warning",
+  };
+}
+
+router.get("/platform/signature-policy", requireAuth, asyncHandler(async (req, res) => {
+  const [settings] = await db.select({ branding: organizationSettings.branding }).from(organizationSettings)
+    .where(and(eq(organizationSettings.organizationId, req.currentUser!.organizationId), isNull(organizationSettings.deletedAt))).limit(1);
+  res.json(GetPlatformSignaturePolicyResponse.parse(parseUserSignaturePolicy(settings?.branding)));
+}));
+
+router.put("/platform/signature-policy", requireAuth, platformAdmin, asyncHandler(async (req, res) => {
+  const parsed = UpdatePlatformSignaturePolicyBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(422).json({ error: "Provide valid signature policy settings" });
+    return;
+  }
+  const nextPolicy = { enabled: parsed.data.enabled, missingPolicy: parsed.data.missingPolicy };
+  const organizationId = req.currentUser!.organizationId;
+  const actorId = req.currentUser!.id;
+  await db.transaction(async tx => {
+    await tx.execute(sql`SELECT id FROM shared.organizations WHERE id = ${organizationId}::uuid FOR UPDATE`);
+    const [existing] = await tx.select({ id: organizationSettings.id, branding: organizationSettings.branding }).from(organizationSettings)
+      .where(and(eq(organizationSettings.organizationId, organizationId), isNull(organizationSettings.deletedAt))).limit(1);
+    const beforePolicy = parseUserSignaturePolicy(existing?.branding);
+    if (existing) {
+      await tx.update(organizationSettings).set({
+        branding: sql`${organizationSettings.branding} || jsonb_build_object('userSignaturePolicy', ${JSON.stringify(nextPolicy)}::jsonb)`,
+        updatedAt: new Date(),
+      }).where(and(eq(organizationSettings.id, existing.id), eq(organizationSettings.organizationId, organizationId)));
+    } else {
+      await tx.insert(organizationSettings).values({ organizationId, branding: { userSignaturePolicy: nextPolicy } });
+    }
+    for (const app of ["qaqc", "lessons", "audit"] as const) {
+      await writeAuditLog(tx, app, {
+        organizationId, actorId, action: "update_signature_policy",
+        entityType: "organization_settings", entityId: existing?.id ?? organizationId,
+        before: beforePolicy, after: nextPolicy, ipAddress: req.ip,
+      }, { dispatch: false });
+    }
+  });
+  res.json(GetPlatformSignaturePolicyResponse.parse(nextPolicy));
+}));
+
+router.get("/platform/me/signature", requireAuth, asyncHandler(async (req, res) => {
+  const actor = req.currentUser!;
+  const [target] = await db.select({ signaturePath: users.signaturePath }).from(users).where(and(
+    eq(users.id, actor.id), eq(users.organizationId, actor.organizationId), isNull(users.deletedAt),
+  )).limit(1);
+  if (!target?.signaturePath) throw new HttpError(404, "Signature not found");
+  const object = await getObject(target.signaturePath.replace(/^gcs:/, ""));
+  res.setHeader("content-type", object.headers.get("content-type") ?? "image/png");
+  res.setHeader("cache-control", "private, no-store");
+  Readable.fromWeb(object.body as any).pipe(res);
+}));
+
+router.put("/platform/me/signature", requireAuth, asyncHandler(async (req, res) => {
+  const actor = req.currentUser!;
+  const [settings] = await db.select({ branding: organizationSettings.branding }).from(organizationSettings)
+    .where(and(eq(organizationSettings.organizationId, actor.organizationId), isNull(organizationSettings.deletedAt))).limit(1);
+  const policy = parseUserSignaturePolicy(settings?.branding);
+  if (!policy.enabled) {
+    throw new HttpError(403, "Self-service signature upload is currently disabled by your administrator.");
+  }
+  const parsed = UpdateMySignatureBody.safeParse(req.body);
+  if (!parsed.success) {
+    throw new HttpError(422, parsed.error.issues[0]?.message ?? "Please upload a valid signature image.");
+  }
+  const { bytes, mimeType } = await decodeProfileSignature(parsed.data.signatureDataUrl);
+  const [target] = await db.select({ id: users.id, signaturePath: users.signaturePath }).from(users).where(and(
+    eq(users.id, actor.id), eq(users.organizationId, actor.organizationId), isNull(users.deletedAt),
+  )).limit(1);
+  if (!target) throw new HttpError(404, "User not found");
+  const signaturePath = toStorageKey(await storeObject(`qms360/signatures/${target.id}`, bytes, mimeType));
+  await db.transaction(async tx => {
+    await tx.update(users).set({ signaturePath, updatedAt: new Date() }).where(and(
+      eq(users.id, target.id), eq(users.organizationId, actor.organizationId), isNull(users.deletedAt),
+    ));
+    for (const app of ["qaqc", "lessons", "audit"] as const) {
+      await writeAuditLog(tx, app, {
+        organizationId: actor.organizationId, actorId: actor.id,
+        action: "update", entityType: "user_profile", entityId: target.id,
+        before: { hasSignature: Boolean(target.signaturePath) },
+        after: { hasSignature: true }, ipAddress: req.ip,
+      }, { dispatch: false });
+    }
+  });
+  res.json(UpdateMySignatureResponse.parse({ hasSignature: true, signatureUrl: "/api/platform/me/signature" }));
 }));
 
 router.get("/platform/organization-settings", requireAuth, async (req, res): Promise<void> => {

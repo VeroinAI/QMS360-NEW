@@ -238,6 +238,30 @@ export interface PlatformDateFormat {
   dateFormat: PlatformDateFormatDateFormat;
 }
 
+export type PlatformSignaturePolicyMissingPolicy = typeof PlatformSignaturePolicyMissingPolicy[keyof typeof PlatformSignaturePolicyMissingPolicy];
+
+
+export const PlatformSignaturePolicyMissingPolicy = {
+  warning: 'warning',
+  error: 'error',
+} as const;
+
+export interface PlatformSignaturePolicy {
+  enabled: boolean;
+  missingPolicy: PlatformSignaturePolicyMissingPolicy;
+}
+
+export interface MySignatureInput {
+  /** @minLength 1 */
+  signatureDataUrl: string;
+}
+
+export interface MySignatureResult {
+  hasSignature: boolean;
+  /** @nullable */
+  signatureUrl: string | null;
+}
+
 export type AuthenticationConfigurationMode = typeof AuthenticationConfigurationMode[keyof typeof AuthenticationConfigurationMode];
 
 
@@ -1156,6 +1180,7 @@ export interface CurrentUser {
   platformRole: string;
   organizationName: string;
   workspaceRoles: string[];
+  hasSignature?: boolean;
 }
 
 export interface AuthResponse {

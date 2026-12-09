@@ -39,7 +39,8 @@ export async function decodeProfileSignature(value: string) {
       assertDimensions(dimensions.width, dimensions.height);
     } else {
       const document = await PDFDocument.create();
-      const image = mimeType === "image/png" ? await document.embedPng(bytes) : await document.embedJpg(bytes);
+      const view = new Uint8Array(bytes);
+      const image = mimeType === "image/png" ? await document.embedPng(view) : await document.embedJpg(view);
       assertDimensions(image.width, image.height);
     }
   } catch (error) {

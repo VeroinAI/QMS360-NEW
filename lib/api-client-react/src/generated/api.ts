@@ -327,6 +327,8 @@ import type {
   MaterialInspectionEntry,
   MaterialInspectionPageResponse,
   MeetingBody,
+  MySignatureInput,
+  MySignatureResult,
   NotificationPageResponse,
   NotificationTemplateBody,
   NotificationTemplatePageResponse,
@@ -343,6 +345,7 @@ import type {
   PlatformRole,
   PlatformRoleUpdate,
   PlatformRoleUpdateResult,
+  PlatformSignaturePolicy,
   PreviewQaqcHistoricalWorkbook200,
   Project,
   ProjectAdditionalDataInput,
@@ -4964,6 +4967,302 @@ export const useUpdatePlatformDateFormat = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getUpdatePlatformDateFormatMutationOptions(options));
+    }
+
+export const getGetPlatformSignaturePolicyUrl = () => {
+
+
+
+
+  return `/api/platform/signature-policy`
+}
+
+/**
+ * @summary Get organization self-service user signature upload and missing-signature policy
+ */
+export const getPlatformSignaturePolicy = async ( options?: Parameters<typeof customFetch>[1]): Promise<PlatformSignaturePolicy> => {
+
+  return customFetch<PlatformSignaturePolicy>(getGetPlatformSignaturePolicyUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPlatformSignaturePolicyQueryKey = () => {
+    return [
+    `/api/platform/signature-policy`
+    ] as const;
+    }
+
+
+export const getGetPlatformSignaturePolicyQueryOptions = <TData = Awaited<ReturnType<typeof getPlatformSignaturePolicy>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPlatformSignaturePolicy>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPlatformSignaturePolicyQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPlatformSignaturePolicy>>> = ({ signal }) => getPlatformSignaturePolicy({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPlatformSignaturePolicy>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetPlatformSignaturePolicyQueryResult = NonNullable<Awaited<ReturnType<typeof getPlatformSignaturePolicy>>>
+export type GetPlatformSignaturePolicyQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Get organization self-service user signature upload and missing-signature policy
+ */
+
+export function useGetPlatformSignaturePolicy<TData = Awaited<ReturnType<typeof getPlatformSignaturePolicy>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPlatformSignaturePolicy>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetPlatformSignaturePolicyQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdatePlatformSignaturePolicyUrl = () => {
+
+
+
+
+  return `/api/platform/signature-policy`
+}
+
+/**
+ * @summary Update organization self-service user signature upload and missing-signature policy (administrator only)
+ */
+export const updatePlatformSignaturePolicy = async (platformSignaturePolicy: PlatformSignaturePolicy, options?: Parameters<typeof customFetch>[1]): Promise<PlatformSignaturePolicy> => {
+
+  return customFetch<PlatformSignaturePolicy>(getUpdatePlatformSignaturePolicyUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(platformSignaturePolicy)
+  }
+);}
+
+
+
+
+
+export const getUpdatePlatformSignaturePolicyMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updatePlatformSignaturePolicy>>, TError,{data: BodyType<PlatformSignaturePolicy>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updatePlatformSignaturePolicy>>, TError,{data: BodyType<PlatformSignaturePolicy>}, TContext> => {
+
+const mutationKey = ['updatePlatformSignaturePolicy'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updatePlatformSignaturePolicy>>, {data: BodyType<PlatformSignaturePolicy>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  updatePlatformSignaturePolicy(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdatePlatformSignaturePolicyMutationResult = NonNullable<Awaited<ReturnType<typeof updatePlatformSignaturePolicy>>>
+    export type UpdatePlatformSignaturePolicyMutationBody = BodyType<PlatformSignaturePolicy>
+    export type UpdatePlatformSignaturePolicyMutationError = ErrorType<void>
+
+    /**
+ * @summary Update organization self-service user signature upload and missing-signature policy (administrator only)
+ */
+export const useUpdatePlatformSignaturePolicy = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updatePlatformSignaturePolicy>>, TError,{data: BodyType<PlatformSignaturePolicy>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updatePlatformSignaturePolicy>>,
+        TError,
+        {data: BodyType<PlatformSignaturePolicy>},
+        TContext
+      > => {
+      return useMutation(getUpdatePlatformSignaturePolicyMutationOptions(options));
+    }
+
+export const getGetMySignatureUrl = () => {
+
+
+
+
+  return `/api/platform/me/signature`
+}
+
+/**
+ * @summary Stream the current signed-in user's signature image
+ */
+export const getMySignature = async ( options?: Parameters<typeof customFetch>[1]): Promise<Blob> => {
+
+  return customFetch<Blob>(getGetMySignatureUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetMySignatureQueryKey = () => {
+    return [
+    `/api/platform/me/signature`
+    ] as const;
+    }
+
+
+export const getGetMySignatureQueryOptions = <TData = Awaited<ReturnType<typeof getMySignature>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getMySignature>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetMySignatureQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getMySignature>>> = ({ signal }) => getMySignature({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getMySignature>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetMySignatureQueryResult = NonNullable<Awaited<ReturnType<typeof getMySignature>>>
+export type GetMySignatureQueryError = ErrorType<void>
+
+
+/**
+ * @summary Stream the current signed-in user's signature image
+ */
+
+export function useGetMySignature<TData = Awaited<ReturnType<typeof getMySignature>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getMySignature>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetMySignatureQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateMySignatureUrl = () => {
+
+
+
+
+  return `/api/platform/me/signature`
+}
+
+/**
+ * @summary Upload or replace the current signed-in user's signature image
+ */
+export const updateMySignature = async (mySignatureInput: MySignatureInput, options?: Parameters<typeof customFetch>[1]): Promise<MySignatureResult> => {
+
+  return customFetch<MySignatureResult>(getUpdateMySignatureUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(mySignatureInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateMySignatureMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateMySignature>>, TError,{data: BodyType<MySignatureInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateMySignature>>, TError,{data: BodyType<MySignatureInput>}, TContext> => {
+
+const mutationKey = ['updateMySignature'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateMySignature>>, {data: BodyType<MySignatureInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateMySignature(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateMySignatureMutationResult = NonNullable<Awaited<ReturnType<typeof updateMySignature>>>
+    export type UpdateMySignatureMutationBody = BodyType<MySignatureInput>
+    export type UpdateMySignatureMutationError = ErrorType<void>
+
+    /**
+ * @summary Upload or replace the current signed-in user's signature image
+ */
+export const useUpdateMySignature = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateMySignature>>, TError,{data: BodyType<MySignatureInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateMySignature>>,
+        TError,
+        {data: BodyType<MySignatureInput>},
+        TContext
+      > => {
+      return useMutation(getUpdateMySignatureMutationOptions(options));
     }
 
 export const getGetOrganizationSettingsUrl = () => {
