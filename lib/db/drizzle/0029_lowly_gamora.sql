@@ -1,0 +1,3 @@
+ALTER TABLE "app3_audit"."audit_director_assignments" ADD COLUMN "cancelled_at" date;--> statement-breakpoint
+ALTER TABLE "app3_audit"."audit_director_assignments" ADD CONSTRAINT "audit_director_assignments_scope_xor_check" CHECK (("app3_audit"."audit_director_assignments"."project_id" IS NOT NULL) <> ("app3_audit"."audit_director_assignments"."department_id" IS NOT NULL));--> statement-breakpoint
+ALTER TABLE "app3_audit"."audit_director_assignments" ADD CONSTRAINT "audit_director_assignments_date_order_check" CHECK ("app3_audit"."audit_director_assignments"."effective_to" IS NULL OR "app3_audit"."audit_director_assignments"."effective_to" >= "app3_audit"."audit_director_assignments"."effective_from");

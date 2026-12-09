@@ -9,6 +9,7 @@ import { standardAuditCategories } from "../lib/audit-category-rule";
 import { auditDepartmentId, processDepartmentAllowed, intersectAuditScopes } from "../lib/audit-department-scope";
 import { visibleAdminUsers, searchAdminUsers } from "../lib/admin-user-discovery";
 import { auditOverviewContext } from "../lib/audit-overview-context";
+import { directorAssignmentCutovers } from "../lib/audit-director-assignment-timeline";
 import { auditScheduleApprovalPermission } from "@workspace/field-controls";
 import { reportReviewers, submitReportApproval, canReviewReport, reviewReportApproval, reportContentLocked, reportApprovalSummary, type AuditReportApprovalState } from "../lib/audit-report-approval";
 import { Router, type Request, type Response } from "express";
@@ -40,6 +41,7 @@ import {
   auditPlans,
   auditPermissions,
   auditSchedules,
+  auditDirectorAssignments,
   auditWorkspaceRolePermissions,
   auditUserWorkspaceRoles,
   auditWorkspaceRoles,
@@ -81,6 +83,7 @@ import { auditAreaLabelsQuery, auditPlanActivityLabelsQuery } from "../lib/audit
 import { renderAuditPlanPdf } from "../lib/audit-plan-pdf";
 import { readAuditPlanSignature } from "../lib/audit-plan-signatures";
 import { auditPptxSignoff, applyAuditPptxSignoff } from "../lib/audit-pptx-signoff";
+import { organizationDateFormat } from "../lib/date-format";
 import { ChecklistImportError, mergeAuditChecklistImport } from "../lib/audit-checklist-import";
 import { checklistDeletionBlockReason } from "@workspace/field-controls";
 import { normalizeProjectProgress, projectProgressVariance } from "@workspace/field-controls";
@@ -2965,7 +2968,11 @@ router.post("/plans/:id/share", asyncHandler(async (req, res) => {
   await auditLog(req, "share", "audit_plan", row.id, before, row); res.status(202).json(planDto(row));
 }));
 
-type AuditMeta = { title?: string; openingMeeting?: AnyRow; closingMeeting?: AnyRow; startedAt?: string | null; closedAt?: string | null; additionalDocuments?: AnyRow; reportDetails?: AuditReportDetailsData; completedById?: string; reportNumber?: string; reportNumberScope?: string; reportNumberYear?: number; reportNumberSequence?: number; reportApproval?: AuditReportApprovalState };
+type AuditDirectorSnapshot = {
+  assignmentId: string; userId: string; name: string; designation: string;
+  signatureDataUrl: string; scopeType: "project" | "department"; scopeId: string; capturedAt: string;
+};
+type AuditMeta = { title?: string; openingMeeting?: AnyRow; closingMeeting?: AnyRow; startedAt?: string | null; closedAt?: string | null; additionalDocuments?: AnyRow; reportDetails?: AuditReportDetailsData; completedById?: string; reportNumber?: string; reportNumberScope?: string; reportNumberYear?: number; reportNumberSequence?: number; reportApproval?: AuditReportApprovalState; qaQcDirectorSnapshot?: AuditDirectorSnapshot };
 const auditMeta = (row: AnyRow): AuditMeta => parseJson(row.status, {});
 function assertAuditReportEditable(row: AnyRow) {
   if (reportContentLocked(auditMeta(row).reportApproval)) throw new HttpError(409,
@@ -3007,6 +3014,17 @@ const auditDto = (row: AnyRow, canEdit = false) => {
     startedAt: meta.startedAt ? new Date(meta.startedAt) : null, closedAt: meta.closedAt ? new Date(meta.closedAt) : null,
   };
 };
+function organizationLocalDay(value: Date, timeZone: string) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone, year: "numeric", month: "2-digit", day: "2-digit",
+  }).formatToParts(value);
+  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find(item => item.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
+function auditDirectorSignatureBytes(snapshot?: AuditDirectorSnapshot) {
+  const match = snapshot?.signatureDataUrl.match(/^data:image\/png;base64,([A-Za-z0-9+/=]+)$/);
+  return match ? Buffer.from(match[1]!, "base64") : undefined;
+}
 // Server-side protection covers every execution section, not only disabled UI controls.
 router.use("/audits/:id", asyncHandler(async (req, _res, next) => {
   if (["GET", "HEAD", "OPTIONS"].includes(req.method) || ["/complete", "/review"].includes(req.path.replace(/\/$/, ""))) return next();
@@ -3305,7 +3323,53 @@ router.post("/audits/:id/complete", asyncHandler(async (req, res) => {
       mode: "update", current: auditDto(before), body: { status: "Complete" },
     });
     await assertFieldControls(req, "audit", "audit-execution", { mode: "update", current: auditDto(before), body: { status: "Complete" } });
-    const reportApproval = submitReportApproval(await reportReviewers(tx, actor(req).organizationId, before.projectId, await planDepartmentId(req, before.auditPlanId)),
+    const organizationId = actor(req).organizationId;
+    const departmentId = before.projectId ? null : await planDepartmentId(req, before.auditPlanId);
+    const scopeType = before.projectId ? "project" as const : "department" as const;
+    const scopeId = before.projectId ?? departmentId;
+    if (!scopeId) throw new HttpError(409, "This Audit has no valid project or Department Master scope for its QA/QC Director.");
+    // The organization lock serializes assignment changes with report submission so the
+    // report snapshot always represents one unambiguous assignment.
+    await tx.execute(sql`SELECT id FROM shared.organizations WHERE id = ${organizationId}::uuid FOR SHARE`);
+    const submittedAt = new Date();
+    const submittedDate = organizationLocalDay(submittedAt, settings.timezone || "Asia/Riyadh");
+    const directorAssignments = await tx.select().from(auditDirectorAssignments).where(and(
+      eq(auditDirectorAssignments.organizationId, organizationId),
+      scopeType === "project"
+        ? and(eq(auditDirectorAssignments.projectId, scopeId), isNull(auditDirectorAssignments.departmentId))
+        : and(eq(auditDirectorAssignments.departmentId, scopeId), isNull(auditDirectorAssignments.projectId)),
+      eq(auditDirectorAssignments.status, "active"), isNull(auditDirectorAssignments.deletedAt),
+      lte(auditDirectorAssignments.effectiveFrom, submittedDate),
+      or(isNull(auditDirectorAssignments.effectiveTo), gte(auditDirectorAssignments.effectiveTo, submittedDate)),
+    )).for("share");
+    if (directorAssignments.length !== 1) {
+      throw new HttpError(409, directorAssignments.length
+        ? "More than one QA/QC Director assignment is effective for this scope. Correct the assignments before completing the report."
+        : "Assign a QA/QC Director to this project or department before completing the Audit Report.");
+    }
+    const directorAssignment = directorAssignments[0]!;
+    const [directorUser] = await tx.select().from(users).where(and(
+      eq(users.id, directorAssignment.userId), eq(users.organizationId, organizationId),
+      eq(users.accessStatus, "active"), isNull(users.deletedAt),
+    ));
+    if (!directorUser?.designation?.trim() || !directorUser.signaturePath) {
+      throw new HttpError(409, "The assigned QA/QC Director needs an active user profile with a designation and signature before this report can be completed.");
+    }
+    let directorSignature: Uint8Array;
+    try {
+      const signature = await readAuditPlanSignature(directorUser.signaturePath);
+      if (!signature) throw new Error("Signature image is missing");
+      directorSignature = signature;
+    } catch {
+      throw new HttpError(409, "The assigned QA/QC Director signature is unavailable. Update the user's profile before completing this report.");
+    }
+    const qaQcDirectorSnapshot: AuditDirectorSnapshot = {
+      assignmentId: directorAssignment.id, userId: directorUser.id,
+      name: directorUser.fullName?.trim() || directorUser.email, designation: directorUser.designation.trim(),
+      signatureDataUrl: `data:image/png;base64,${Buffer.from(directorSignature).toString("base64")}`,
+      scopeType, scopeId, capturedAt: submittedAt.toISOString(),
+    };
+    const reportApproval = submitReportApproval(await reportReviewers(tx, organizationId, before.projectId, departmentId),
       actor(req).id, meta.reportApproval);
     const checklist = Array.isArray(before.checklistState) ? before.checklistState as AnyRow[] : [];
     const needsNumbers = checklist.some(item => unnumberedFindingType(item) !== null);
@@ -3333,7 +3397,7 @@ router.post("/audits/:id/complete", asyncHandler(async (req, res) => {
     const [row] = await tx.update(audits).set({
       ...(needsNumbers ? { checklistState: numberedChecklist as any } : {}),
       workflowState: "closed", updatedAt: new Date(),
-      status: JSON.stringify({ ...meta, closedAt: meta.closedAt ?? new Date().toISOString(), completedById: actor(req).id, reportApproval }),
+      status: JSON.stringify({ ...meta, closedAt: meta.closedAt ?? submittedAt.toISOString(), completedById: actor(req).id, reportApproval, qaQcDirectorSnapshot }),
     }).where(eq(audits.id, before.id)).returning();
     return { before, row, changed: true };
   });
@@ -5391,15 +5455,22 @@ export async function auditExecutionEmailReport(orgId: string, id: string, forma
   const report = await consolidatedReport(orgId, id, true);
   const auditState = auditMeta(report.audit);
   const leadId = report.plan ? planMeta(report.plan).leadAuditorId : undefined;
+  const directorSnapshot = auditState.qaQcDirectorSnapshot;
+  const directorSignature = auditDirectorSignatureBytes(directorSnapshot);
+  if (directorSnapshot && !directorSignature) throw new HttpError(409, "The saved QA/QC Director signature snapshot is invalid. Contact an administrator.");
   const signatoryIds = [...new Set([leadId, ...(auditState.reportApproval?.history ?? [])
     .map(row => row.userId)].filter((id): id is string => !!id))];
   const signatories = signatoryIds.length ? await db.select({
     id: users.id, name: users.fullName, signaturePath: users.signaturePath,
   }).from(users).where(and(eq(users.organizationId, orgId), inArray(users.id, signatoryIds))) : [];
   const signoff = auditPptxSignoff({ leadId, completedAt: auditState.closedAt,
-    approval: auditState.reportApproval }, new Map(signatories.map(row => [row.id, row.name])));
+    approval: auditState.reportApproval,
+    ...(directorSnapshot ? { director: { userId: directorSnapshot.userId, name: directorSnapshot.name,
+      designation: directorSnapshot.designation, capturedAt: directorSnapshot.capturedAt } } : {}),
+  }, new Map(signatories.map(row => [row.id, row.name])));
   applyAuditPptxSignoff(report.sections, signoff);
   const signoffSignatures = new Map<string, Uint8Array[]>();
+  if (directorSignature) signoffSignatures.set("QA/QC Director", [directorSignature]);
   const signatureCache = new Map<string, Uint8Array | undefined>();
   for (const [role, people] of [
     ["Prepared by", [signoff.prepared]], ["Reviewed by", signoff.reviewed],
@@ -5485,6 +5556,9 @@ router.get("/audits/:id/report/pdf", asyncHandler(async (req, res) => {
 
 async function auditExecutionEmailPdf(orgId: string, id: string) {
   const report = await consolidatedReport(orgId, id);
+  const directorSnapshot = auditMeta(report.audit).qaQcDirectorSnapshot;
+  const directorSignature = auditDirectorSignatureBytes(directorSnapshot);
+  if (directorSnapshot && !directorSignature) throw new HttpError(409, "The saved QA/QC Director signature snapshot is invalid. Contact an administrator.");
   const images = new Map<string, Uint8Array>();
   for (const photo of report.sections.flatMap(s => s.photos)) {
     const file = report.evidence.find(f => f.id === photo.id)!;
@@ -5508,6 +5582,9 @@ async function auditExecutionEmailPdf(orgId: string, id: string) {
   }
   const bytes = await renderConsolidatedAuditPdf({
     title: report.mappedAudit.title, reference: report.mappedAudit.reportNumber || report.audit.referenceNumber, sections: report.sections, photos: images,
+    ...(directorSnapshot && directorSignature ? { qaQcDirector: {
+      name: directorSnapshot.name, designation: directorSnapshot.designation, signature: directorSignature,
+    } } : {}),
   });
   return Buffer.from(bytes);
 }
@@ -5517,6 +5594,174 @@ router.get("/field-controls", asyncHandler(async (req, res) => {
 }));
 
 router.use("/admin", requireAuditAdmin);
+function validDirectorDate(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+function directorAssignmentScopeWhere(scopeType: "project" | "department", scopeId: string) {
+  return scopeType === "project"
+    ? and(eq(auditDirectorAssignments.projectId, scopeId), isNull(auditDirectorAssignments.departmentId))
+    : and(eq(auditDirectorAssignments.departmentId, scopeId), isNull(auditDirectorAssignments.projectId));
+}
+function directorAssignmentDto(
+  row: typeof auditDirectorAssignments.$inferSelect,
+  scopeName: string,
+  user: { id: string; fullName: string; email: string; designation: string | null; signaturePath: string | null },
+  today: string,
+) {
+  const scopeType = row.projectId ? "project" as const : "department" as const;
+  const scopeId = row.projectId ?? row.departmentId!;
+  return {
+    id: row.id, scopeType, scopeId, scopeName, userId: row.userId,
+    userName: user.fullName || user.email, userEmail: user.email, designation: user.designation,
+    hasSignature: !!user.signaturePath, effectiveFrom: row.effectiveFrom, effectiveTo: row.effectiveTo,
+    cancelledAt: row.cancelledAt,
+    active: row.status === "active" && row.effectiveFrom <= today && (!row.effectiveTo || row.effectiveTo >= today),
+    state: row.status === "cancelled" ? "cancelled" as const
+      : row.status !== "active" || (row.effectiveTo && row.effectiveTo < today)
+      ? "ended" as const
+      : row.effectiveFrom > today ? "scheduled" as const : "active" as const,
+  };
+}
+router.get("/admin/director-assignments", asyncHandler(async (req, res) => {
+  const organizationId = actor(req).organizationId;
+  const [allProjects, departments, allUsers, rows, settings, dateFormat] = await Promise.all([
+    db.select({ id: projects.id, name: projects.name, code: projects.code, status: projects.status })
+      .from(projects).where(and(eq(projects.organizationId, organizationId), isNull(projects.deletedAt))),
+    roleDepartments(organizationId),
+    db.select({ id: users.id, fullName: users.fullName, email: users.email, designation: users.designation,
+      signaturePath: users.signaturePath, accessStatus: users.accessStatus })
+      .from(users).where(and(eq(users.organizationId, organizationId), isNull(users.deletedAt))),
+    db.select().from(auditDirectorAssignments).where(and(
+      eq(auditDirectorAssignments.organizationId, organizationId), isNull(auditDirectorAssignments.deletedAt),
+    )).orderBy(desc(auditDirectorAssignments.effectiveFrom), desc(auditDirectorAssignments.createdAt)),
+    db.query.organizationSettings.findFirst({ where: eq(organizationSettings.organizationId, organizationId) }),
+    organizationDateFormat(organizationId),
+  ]);
+  const today = organizationLocalDay(new Date(), settings?.timezone || "Asia/Riyadh");
+  const projectById = new Map(allProjects.map(project => [project.id, project]));
+  const departmentById = new Map(departments.map(department => [department.id, department]));
+  const userById = new Map(allUsers.map(user => [user.id, user]));
+  const items = rows.flatMap(row => {
+    const user = userById.get(row.userId);
+    if (!user) return [];
+    const scope = row.projectId ? projectById.get(row.projectId) : departmentById.get(row.departmentId!);
+    return [directorAssignmentDto(row, scope?.name ?? "Unavailable scope", user, today)];
+  });
+  res.json({
+    items,
+    projects: allProjects.filter(project => project.status === "active").map(({ id, name, code }) => ({ id, name, code })),
+    departments: departments.map(({ id, name, code }) => ({ id, name, code })),
+    users: allUsers.filter(user => user.accessStatus === "active").map(user => ({
+      id: user.id, name: user.fullName || user.email, email: user.email, designation: user.designation,
+      hasSignature: !!user.signaturePath,
+    })),
+    today,
+    dateFormat,
+  });
+}));
+router.post("/admin/director-assignments", asyncHandler(async (req, res) => {
+  const input = body<Api.AuditDirectorAssignmentInput>(Api.CreateAuditDirectorAssignmentBody, req);
+  const effectiveFrom = input.effectiveFrom instanceof Date
+    ? input.effectiveFrom.toISOString().slice(0, 10) : String(input.effectiveFrom);
+  if (!validDirectorDate(effectiveFrom)) throw new HttpError(422, "Enter a valid effective date.");
+  const organizationId = actor(req).organizationId;
+  const scopeType = input.scopeType;
+  const scopeId = input.scopeId;
+  const [settings] = await db.select({ timezone: organizationSettings.timezone }).from(organizationSettings)
+    .where(eq(organizationSettings.organizationId, organizationId)).limit(1);
+  const today = organizationLocalDay(new Date(), settings?.timezone || "Asia/Riyadh");
+  if (effectiveFrom < today) throw new HttpError(422, "A new director assignment must start today or on a future date. Existing history is retained.");
+  const [user] = await db.select().from(users).where(and(
+    eq(users.id, input.userId), eq(users.organizationId, organizationId),
+    eq(users.accessStatus, "active"), isNull(users.deletedAt),
+  ));
+  if (!user) throw new HttpError(422, "Select an active user in this organization.");
+  if (!user.designation?.trim() || !user.signaturePath) {
+    throw new HttpError(422, "The selected user's profile must include a designation and signature before assignment.");
+  }
+  try {
+    await readAuditPlanSignature(user.signaturePath);
+  } catch {
+    throw new HttpError(422, "The selected user's signature cannot be read. Update the signature in the user's profile first.");
+  }
+  if (scopeType === "project") {
+    await assertProjectInOrg(db, organizationId, scopeId);
+  } else if (!(await roleDepartments(organizationId)).some(department => department.id === scopeId)) {
+    throw new HttpError(422, "Select an active department from Department Master.");
+  }
+  const created = await db.transaction(async tx => {
+    await tx.execute(sql`SELECT id FROM shared.organizations WHERE id = ${organizationId}::uuid FOR UPDATE`);
+    const overlapping = await tx.select().from(auditDirectorAssignments).where(and(
+      eq(auditDirectorAssignments.organizationId, organizationId), directorAssignmentScopeWhere(scopeType, scopeId),
+      eq(auditDirectorAssignments.status, "active"), isNull(auditDirectorAssignments.deletedAt),
+      or(isNull(auditDirectorAssignments.effectiveTo), gte(auditDirectorAssignments.effectiveTo, effectiveFrom)),
+    )).for("update");
+    const cutovers = directorAssignmentCutovers(overlapping, effectiveFrom);
+    if (!cutovers.ok) throw new HttpError(409, cutovers.reason);
+    for (const cutover of cutovers.cutovers) {
+      await tx.update(auditDirectorAssignments).set({
+        effectiveTo: cutover.effectiveTo, endedById: actor(req).id, updatedAt: new Date(),
+      }).where(eq(auditDirectorAssignments.id, cutover.id));
+    }
+    const [row] = await tx.insert(auditDirectorAssignments).values({
+      organizationId, projectId: scopeType === "project" ? scopeId : null,
+      departmentId: scopeType === "department" ? scopeId : null,
+      userId: input.userId, effectiveFrom, createdById: actor(req).id,
+    }).returning();
+    return row!;
+  });
+  await auditLog(req, "assign", "audit_director_assignment", created.id, undefined, created);
+  res.status(201).json(directorAssignmentDto(created, scopeType === "project"
+    ? (await db.select({ name: projects.name }).from(projects).where(eq(projects.id, scopeId)))[0]?.name ?? "Unavailable scope"
+    : (await roleDepartments(organizationId)).find(department => department.id === scopeId)?.name ?? "Unavailable scope",
+  user, today));
+}));
+router.post("/admin/director-assignments/:id/end", asyncHandler(async (req, res) => {
+  const input = body<Api.AuditDirectorAssignmentEndInput>(Api.EndAuditDirectorAssignmentBody, req);
+  const effectiveTo = input.effectiveTo instanceof Date
+    ? input.effectiveTo.toISOString().slice(0, 10) : String(input.effectiveTo);
+  if (!validDirectorDate(effectiveTo)) throw new HttpError(422, "Enter a valid end date.");
+  const organizationId = actor(req).organizationId;
+  const result = await db.transaction(async tx => {
+    await tx.execute(sql`SELECT id FROM shared.organizations WHERE id = ${organizationId}::uuid FOR UPDATE`);
+    const [before] = await tx.select().from(auditDirectorAssignments).where(and(
+      eq(auditDirectorAssignments.id, String(req.params.id)), eq(auditDirectorAssignments.organizationId, organizationId),
+      isNull(auditDirectorAssignments.deletedAt),
+    )).for("update");
+    if (!before) throw new HttpError(404, "Director assignment not found.");
+    if (before.status !== "active") throw new HttpError(409, "This director assignment has already ended.");
+    const [settings] = await tx.select({ timezone: organizationSettings.timezone }).from(organizationSettings)
+      .where(eq(organizationSettings.organizationId, organizationId)).limit(1);
+    const today = organizationLocalDay(new Date(), settings?.timezone || "Asia/Riyadh");
+    const cancelScheduled = before.effectiveFrom > today && effectiveTo >= today && effectiveTo < before.effectiveFrom;
+    if (effectiveTo < before.effectiveFrom && !cancelScheduled) {
+      throw new HttpError(422, "The end date cannot be earlier than the assignment start date.");
+    }
+    if (before.effectiveTo && effectiveTo > before.effectiveTo) {
+      throw new HttpError(422, "The end date cannot extend an assignment that was already closed.");
+    }
+    const [row] = await tx.update(auditDirectorAssignments).set({
+      effectiveTo: cancelScheduled ? null : effectiveTo,
+      cancelledAt: cancelScheduled ? effectiveTo : null,
+      ...(cancelScheduled ? { status: "cancelled" } : {}),
+      endedById: actor(req).id, updatedAt: new Date(),
+    }).where(eq(auditDirectorAssignments.id, before.id)).returning();
+    return { before, row: row! };
+  });
+  await auditLog(req, "end", "audit_director_assignment", result.row.id, result.before, result.row);
+  const [project] = result.row.projectId
+    ? await db.select({ name: projects.name }).from(projects).where(eq(projects.id, result.row.projectId)) : [];
+  const department = result.row.departmentId ? (await roleDepartments(organizationId)).find(item => item.id === result.row.departmentId) : undefined;
+  const [user] = await db.select({ id: users.id, fullName: users.fullName, email: users.email,
+    designation: users.designation, signaturePath: users.signaturePath }).from(users).where(eq(users.id, result.row.userId));
+  const [settings] = await db.select({ timezone: organizationSettings.timezone }).from(organizationSettings)
+    .where(eq(organizationSettings.organizationId, organizationId)).limit(1);
+  res.json(directorAssignmentDto(result.row, project?.name ?? department?.name ?? "Unavailable scope",
+    user ?? { id: result.row.userId, fullName: "Unavailable user", email: "", designation: null, signaturePath: null },
+    organizationLocalDay(new Date(), settings?.timezone || "Asia/Riyadh")));
+}));
 async function auditPlanNumberSources(req: Request) {
   const scope = await getAppAdminScope(req, "audit");
   if (!scope) throw new HttpError(403, "Audit administrator access is required");

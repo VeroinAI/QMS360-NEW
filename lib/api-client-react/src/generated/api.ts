@@ -45,6 +45,10 @@ import type {
   AuditConclusionSummary,
   AuditConclusionSummaryInput,
   AuditDelegationTaskOption,
+  AuditDirectorAssignment,
+  AuditDirectorAssignmentEndInput,
+  AuditDirectorAssignmentInput,
+  AuditDirectorAssignmentList,
   AuditDocumentStatusInput,
   AuditDronaImportInput,
   AuditDronaImportResult,
@@ -28538,6 +28542,226 @@ export const useRemoveAuditUserRole = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getRemoveAuditUserRoleMutationOptions(options));
+    }
+
+export const getListAuditDirectorAssignmentsUrl = () => {
+
+
+
+
+  return `/api/audit/admin/director-assignments`
+}
+
+/**
+ * @summary List QA/QC Director assignments and available choices
+ */
+export const listAuditDirectorAssignments = async ( options?: Parameters<typeof customFetch>[1]): Promise<AuditDirectorAssignmentList> => {
+
+  return customFetch<AuditDirectorAssignmentList>(getListAuditDirectorAssignmentsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListAuditDirectorAssignmentsQueryKey = () => {
+    return [
+    `/api/audit/admin/director-assignments`
+    ] as const;
+    }
+
+
+export const getListAuditDirectorAssignmentsQueryOptions = <TData = Awaited<ReturnType<typeof listAuditDirectorAssignments>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listAuditDirectorAssignments>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListAuditDirectorAssignmentsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listAuditDirectorAssignments>>> = ({ signal }) => listAuditDirectorAssignments({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAuditDirectorAssignments>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListAuditDirectorAssignmentsQueryResult = NonNullable<Awaited<ReturnType<typeof listAuditDirectorAssignments>>>
+export type ListAuditDirectorAssignmentsQueryError = ErrorType<void>
+
+
+/**
+ * @summary List QA/QC Director assignments and available choices
+ */
+
+export function useListAuditDirectorAssignments<TData = Awaited<ReturnType<typeof listAuditDirectorAssignments>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listAuditDirectorAssignments>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListAuditDirectorAssignmentsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateAuditDirectorAssignmentUrl = () => {
+
+
+
+
+  return `/api/audit/admin/director-assignments`
+}
+
+/**
+ * @summary Assign a QA/QC Director to a project or department from an effective date
+ */
+export const createAuditDirectorAssignment = async (auditDirectorAssignmentInput: AuditDirectorAssignmentInput, options?: Parameters<typeof customFetch>[1]): Promise<AuditDirectorAssignment> => {
+
+  return customFetch<AuditDirectorAssignment>(getCreateAuditDirectorAssignmentUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(auditDirectorAssignmentInput)
+  }
+);}
+
+
+
+
+
+export const getCreateAuditDirectorAssignmentMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAuditDirectorAssignment>>, TError,{data: BodyType<AuditDirectorAssignmentInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createAuditDirectorAssignment>>, TError,{data: BodyType<AuditDirectorAssignmentInput>}, TContext> => {
+
+const mutationKey = ['createAuditDirectorAssignment'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createAuditDirectorAssignment>>, {data: BodyType<AuditDirectorAssignmentInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  createAuditDirectorAssignment(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateAuditDirectorAssignmentMutationResult = NonNullable<Awaited<ReturnType<typeof createAuditDirectorAssignment>>>
+    export type CreateAuditDirectorAssignmentMutationBody = BodyType<AuditDirectorAssignmentInput>
+    export type CreateAuditDirectorAssignmentMutationError = ErrorType<void>
+
+    /**
+ * @summary Assign a QA/QC Director to a project or department from an effective date
+ */
+export const useCreateAuditDirectorAssignment = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAuditDirectorAssignment>>, TError,{data: BodyType<AuditDirectorAssignmentInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createAuditDirectorAssignment>>,
+        TError,
+        {data: BodyType<AuditDirectorAssignmentInput>},
+        TContext
+      > => {
+      return useMutation(getCreateAuditDirectorAssignmentMutationOptions(options));
+    }
+
+export const getEndAuditDirectorAssignmentUrl = (id: string,) => {
+
+
+
+
+  return `/api/audit/admin/director-assignments/${id}/end`
+}
+
+/**
+ * @summary End a QA/QC Director assignment
+ */
+export const endAuditDirectorAssignment = async (id: string,
+    auditDirectorAssignmentEndInput: AuditDirectorAssignmentEndInput, options?: Parameters<typeof customFetch>[1]): Promise<AuditDirectorAssignment> => {
+
+  return customFetch<AuditDirectorAssignment>(getEndAuditDirectorAssignmentUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(auditDirectorAssignmentEndInput)
+  }
+);}
+
+
+
+
+
+export const getEndAuditDirectorAssignmentMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof endAuditDirectorAssignment>>, TError,{id: string;data: BodyType<AuditDirectorAssignmentEndInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof endAuditDirectorAssignment>>, TError,{id: string;data: BodyType<AuditDirectorAssignmentEndInput>}, TContext> => {
+
+const mutationKey = ['endAuditDirectorAssignment'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof endAuditDirectorAssignment>>, {id: string;data: BodyType<AuditDirectorAssignmentEndInput>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  endAuditDirectorAssignment(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type EndAuditDirectorAssignmentMutationResult = NonNullable<Awaited<ReturnType<typeof endAuditDirectorAssignment>>>
+    export type EndAuditDirectorAssignmentMutationBody = BodyType<AuditDirectorAssignmentEndInput>
+    export type EndAuditDirectorAssignmentMutationError = ErrorType<void>
+
+    /**
+ * @summary End a QA/QC Director assignment
+ */
+export const useEndAuditDirectorAssignment = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof endAuditDirectorAssignment>>, TError,{id: string;data: BodyType<AuditDirectorAssignmentEndInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof endAuditDirectorAssignment>>,
+        TError,
+        {id: string;data: BodyType<AuditDirectorAssignmentEndInput>},
+        TContext
+      > => {
+      return useMutation(getEndAuditDirectorAssignmentMutationOptions(options));
     }
 
 export const getListAuditAccessQueueUrl = (params?: ListAuditAccessQueueParams,) => {

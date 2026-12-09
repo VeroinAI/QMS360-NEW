@@ -2433,6 +2433,11 @@ paths:
     post: {operationId: assignAuditUserRole, tags: [audit-admin], summary: Assign role and scope, parameters: [{$ref: "#/components/parameters/UserId"}], requestBody: {$ref: "#/components/requestBodies/RoleAssignment"}, responses: {"200": {description: Assigned}}}
   /audit/admin/users/{userId}/roles/{id}:
     delete: {operationId: removeAuditUserRole, tags: [audit-admin], summary: Remove an assigned role, parameters: [{$ref: "#/components/parameters/UserId"}, {$ref: "#/components/parameters/Id"}], responses: {"204": {description: Removed}}}
+  /audit/admin/director-assignments:
+    get: {operationId: listAuditDirectorAssignments, tags: [audit-admin], summary: List QA/QC Director assignments and available choices, responses: {"200": {description: Director assignments, content: {application/json: {schema: {$ref: "#/components/schemas/AuditDirectorAssignmentList"}}}}, "403": {description: Audit administrator access required}}}
+    post: {operationId: createAuditDirectorAssignment, tags: [audit-admin], summary: Assign a QA/QC Director to a project or department from an effective date, requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/AuditDirectorAssignmentInput"}}}}, responses: {"201": {description: Assignment created, content: {application/json: {schema: {$ref: "#/components/schemas/AuditDirectorAssignment"}}}}, "403": {description: Audit administrator access required}, "409": {description: Assignment overlaps another director assignment}, "422": {description: "Invalid scope, user, date or missing signature"}}}
+  /audit/admin/director-assignments/{id}/end:
+    post: {operationId: endAuditDirectorAssignment, tags: [audit-admin], summary: End a QA/QC Director assignment, parameters: [{$ref: "#/components/parameters/Id"}], requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/AuditDirectorAssignmentEndInput"}}}}, responses: {"200": {description: Assignment ended, content: {application/json: {schema: {$ref: "#/components/schemas/AuditDirectorAssignment"}}}}, "403": {description: Audit administrator access required}, "404": {description: Assignment not found}, "422": {description: Invalid end date}}}
   /audit/admin/access-queue:
     get: {operationId: listAuditAccessQueue, deprecated: true, tags: [audit-admin], summary: Retired access queue (always empty; active roles grant entry), parameters: [{$ref: "#/components/parameters/Page"}, {$ref: "#/components/parameters/Limit"}], responses: {"200": {$ref: "#/components/responses/AccessRequestPage"}}}
   /audit/admin/plan-numbering:
@@ -5316,6 +5321,65 @@ components:
       properties:
         values: {type: object, maxProperties: 60, additionalProperties: {type: string, maxLength: 10000}}
         rows: {type: object, maxProperties: 10, additionalProperties: {type: array, maxItems: 200, items: {type: object, maxProperties: 10, additionalProperties: {type: string, maxLength: 10000}}}}
+    AuditDirectorAssignment:
+      type: object
+      required: [id, scopeType, scopeId, scopeName, userId, userName, designation, hasSignature, effectiveFrom, effectiveTo, cancelledAt, active, state]
+      properties:
+        id: {type: string}
+        scopeType: {type: string, enum: [project, department]}
+        scopeId: {type: string}
+        scopeName: {type: string}
+        userId: {type: string}
+        userName: {type: string}
+        userEmail: {type: string}
+        designation: {type: [string, "null"]}
+        hasSignature: {type: boolean}
+        effectiveFrom: {type: string, format: date}
+        effectiveTo: {type: [string, "null"], format: date}
+        cancelledAt: {type: [string, "null"], format: date}
+        active: {type: boolean}
+        state: {type: string, enum: [active, scheduled, ended, cancelled]}
+    AuditDirectorAssignmentInput:
+      type: object
+      additionalProperties: false
+      required: [scopeType, scopeId, userId, effectiveFrom]
+      properties:
+        scopeType: {type: string, enum: [project, department]}
+        scopeId: {type: string, minLength: 1}
+        userId: {type: string, minLength: 1}
+        effectiveFrom: {type: string, format: date}
+    AuditDirectorAssignmentEndInput:
+      type: object
+      additionalProperties: false
+      required: [effectiveTo]
+      properties:
+        effectiveTo: {type: string, format: date}
+    AuditDirectorAssignmentChoice:
+      type: object
+      required: [id, name, code]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        code: {type: string}
+    AuditDirectorUserChoice:
+      type: object
+      required: [id, name, email, designation, hasSignature]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        email: {type: string}
+        designation: {type: [string, "null"]}
+        hasSignature: {type: boolean}
+    AuditDirectorAssignmentList:
+      type: object
+      required: [items, projects, departments, users, today, dateFormat]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/AuditDirectorAssignment"}}
+        projects: {type: array, items: {$ref: "#/components/schemas/AuditDirectorAssignmentChoice"}}
+        departments: {type: array, items: {$ref: "#/components/schemas/AuditDirectorAssignmentChoice"}}
+        users: {type: array, items: {$ref: "#/components/schemas/AuditDirectorUserChoice"}}
+        today: {type: string, format: date}
+        dateFormat: {type: string}
     AuditConclusionSummaryInput:
       type: object
       additionalProperties: false

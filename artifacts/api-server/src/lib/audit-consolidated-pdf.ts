@@ -13,6 +13,7 @@ async function asset(name: string) {
 export async function renderConsolidatedAuditPdf(input: {
   title: string; reference: string; sections: ReportSectionData[];
   photos?: Map<string, Uint8Array>;
+  qaQcDirector?: { name: string; designation: string; signature: Uint8Array };
 }): Promise<Uint8Array> {
   const pdf = await PDFDocument.create(); pdf.registerFontkit(fontkit);
   pdf.setTitle(`Quality Internal Audit Report — ${input.title}`);
@@ -108,6 +109,18 @@ export async function renderConsolidatedAuditPdf(input: {
       paragraph(photo.description);
     }
     for (const note of section.notes) paragraph(note, 9);
+  }
+  if (input.qaQcDirector) {
+    currentTitle = "QA/QC Director Sign-off"; newPage();
+    paragraph("QA/QC Director", 12, true);
+    paragraph(input.qaQcDirector.name, 14, true);
+    paragraph(input.qaQcDirector.designation, 11);
+    paragraph("Signature", 10, true);
+    const signature = await pdf.embedPng(input.qaQcDirector.signature);
+    const dimensions = signature.scaleToFit(280, 90);
+    ensure(dimensions.height + 16);
+    page.drawImage(signature, { x: margin, y: height - y - dimensions.height, ...dimensions });
+    y += dimensions.height + 12;
   }
   pdf.getPages().forEach((p, index) => {
     const footer = `${input.reference} | ${input.title}`;

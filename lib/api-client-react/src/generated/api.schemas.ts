@@ -4656,6 +4656,89 @@ export interface AuditReportApprovalDecisionInput {
   remarks?: string;
 }
 
+export type AuditDirectorAssignmentScopeType = typeof AuditDirectorAssignmentScopeType[keyof typeof AuditDirectorAssignmentScopeType];
+
+
+export const AuditDirectorAssignmentScopeType = {
+  project: 'project',
+  department: 'department',
+} as const;
+
+export type AuditDirectorAssignmentState = typeof AuditDirectorAssignmentState[keyof typeof AuditDirectorAssignmentState];
+
+
+export const AuditDirectorAssignmentState = {
+  active: 'active',
+  scheduled: 'scheduled',
+  ended: 'ended',
+  cancelled: 'cancelled',
+} as const;
+
+export interface AuditDirectorAssignment {
+  id: string;
+  scopeType: AuditDirectorAssignmentScopeType;
+  scopeId: string;
+  scopeName: string;
+  userId: string;
+  userName: string;
+  userEmail?: string;
+  /** @nullable */
+  designation: string | null;
+  hasSignature: boolean;
+  effectiveFrom: string;
+  /** @nullable */
+  effectiveTo: string | null;
+  /** @nullable */
+  cancelledAt: string | null;
+  active: boolean;
+  state: AuditDirectorAssignmentState;
+}
+
+export type AuditDirectorAssignmentInputScopeType = typeof AuditDirectorAssignmentInputScopeType[keyof typeof AuditDirectorAssignmentInputScopeType];
+
+
+export const AuditDirectorAssignmentInputScopeType = {
+  project: 'project',
+  department: 'department',
+} as const;
+
+export interface AuditDirectorAssignmentInput {
+  scopeType: AuditDirectorAssignmentInputScopeType;
+  /** @minLength 1 */
+  scopeId: string;
+  /** @minLength 1 */
+  userId: string;
+  effectiveFrom: string;
+}
+
+export interface AuditDirectorAssignmentEndInput {
+  effectiveTo: string;
+}
+
+export interface AuditDirectorAssignmentChoice {
+  id: string;
+  name: string;
+  code: string;
+}
+
+export interface AuditDirectorUserChoice {
+  id: string;
+  name: string;
+  email: string;
+  /** @nullable */
+  designation: string | null;
+  hasSignature: boolean;
+}
+
+export interface AuditDirectorAssignmentList {
+  items: AuditDirectorAssignment[];
+  projects: AuditDirectorAssignmentChoice[];
+  departments: AuditDirectorAssignmentChoice[];
+  users: AuditDirectorUserChoice[];
+  today: string;
+  dateFormat: string;
+}
+
 export interface AuditConclusionSummaryInput {
   /**
      * Current editable conclusion text

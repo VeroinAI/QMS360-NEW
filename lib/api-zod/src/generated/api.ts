@@ -15591,6 +15591,109 @@ export const RemoveAuditUserRoleResponse = zod.void()
 
 
 /**
+ * @summary List QA/QC Director assignments and available choices
+ */
+export const ListAuditDirectorAssignmentsResponse = zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.string(),
+  "scopeType": zod.enum(['project', 'department']),
+  "scopeId": zod.string(),
+  "scopeName": zod.string(),
+  "userId": zod.string(),
+  "userName": zod.string(),
+  "userEmail": zod.string().optional(),
+  "designation": zod.string().nullable(),
+  "hasSignature": zod.boolean(),
+  "effectiveFrom": zod.coerce.date(),
+  "effectiveTo": zod.coerce.date().nullable(),
+  "cancelledAt": zod.coerce.date().nullable(),
+  "active": zod.boolean(),
+  "state": zod.enum(['active', 'scheduled', 'ended', 'cancelled'])
+})),
+  "projects": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "code": zod.string()
+})),
+  "departments": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "code": zod.string()
+})),
+  "users": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "email": zod.string(),
+  "designation": zod.string().nullable(),
+  "hasSignature": zod.boolean()
+})),
+  "today": zod.coerce.date(),
+  "dateFormat": zod.string()
+})
+
+
+/**
+ * @summary Assign a QA/QC Director to a project or department from an effective date
+ */
+
+
+
+
+export const CreateAuditDirectorAssignmentBody = zod.object({
+  "scopeType": zod.enum(['project', 'department']),
+  "scopeId": zod.string().min(1),
+  "userId": zod.string().min(1),
+  "effectiveFrom": zod.coerce.date()
+})
+
+export const CreateAuditDirectorAssignmentResponse = zod.object({
+  "id": zod.string(),
+  "scopeType": zod.enum(['project', 'department']),
+  "scopeId": zod.string(),
+  "scopeName": zod.string(),
+  "userId": zod.string(),
+  "userName": zod.string(),
+  "userEmail": zod.string().optional(),
+  "designation": zod.string().nullable(),
+  "hasSignature": zod.boolean(),
+  "effectiveFrom": zod.coerce.date(),
+  "effectiveTo": zod.coerce.date().nullable(),
+  "cancelledAt": zod.coerce.date().nullable(),
+  "active": zod.boolean(),
+  "state": zod.enum(['active', 'scheduled', 'ended', 'cancelled'])
+})
+
+
+/**
+ * @summary End a QA/QC Director assignment
+ */
+export const EndAuditDirectorAssignmentParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const EndAuditDirectorAssignmentBody = zod.object({
+  "effectiveTo": zod.coerce.date()
+})
+
+export const EndAuditDirectorAssignmentResponse = zod.object({
+  "id": zod.string(),
+  "scopeType": zod.enum(['project', 'department']),
+  "scopeId": zod.string(),
+  "scopeName": zod.string(),
+  "userId": zod.string(),
+  "userName": zod.string(),
+  "userEmail": zod.string().optional(),
+  "designation": zod.string().nullable(),
+  "hasSignature": zod.boolean(),
+  "effectiveFrom": zod.coerce.date(),
+  "effectiveTo": zod.coerce.date().nullable(),
+  "cancelledAt": zod.coerce.date().nullable(),
+  "active": zod.boolean(),
+  "state": zod.enum(['active', 'scheduled', 'ended', 'cancelled'])
+})
+
+
+/**
  * @deprecated
  * @summary Retired access queue (always empty; active roles grant entry)
  */
