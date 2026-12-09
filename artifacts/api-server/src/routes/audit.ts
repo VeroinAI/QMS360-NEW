@@ -10,6 +10,7 @@ import { auditDepartmentId, processDepartmentAllowed, intersectAuditScopes } fro
 import { visibleAdminUsers, searchAdminUsers } from "../lib/admin-user-discovery";
 import { auditOverviewContext } from "../lib/audit-overview-context";
 import {
+  deduplicateMemoDirectors,
   directorAssignmentCutovers,
   directorScopeKey,
   normalizeBulkDirectorScopes,
@@ -371,6 +372,7 @@ type ScheduleMeta = {
   l1Name?: string; l1ReviewStatus?: string; l1ReviewComments?: string | null; l1Attachments?: string[];
   l2Name?: string; l2ReviewStatus?: string; l2ReviewComments?: string | null; l2Attachments?: string[];
   memoDescription?: string; memoCirculation?: string;
+  memoDirectorSnapshots?: AuditDirectorSnapshot[];
   feasibilityDecision?: "cancelled" | "reschedule" | null;
   feasibilityFeedback?: string | null;
   feasibilityRecordedAt?: string | null;
@@ -1752,15 +1754,21 @@ router.post("/programmes/:id/review", asyncHandler(async (req, res) => {
   const attachFinalPdf = finalEmailEnabled && await auditApprovalAttachmentEnabled(db, {
     organizationId: actor(req).organizationId, actorId: actor(req).id, entityType: "audit_programme",
   });
-  const childrenForPdf = attachFinalPdf ? await programmeChildren(req, before.id) : [];
+  const childrenForApproval = complete ? await programmeChildren(req, before.id) : [];
+  const memoDirectorSnapshots = complete
+    ? await resolveScheduleMemoDirectors(actor(req).organizationId, childrenForApproval, { requireComplete: true })
+    : undefined;
   const pdfAttachment = attachFinalPdf ? await storeEmailPdfAttachment(
     actor(req).organizationId, before.id,
     await renderAuditScheduleApprovalPdf({
       title: before.title, reference: meta.submissionReference, from: meta.submissionFrom, to: meta.submissionTo,
       approvalDate: new Date().toISOString(),
       subject: meta.submissionSubject ?? before.title, memo: meta.submissionMailBody ?? "",
+      memoDirectors: memoDirectorSnapshots?.map(({ name, designation, signatureDataUrl }) => ({
+        name, designation, signatureDataUrl,
+      })),
       signatories: await finalProgrammePdfSignatories(actor(req).organizationId, before, actor(req).id),
-      rows: childrenForPdf.map(child => {
+      rows: childrenForApproval.map(child => {
         const detail = scheduleMeta(child);
         return {
           title: child.title, fromDate: detail.plannedStartDate ?? "", toDate: detail.plannedEndDate ?? "",
@@ -1790,7 +1798,7 @@ router.post("/programmes/:id/review", asyncHandler(async (req, res) => {
       workflowState: data.decision === "send_back" ? "sent_back" : complete ? "approved" : "submitted",
       status: JSON.stringify({
         ...meta,
-        ...(complete ? { lastApprovedAt: reviewedAt.toISOString() } : {}),
+        ...(complete ? { lastApprovedAt: reviewedAt.toISOString(), memoDirectorSnapshots } : {}),
         approvalIndex: data.decision === "send_back" ? 0 : nextIndex,
         autoPromotedChildIds: data.decision === "send_back" ? [] : meta.autoPromotedChildIds ?? [],
         reviewComments: data.comments ?? null,
@@ -2220,11 +2228,17 @@ router.post("/schedules/:id/review", asyncHandler(async (req, res) => {
   const attachFinalPdf = finalEmailEnabled && await auditApprovalAttachmentEnabled(db, {
     organizationId: actor(req).organizationId, actorId: actor(req).id, entityType: "audit_schedule",
   });
+  const memoDirectorSnapshots = complete
+    ? await resolveScheduleMemoDirectors(actor(req).organizationId, [before], { requireComplete: true })
+    : undefined;
   const pdfAttachment = attachFinalPdf ? await storeEmailPdfAttachment(
     actor(req).organizationId, before.id,
     await renderAuditScheduleApprovalPdf({
       title: before.title, subject: detail.submissionSubject ?? before.title, memo: detail.submissionMailBody ?? "",
       approvalDate: new Date().toISOString(),
+      memoDirectors: memoDirectorSnapshots?.map(({ name, designation, signatureDataUrl }) => ({
+        name, designation, signatureDataUrl,
+      })),
       rows: [{
         title: before.title, fromDate: detail.plannedStartDate ?? "", toDate: detail.plannedEndDate ?? "",
         auditCategory: detail.auditCategory ?? "", departmentProject: detail.departmentProject ?? "",
@@ -2240,7 +2254,9 @@ router.post("/schedules/:id/review", asyncHandler(async (req, res) => {
     const [updated] = await tx.update(auditSchedules).set({
       workflowState: data.decision === "send_back" ? "sent_back" : complete ? "approved" : "submitted",
       status: JSON.stringify({
-        ...meta, approvalIndex: data.decision === "send_back" ? 0 : nextIndex,
+        ...meta,
+        ...(complete ? { memoDirectorSnapshots } : {}),
+        approvalIndex: data.decision === "send_back" ? 0 : nextIndex,
         reviewComments: data.comments ?? null,
         approvalParticipantIds: data.decision === "approve" ? participants.filter(id => id !== (meta.submissionUserId ?? before.ownerId)) : meta.approvalParticipantIds ?? [],
       }),
@@ -2832,16 +2848,171 @@ router.get("/plans/:id/report", asyncHandler(async (req, res) => {
   res.send(bytes);
 }));
 
+async function resolveScheduleMemoDirectors(
+  organizationId: string,
+  scheduleRows: AnyRow[],
+  options: { requireComplete: boolean },
+): Promise<AuditDirectorSnapshot[]> {
+  const [settingsRow, orgProjects, departments] = await Promise.all([
+    db.query.organizationSettings.findFirst({ where: eq(organizationSettings.organizationId, organizationId) }),
+    db.select({ id: projects.id, name: projects.name }).from(projects)
+      .where(and(eq(projects.organizationId, organizationId), isNull(projects.deletedAt))),
+    roleDepartments(organizationId),
+  ]);
+  const projectNameById = new Map(orgProjects.map(project => [project.id, project.name]));
+  const departmentNameById = new Map(departments.map(department => [department.id, department.name]));
+  const missingScopeSchedules: string[] = [];
+  const rawTargets: Array<{ scopeType: "project" | "department"; scopeId: string }> = [];
+
+  for (const row of scheduleRows) {
+    const detail = scheduleMeta(row);
+    if (isProcessAuditSchedule(row) || !row.projectId) {
+      const departmentId = auditDepartmentId(detail.departmentProject, departments);
+      if (!departmentId) {
+        missingScopeSchedules.push(row.title || "Untitled audit");
+        continue;
+      }
+      rawTargets.push({ scopeType: "department", scopeId: departmentId });
+    } else {
+      rawTargets.push({ scopeType: "project", scopeId: row.projectId });
+    }
+  }
+
+  if (options.requireComplete && missingScopeSchedules.length > 0) {
+    const preview = missingScopeSchedules.slice(0, 5).join(", ");
+    const extra = missingScopeSchedules.length > 5 ? ` and ${missingScopeSchedules.length - 5} more` : "";
+    throw new HttpError(409, `Every scheduled audit must have a valid project or Department Master scope for its QA/QC Director (${preview}${extra}).`);
+  }
+
+  const scopes = normalizeBulkDirectorScopes(rawTargets);
+  if (scopes.length === 0) {
+    if (options.requireComplete) {
+      throw new HttpError(409, "Assign a QA/QC Director to each included project or department before approving this Audit Schedule.");
+    }
+    return [];
+  }
+
+  const capturedAt = new Date();
+  const effectiveDate = organizationLocalDay(capturedAt, settingsRow?.timezone || "Asia/Riyadh");
+  const projectIds = scopes.filter(scope => scope.scopeType === "project").map(scope => scope.scopeId);
+  const departmentIds = scopes.filter(scope => scope.scopeType === "department").map(scope => scope.scopeId);
+  const scopeFilters = [];
+  if (projectIds.length > 0) {
+    scopeFilters.push(and(inArray(auditDirectorAssignments.projectId, projectIds), isNull(auditDirectorAssignments.departmentId)));
+  }
+  if (departmentIds.length > 0) {
+    scopeFilters.push(and(inArray(auditDirectorAssignments.departmentId, departmentIds), isNull(auditDirectorAssignments.projectId)));
+  }
+  const assignmentRows = await db.select().from(auditDirectorAssignments).where(and(
+    eq(auditDirectorAssignments.organizationId, organizationId),
+    scopeFilters.length === 1 ? scopeFilters[0] : or(...scopeFilters),
+    eq(auditDirectorAssignments.status, "active"),
+    isNull(auditDirectorAssignments.deletedAt),
+    lte(auditDirectorAssignments.effectiveFrom, effectiveDate),
+    or(isNull(auditDirectorAssignments.effectiveTo), gte(auditDirectorAssignments.effectiveTo, effectiveDate)),
+  ));
+
+  const assignmentsByScope = new Map<string, Array<typeof auditDirectorAssignments.$inferSelect>>();
+  for (const row of assignmentRows) {
+    const key = directorScopeKey(row.projectId ? "project" : "department", row.projectId ?? row.departmentId!);
+    const list = assignmentsByScope.get(key) ?? [];
+    list.push(row);
+    assignmentsByScope.set(key, list);
+  }
+
+  const missingScopes: string[] = [];
+  const ambiguousScopes: string[] = [];
+  const matchedAssignments: Array<{ scopeType: "project" | "department"; scopeId: string; assignment: typeof auditDirectorAssignments.$inferSelect }> = [];
+  for (const scope of scopes) {
+    const scopeName = scope.scopeType === "project"
+      ? projectNameById.get(scope.scopeId) ?? "Project"
+      : departmentNameById.get(scope.scopeId) ?? "Department";
+    const rowsForScope = assignmentsByScope.get(directorScopeKey(scope.scopeType, scope.scopeId)) ?? [];
+    if (rowsForScope.length === 0) {
+      missingScopes.push(scopeName);
+    } else if (rowsForScope.length > 1) {
+      ambiguousScopes.push(scopeName);
+    } else {
+      matchedAssignments.push({ ...scope, assignment: rowsForScope[0]! });
+    }
+  }
+
+  if (options.requireComplete && ambiguousScopes.length > 0) {
+    const preview = ambiguousScopes.slice(0, 5).join(", ");
+    const extra = ambiguousScopes.length > 5 ? ` and ${ambiguousScopes.length - 5} more` : "";
+    throw new HttpError(409, `More than one QA/QC Director assignment is effective for: ${preview}${extra}. Correct the assignments before approving.`);
+  }
+  if (options.requireComplete && missingScopes.length > 0) {
+    const preview = missingScopes.slice(0, 5).join(", ");
+    const extra = missingScopes.length > 5 ? ` and ${missingScopes.length - 5} more` : "";
+    throw new HttpError(409, `Assign a QA/QC Director to the following project(s) or department(s) before approving: ${preview}${extra}.`);
+  }
+
+  const uniqueUserIds = [...new Set(matchedAssignments.map(entry => entry.assignment.userId))];
+  if (uniqueUserIds.length === 0) return [];
+  const directorUsers = await db.select().from(users).where(and(
+    inArray(users.id, uniqueUserIds),
+    eq(users.organizationId, organizationId),
+    eq(users.accessStatus, "active"),
+    isNull(users.deletedAt),
+  ));
+  const userById = new Map(directorUsers.map(user => [user.id, user]));
+  const signatureDataUrlByUser = new Map<string, string>();
+  const snapshots: AuditDirectorSnapshot[] = [];
+
+  for (const entry of matchedAssignments) {
+    const directorUser = userById.get(entry.assignment.userId);
+    if (!directorUser?.designation?.trim() || !directorUser.signaturePath) {
+      if (options.requireComplete) {
+        throw new HttpError(409, "Each assigned QA/QC Director needs an active user profile with a designation and signature before this Audit Schedule can be approved.");
+      }
+      continue;
+    }
+    let signatureDataUrl = signatureDataUrlByUser.get(directorUser.id);
+    if (!signatureDataUrl) {
+      try {
+        const signature = await readAuditPlanSignature(directorUser.signaturePath);
+        if (!signature) throw new Error("Signature image is missing");
+        signatureDataUrl = `data:image/png;base64,${Buffer.from(signature).toString("base64")}`;
+        signatureDataUrlByUser.set(directorUser.id, signatureDataUrl);
+      } catch {
+        if (options.requireComplete) {
+          throw new HttpError(409, `The assigned QA/QC Director signature for ${directorUser.fullName?.trim() || directorUser.email} is unavailable. Update the user's profile before approving.`);
+        }
+        continue;
+      }
+    }
+    snapshots.push({
+      assignmentId: entry.assignment.id,
+      userId: directorUser.id,
+      name: directorUser.fullName?.trim() || directorUser.email,
+      designation: directorUser.designation.trim(),
+      signatureDataUrl,
+      scopeType: entry.scopeType,
+      scopeId: entry.scopeId,
+      capturedAt: capturedAt.toISOString(),
+    });
+  }
+
+  return deduplicateMemoDirectors(snapshots);
+}
+
 export async function auditScheduleEmailPdf(orgId: string, id: string) {
   const rows = await db.select().from(auditSchedules).where(active(auditSchedules, orgId));
   const schedule = rows.find(row => row.id === id);
   if (!schedule) throw new HttpError(404, "Audit Programme / Schedule not found");
   const meta = scheduleMeta(schedule);
   const children = isProgramme(schedule) ? rows.filter(row => !isProgramme(row) && scheduleMeta(row).parentId === id) : [schedule];
+  const memoDirectors = (meta.memoDirectorSnapshots?.length
+    ? meta.memoDirectorSnapshots
+    : await resolveScheduleMemoDirectors(orgId, children, { requireComplete: false })
+  ).map(({ name, designation, signatureDataUrl }) => ({ name, designation, signatureDataUrl }));
   return renderAuditScheduleApprovalPdf({
     title: schedule.title, reference: meta.submissionReference ?? meta.qaqcReference,
     from: meta.submissionFrom, to: meta.submissionTo,
+    approvalDate: meta.lastApprovedAt,
     subject: meta.submissionSubject ?? schedule.title, memo: meta.submissionMailBody ?? "",
+    memoDirectors,
     rows: children.map(child => {
       const detail = scheduleMeta(child);
       return { title: child.title, fromDate: detail.plannedStartDate ?? "", toDate: detail.plannedEndDate ?? "",

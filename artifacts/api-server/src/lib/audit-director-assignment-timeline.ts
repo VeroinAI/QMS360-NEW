@@ -7,6 +7,17 @@ export function directorScopeKey(scopeType: DirectorScopeType, scopeId: string) 
   return `${scopeType}:${scopeId}`;
 }
 
+export function deduplicateMemoDirectors<T extends { userId: string }>(directors: T[]): T[] {
+  const seen = new Set<string>();
+  const unique: T[] = [];
+  for (const director of directors) {
+    if (seen.has(director.userId)) continue;
+    seen.add(director.userId);
+    unique.push(director);
+  }
+  return unique;
+}
+
 export function normalizeBulkDirectorScopes(scopes: DirectorScopeTarget[]): DirectorScopeTarget[] {
   const seen = new Set<string>();
   const normalized: DirectorScopeTarget[] = [];

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  deduplicateMemoDirectors,
   directorAssignmentCutovers,
   normalizeBulkDirectorScopes,
   planBulkDirectorAssignments,
@@ -90,5 +91,16 @@ describe("QA/QC Director assignment cutovers", () => {
       expect(plan.conflicts.map((conflict) => conflict.scopeName)).toEqual(["Project Beta", "Engineering"]);
       expect(plan.reason).toContain("Project Beta, Engineering");
     }
+  });
+
+  it("deduplicates repeated QA/QC Directors across multiple programme scopes while preserving order", () => {
+    expect(deduplicateMemoDirectors([
+      { userId: "u-1", name: "Noura Alharbi" },
+      { userId: "u-2", name: "Tariq Al-Mansoor" },
+      { userId: "u-1", name: "Noura Alharbi" },
+    ])).toEqual([
+      { userId: "u-1", name: "Noura Alharbi" },
+      { userId: "u-2", name: "Tariq Al-Mansoor" },
+    ]);
   });
 });
