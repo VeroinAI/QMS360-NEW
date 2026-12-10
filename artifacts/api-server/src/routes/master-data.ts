@@ -427,6 +427,154 @@ router.put("/platform/master-data/values/:id", requireAdmin, asyncHandler(async 
   res.json(UpdateMasterDataValueResponse.parse(valueResponse(updated!)));
 }));
 
+router.post("/platform/master-data/checklist-questions/import", requireAdmin, asyncHandler(async (req, res) => {
+  const user = req.currentUser!;
+  const rows = Array.isArray(req.body?.rows) ? req.body.rows : null;
+  if (!rows || !rows.length) throw new HttpError(422, "Upload at least one checklist question row");
+  if (rows.length > 1000) throw new HttpError(422, "Upload no more than 1000 checklist questions at once");
+
+  await ensureAuditChecklistQuestionMaster(user.organizationId);
+  const [questionGroup] = await db.select().from(masterDataGroups).where(and(
+    eq(masterDataGroups.organizationId, user.organizationId),
+    inArray(sql<string>`lower(${masterDataGroups.code})`, ["audit_checklist_questions", "audit checklist question master"]),
+    isNull(masterDataGroups.deletedAt),
+  )).limit(1);
+  if (!questionGroup) throw new HttpError(404, "Audit Checklist Question Master not found");
+
+  const [checklistGroupRows, auditAreaRows, existingValues] = await Promise.all([
+    db.select({ value: masterDataValues.value }).from(masterDataValues)
+      .innerJoin(masterDataGroups, eq(masterDataGroups.id, masterDataValues.groupId))
+      .where(and(
+        eq(masterDataGroups.organizationId, user.organizationId),
+        inArray(sql<string>`lower(${masterDataGroups.code})`, ["audit_checklist_groups", "audit checklist group master"]),
+        eq(masterDataGroups.status, "active"),
+        isNull(masterDataGroups.deletedAt),
+        eq(masterDataValues.organizationId, user.organizationId),
+        eq(masterDataValues.active, true),
+        eq(masterDataValues.status, "active"),
+        isNull(masterDataValues.deletedAt),
+      )),
+    db.select({ value: masterDataValues.value }).from(masterDataValues)
+      .innerJoin(masterDataGroups, eq(masterDataGroups.id, masterDataValues.groupId))
+      .where(and(
+        eq(masterDataGroups.organizationId, user.organizationId),
+        inArray(sql<string>`lower(${masterDataGroups.code})`, ["audit area", "audit_areas", "audit_area"]),
+        eq(masterDataGroups.status, "active"),
+        isNull(masterDataGroups.deletedAt),
+        eq(masterDataValues.organizationId, user.organizationId),
+        eq(masterDataValues.active, true),
+        eq(masterDataValues.status, "active"),
+        isNull(masterDataValues.deletedAt),
+      )),
+    db.select().from(masterDataValues).where(and(
+      eq(masterDataValues.organizationId, user.organizationId),
+      eq(masterDataValues.groupId, questionGroup.id),
+      isNull(masterDataValues.deletedAt),
+    )),
+  ]);
+
+  const availableGroups = checklistGroupRows.map((row) => row.value);
+  const availableAreas = auditAreaRows.map((row) => row.value);
+  const seenQuestionNos = new Set<string>();
+  const normalizedRows: {
+    questionNo: string;
+    checklistGroupCode: string;
+    auditArea: string;
+    section: string;
+    clauseRef: string;
+    questionText: string;
+    sequence: number;
+    active: boolean;
+  }[] = [];
+
+  for (let index = 0; index < rows.length; index++) {
+    const raw = (rows[index] ?? {}) as Record<string, unknown>;
+    const rowNum = index + 2;
+    const questionNo = typeof raw.questionNo === "string" ? raw.questionNo.trim() : "";
+    const checklistGroupCode = typeof raw.checklistGroupCode === "string" ? raw.checklistGroupCode.trim() : "";
+    const auditArea = typeof raw.auditArea === "string" ? raw.auditArea.trim() : "";
+    const section = typeof raw.section === "string" ? raw.section.trim() : "";
+    const clauseRef = typeof raw.clauseRef === "string" ? raw.clauseRef.trim() : "";
+    const questionText = typeof raw.questionText === "string" ? raw.questionText.trim() : "";
+    const sequence = raw.sequence === undefined || raw.sequence === null ? 0 : Number(raw.sequence);
+    const active = typeof raw.active === "boolean" ? raw.active : true;
+
+    const validationError = checklistQuestionValidationError({
+      questionNo, checklistGroupCode, auditArea, section, clauseRef, questionText, sequence,
+    }, availableGroups, availableAreas);
+    if (validationError) throw new HttpError(422, `Row ${rowNum}: ${validationError}`);
+
+    const key = questionNo.toLowerCase();
+    if (seenQuestionNos.has(key)) {
+      throw new HttpError(422, `Row ${rowNum}: duplicate Question No. "${questionNo}" in uploaded file`);
+    }
+    seenQuestionNos.add(key);
+
+    normalizedRows.push({
+      questionNo, checklistGroupCode, auditArea, section, clauseRef, questionText, sequence, active,
+    });
+  }
+
+  const existingByValue = new Map(existingValues.map((item) => [item.value.trim().toLowerCase(), item]));
+  let createdCount = 0;
+  let updatedCount = 0;
+
+  await db.transaction(async (tx) => {
+    const now = new Date();
+    for (const row of normalizedRows) {
+      const existing = existingByValue.get(row.questionNo.toLowerCase());
+      const metadata = {
+        ...(existing?.metadata ?? {}),
+        checklistGroupCode: row.checklistGroupCode,
+        auditArea: row.auditArea,
+        section: row.section,
+        clauseRef: row.clauseRef,
+        questionText: row.questionText,
+      };
+      delete (metadata as Record<string, unknown>).assignedRoles;
+      const label = row.questionText || row.questionNo;
+
+      if (existing) {
+        await tx.update(masterDataValues).set({
+          value: row.questionNo,
+          label,
+          sortOrder: row.sequence,
+          active: row.active,
+          metadata,
+          updatedAt: now,
+        }).where(and(
+          eq(masterDataValues.id, existing.id),
+          eq(masterDataValues.organizationId, user.organizationId),
+        ));
+        updatedCount += 1;
+      } else {
+        await tx.insert(masterDataValues).values({
+          organizationId: user.organizationId,
+          groupId: questionGroup.id,
+          value: row.questionNo,
+          label,
+          sortOrder: row.sequence,
+          active: row.active,
+          metadata,
+        });
+        createdCount += 1;
+      }
+    }
+  });
+
+  await auditAll({
+    organizationId: user.organizationId,
+    actorId: user.id,
+    action: "import",
+    entityType: "master_data_group",
+    entityId: questionGroup.id,
+    after: { code: questionGroup.code, created: createdCount, updated: updatedCount, total: normalizedRows.length },
+    ipAddress: req.ip,
+  });
+
+  res.status(200).json({ created: createdCount, updated: updatedCount, total: normalizedRows.length });
+}));
+
 router.delete("/platform/master-data/values/:id", requireAdmin, asyncHandler(async (req, res) => {
   const user = req.currentUser!;
   const [before] = await db.select().from(masterDataValues).where(and(

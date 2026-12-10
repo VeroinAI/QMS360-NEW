@@ -1,5 +1,5 @@
 import { SearchableSelectionList } from '@/components/ui/selection-search';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, Route, Switch } from 'wouter';
 import {
@@ -8,7 +8,7 @@ import {
   useUpdateMasterDataValue,
 } from '@workspace/api-client-react';
 import type { MasterDataGroup, MasterDataValue } from '@workspace/api-client-react';
-import { AlertCircle, ArrowLeft, Database, Lock, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Database, Download, Lock, Pencil, Plus, Search, Trash2, Upload } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -21,6 +21,7 @@ import { Switch as Toggle } from '@/components/ui/switch';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
+import { downloadChecklistQuestionWorkbook, parseChecklistQuestionWorkbook } from './checklist-question-workbook';
 import { MasterDataRolePicker } from './role-picker';
 
 const scopes = ['global', 'qaqc', 'lessons', 'audit'] as const;
@@ -44,6 +45,9 @@ function MasterDataPage() {
   const [groupEditor, setGroupEditor] = useState<MasterDataGroup | null>();
   const [valueEditor, setValueEditor] = useState<MasterDataValue | null>();
   const [deleteTarget, setDeleteTarget] = useState<{ kind: 'group' | 'value'; id: string; name: string }>();
+  const [downloadingExcel, setDownloadingExcel] = useState(false);
+  const [uploadingExcel, setUploadingExcel] = useState(false);
+  const excelInputRef = useRef<HTMLInputElement>(null);
   const updateValue = useUpdateMasterDataValue();
   const client = useQueryClient();
   const { toast } = useToast();
@@ -69,6 +73,48 @@ function MasterDataPage() {
     (query.data?.items.find(group => isAuditAreaGroup(group.code))?.values ?? [])
       .map(({ value, label }) => [value, label]),
   );
+  const handleDownloadQuestionsExcel = async () => {
+    if (!selected || !isAuditChecklistQuestion(selected.code)) return;
+    setDownloadingExcel(true);
+    try {
+      await downloadChecklistQuestionWorkbook(checklistGroupOptions, auditAreaOptions, selected.values);
+    } catch (error) {
+      toast({ title: 'Could not download Excel file', description: errorText(error), variant: 'destructive' });
+    } finally {
+      setDownloadingExcel(false);
+    }
+  };
+  const handleUploadQuestionsExcel = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setUploadingExcel(true);
+    try {
+      const bytes = await file.arrayBuffer();
+      const rows = parseChecklistQuestionWorkbook(bytes, checklistGroupOptions, auditAreaOptions);
+      const response = await fetch(`${import.meta.env.BASE_URL}api/platform/master-data/checklist-questions/import`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rows }),
+      });
+      const payload = await response.json().catch(() => null) as { created?: number; updated?: number; error?: string; message?: string } | null;
+      if (!response.ok) {
+        throw new Error(payload?.error || payload?.message || `Upload failed (${response.status})`);
+      }
+      await client.invalidateQueries();
+      const created = payload?.created ?? 0;
+      const updated = payload?.updated ?? 0;
+      toast({
+        title: 'Checklist questions uploaded',
+        description: `${created} created, ${updated} updated.`,
+      });
+    } catch (error) {
+      toast({ title: 'Could not upload Excel file', description: errorText(error), variant: 'destructive' });
+    } finally {
+      setUploadingExcel(false);
+    }
+  };
   useEffect(() => { if (!selectedId && groups[0]) setSelectedId(groups[0].id); }, [groups, selectedId]);
 
   if (query.isLoading) return <Card><CardContent className="space-y-3 py-12"><div className="h-6 w-1/3 animate-pulse rounded bg-muted" /><div className="h-40 animate-pulse rounded bg-muted" /><p className="text-sm text-muted-foreground">Loading global master data…</p></CardContent></Card>;
@@ -86,7 +132,7 @@ function MasterDataPage() {
         <div className="space-y-2">{groups.map(group => <button key={group.id} onClick={() => setSelectedId(group.id)} className={`w-full rounded-lg border p-3 text-left ${selected?.id === group.id ? 'border-primary bg-primary/5' : 'border-border hover:bg-muted'}`}><div className="flex items-center justify-between"><span className="font-medium">{group.name}</span><span className="flex gap-1">{group.isSystem && <Badge variant="outline"><Lock className="mr-1 size-3" />System</Badge>}<Badge variant="secondary">{group.values.length}</Badge></span></div><div className="mt-2 flex items-center justify-between text-xs text-muted-foreground"><code>{group.code}</code><Badge variant="outline">{group.appScope}</Badge></div></button>)}</div>
         {!groups.length && <p className="py-8 text-center text-sm text-muted-foreground">No groups match these filters.</p>}
       </CardContent></Card>
-      {selected && <Card><CardHeader className="flex-row items-start justify-between"><div><CardTitle>{selected.name}</CardTitle><CardDescription>{selected.description || selected.code}</CardDescription></div><div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => setGroupEditor(selected)}><Pencil className="mr-2 size-4" />Edit group</Button>{!selected.isSystem && <Button size="icon" variant="outline" onClick={() => setDeleteTarget({ kind: 'group', id: selected.id, name: selected.name })}><Trash2 className="size-4 text-destructive" /></Button>}<Button size="sm" onClick={() => setValueEditor(null)}><Plus className="mr-2 size-4" />Add value</Button></div></CardHeader><CardContent>
+      {selected && <Card><CardHeader className="flex-row flex-wrap items-start justify-between gap-3"><div><CardTitle>{selected.name}</CardTitle><CardDescription>{selected.description || selected.code}</CardDescription></div><div className="flex flex-wrap gap-2">{isAuditChecklistQuestion(selected.code) && <><input ref={excelInputRef} type="file" accept=".xlsx,.xls" className="hidden" onChange={handleUploadQuestionsExcel} /><Button size="sm" variant="outline" disabled={downloadingExcel} onClick={() => void handleDownloadQuestionsExcel()}><Download className="mr-2 size-4" />{downloadingExcel ? 'Downloading…' : 'Download Excel'}</Button><Button size="sm" variant="outline" disabled={uploadingExcel} onClick={() => excelInputRef.current?.click()}><Upload className="mr-2 size-4" />{uploadingExcel ? 'Uploading…' : 'Upload Excel'}</Button></>}<Button size="sm" variant="outline" onClick={() => setGroupEditor(selected)}><Pencil className="mr-2 size-4" />Edit group</Button>{!selected.isSystem && <Button size="icon" variant="outline" onClick={() => setDeleteTarget({ kind: 'group', id: selected.id, name: selected.name })}><Trash2 className="size-4 text-destructive" /></Button>}<Button size="sm" onClick={() => setValueEditor(null)}><Plus className="mr-2 size-4" />Add value</Button></div></CardHeader><CardContent>
           {selected.values.length ? (isAuditChecklistQuestion(selected.code) ? <div className="overflow-x-auto"><Table><TableHeader><TableRow><TableHead>Sequence</TableHead><TableHead>Question No.</TableHead><TableHead>Checklist Group</TableHead><TableHead>Audit Area</TableHead><TableHead>Section</TableHead><TableHead>Clause_Ref</TableHead><TableHead>Question text</TableHead><TableHead>Status</TableHead><TableHead className="text-right">Actions</TableHead></TableRow></TableHeader><TableBody>{[...selected.values].sort((a, b) => (a.sortOrder - b.sortOrder) || naturalCodeCompare(a.value, b.value)).map(value => {
             const checklistGroupCode = metaText(value, 'checklistGroupCode');
             const auditArea = metaText(value, 'auditArea');
