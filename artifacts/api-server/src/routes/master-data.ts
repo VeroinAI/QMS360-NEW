@@ -96,7 +96,13 @@ function valueResponse(row: Value) {
   };
 }
 
+const compareGroupCode = (a: { value: string; label: string }, b: { value: string; label: string }) =>
+  a.value.localeCompare(b.value, undefined, { numeric: true, sensitivity: "base" })
+  || a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: "base" });
+
 function groupResponse(row: Group, values: Value[]) {
+  const groupValues = values.filter((value) => value.groupId === row.id);
+  if (isAuditChecklistGroupCode(row.code)) groupValues.sort(compareGroupCode);
   return {
     id: row.id,
     code: row.code,
@@ -105,7 +111,7 @@ function groupResponse(row: Group, values: Value[]) {
     appScope: row.appScope as "global" | "qaqc" | "lessons" | "audit",
     isSystem: row.isSystem,
     sortOrder: row.sortOrder,
-    values: values.filter((value) => value.groupId === row.id).map(valueResponse),
+    values: groupValues.map(valueResponse),
   };
 }
 
@@ -167,6 +173,7 @@ router.get("/platform/master-data/lov/:code", asyncHandler(async (req, res) => {
     eq(masterDataValues.active, true),
     isNull(masterDataValues.deletedAt),
   )).orderBy(asc(masterDataValues.sortOrder), asc(masterDataValues.label));
+  if (isAuditChecklistGroupCode(group.code)) values.sort(compareGroupCode);
   res.json(GetMasterDataLovResponse.parse({
     code: group.code,
     values: values.map(({ value, label, sortOrder, metadata }) => ({ value, label, sortOrder, metadata })),
