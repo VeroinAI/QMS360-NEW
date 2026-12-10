@@ -118,3 +118,53 @@ describe('Activities Audit Type selection', () => {
     expect(mocks.update).not.toHaveBeenCalled();
   });
 });
+
+describe('Audit Checklist Group Master', () => {
+  const checklistGroupRecord: MasterDataValue = {
+    id: 'cg-row', groupId: 'cg-group', value: 'GRP-01', label: 'Civil Quality Checks',
+    active: true, sortOrder: 0,
+    metadata: { auditTypeValues: ['Process Audit', 'Product Audit'] },
+  };
+  const showChecklistGroup = (value: MasterDataValue | null = checklistGroupRecord) =>
+    renderToStaticMarkup(<ValueDialog groupId="cg-group" groupCode="audit_checklist_groups"
+      groupScope="audit" auditTypes={[
+        { value: 'Process Audit', label: 'Process Audit' },
+        { value: 'Product Audit', label: 'Product Audit' },
+      ]} value={value} close={() => {}} />);
+
+  it('renders Group Code, Checklist Group Description, multi-select Audit Type, Status, and To be developed placeholder', () => {
+    const html = showChecklistGroup();
+    expect(html).toContain('Group Code');
+    expect(html).toContain('Checklist Group Description');
+    expect(html).toContain('Audit Type');
+    expect(html).toContain('Process Audit');
+    expect(html).toContain('Product Audit');
+    expect(html).toContain('No of Questions in the group');
+    expect(html).toContain('To be developed');
+    expect(html).toContain('Status: Active');
+    expect(html).not.toContain('Assigned Roles');
+  });
+
+  it('saves multiple Audit Types along with Group Code, Checklist Group Description, and Status', () => {
+    showChecklistGroup();
+    mocks.save!();
+    expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({
+      id: 'cg-row',
+      data: expect.objectContaining({
+        value: 'GRP-01',
+        label: 'Civil Quality Checks',
+        active: true,
+        metadata: expect.objectContaining({
+          auditTypeValues: ['Process Audit', 'Product Audit'],
+        }),
+      }),
+    }), expect.any(Object));
+  });
+
+  it('blocks saving a new Checklist Group when Group Code, Description, or Audit Type is missing', () => {
+    showChecklistGroup(null);
+    mocks.save!();
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+});

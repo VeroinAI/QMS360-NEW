@@ -27,4 +27,12 @@ describe("Activity Audit Type validation", () => {
     expect(activityAuditTypeValidationError(["Process Audit"], []))
       .toBe("Add an active Audit Type in Audit Type Master before saving an Activity");
   });
+
+  it("supports Checklist Group wording for Audit Checklist Group Master", () => {
+    expect(activityAuditTypeValidationError([], availableTypes, "Checklist Group"))
+      .toBe("Select at least one Audit Type for this Checklist Group");
+    expect(activityAuditTypeValidationError(["Process Audit"], [], "Checklist Group"))
+      .toBe("Add an active Audit Type in Audit Type Master before saving a Checklist Group");
+    expect(activityAuditTypeValidationError(availableTypes, availableTypes, "Checklist Group")).toBeNull();
+  });
 });

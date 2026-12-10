@@ -28,6 +28,7 @@ const errorText = (error: unknown) => error instanceof Error ? error.message : '
 const isDepartmentGroup = (code: string) => ['departments', 'department', 'department master'].includes(code.trim().toLowerCase());
 const isActivitiesGroup = (code: string) => code.trim().toLowerCase() === 'activities';
 const isAuditCategoryGroup = (code: string) => code.trim().toLowerCase() === 'audit_categories';
+const isAuditChecklistGroup = (code: string) => ['audit_checklist_groups', 'audit checklist group master'].includes(code.trim().toLowerCase());
 const costIdText = (value: MasterDataValue) => typeof value.metadata?.costId === 'string' ? value.metadata.costId : '';
 
 function MasterDataPage() {
@@ -66,10 +67,11 @@ function MasterDataPage() {
         {!groups.length && <p className="py-8 text-center text-sm text-muted-foreground">No groups match these filters.</p>}
       </CardContent></Card>
       {selected && <Card><CardHeader className="flex-row items-start justify-between"><div><CardTitle>{selected.name}</CardTitle><CardDescription>{selected.description || selected.code}</CardDescription></div><div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => setGroupEditor(selected)}><Pencil className="mr-2 size-4" />Edit group</Button>{!selected.isSystem && <Button size="icon" variant="outline" onClick={() => setDeleteTarget({ kind: 'group', id: selected.id, name: selected.name })}><Trash2 className="size-4 text-destructive" /></Button>}<Button size="sm" onClick={() => setValueEditor(null)}><Plus className="mr-2 size-4" />Add value</Button></div></CardHeader><CardContent>
-          {selected.values.length ? <Table><TableHeader><TableRow><TableHead>Value</TableHead><TableHead>Label</TableHead>{isDepartmentGroup(selected.code) && <TableHead>Cost ID</TableHead>}{isAuditCategoryGroup(selected.code) && <TableHead>Linked Audit Types</TableHead>}{isActivitiesGroup(selected.code) && <TableHead>Applicable Audit Types</TableHead>}<TableHead>Sort order</TableHead><TableHead>Active</TableHead><TableHead className="text-right">Actions</TableHead></TableRow></TableHeader><TableBody>{selected.values.map(value => {
+          {selected.values.length ? <Table><TableHeader><TableRow><TableHead>{isAuditChecklistGroup(selected.code) ? 'Group Code' : 'Value'}</TableHead><TableHead>{isAuditChecklistGroup(selected.code) ? 'Checklist Group Description' : 'Label'}</TableHead>{isDepartmentGroup(selected.code) && <TableHead>Cost ID</TableHead>}{isAuditCategoryGroup(selected.code) && <TableHead>Linked Audit Types</TableHead>}{isActivitiesGroup(selected.code) && <TableHead>Applicable Audit Types</TableHead>}{isAuditChecklistGroup(selected.code) && <TableHead>Audit Type</TableHead>}{isAuditChecklistGroup(selected.code) && <TableHead>No of Questions in the group</TableHead>}{!isAuditChecklistGroup(selected.code) && <TableHead>Sort order</TableHead>}<TableHead>{isAuditChecklistGroup(selected.code) ? 'Status' : 'Active'}</TableHead><TableHead className="text-right">Actions</TableHead></TableRow></TableHeader><TableBody>{selected.values.map(value => {
             const auditTypeValues = Array.isArray(value.metadata?.auditTypeValues)
               ? value.metadata.auditTypeValues.filter((item): item is string => typeof item === 'string') : [];
-            return <TableRow key={value.id}><TableCell className="font-medium">{value.value}</TableCell><TableCell>{value.label}</TableCell>{isDepartmentGroup(selected.code) && <TableCell>{costIdText(value) || '—'}</TableCell>}{isAuditCategoryGroup(selected.code) && <TableCell className="text-xs text-muted-foreground">{auditTypeValues.length ? auditTypeValues.join(', ') : 'Not linked'}</TableCell>}{isActivitiesGroup(selected.code) && <TableCell className="text-xs text-muted-foreground">{auditTypeValues.length ? auditTypeValues.map(item => auditTypeLabels.get(item) ?? item).join(', ') : 'Not linked'}</TableCell>}<TableCell>{value.sortOrder}</TableCell><TableCell><Toggle checked={value.active} disabled={updateValue.isPending} onCheckedChange={active => updateValue.mutate({ id: value.id, data: { active } }, { onSuccess: () => { client.invalidateQueries(); toast({ title: active ? 'Value activated' : 'Value deactivated' }); }, onError: e => toast({ title: 'Could not update value', description: errorText(e), variant: 'destructive' }) })} aria-label={`Toggle ${value.label}`} /></TableCell><TableCell><div className="flex justify-end gap-1"><Button size="icon" variant="ghost" onClick={() => setValueEditor(value)}><Pencil className="size-4" /></Button><Button size="icon" variant="ghost" onClick={() => setDeleteTarget({ kind: 'value', id: value.id, name: value.label })}><Trash2 className="size-4 text-destructive" /></Button></div></TableCell></TableRow>;
+            const checklistGroup = isAuditChecklistGroup(selected.code);
+            return <TableRow key={value.id}><TableCell className="font-medium">{value.value}</TableCell><TableCell>{value.label}</TableCell>{isDepartmentGroup(selected.code) && <TableCell>{costIdText(value) || '—'}</TableCell>}{isAuditCategoryGroup(selected.code) && <TableCell className="text-xs text-muted-foreground">{auditTypeValues.length ? auditTypeValues.join(', ') : 'Not linked'}</TableCell>}{isActivitiesGroup(selected.code) && <TableCell className="text-xs text-muted-foreground">{auditTypeValues.length ? auditTypeValues.map(item => auditTypeLabels.get(item) ?? item).join(', ') : 'Not linked'}</TableCell>}{checklistGroup && <TableCell className="text-xs text-muted-foreground">{auditTypeValues.length ? auditTypeValues.map(item => auditTypeLabels.get(item) ?? item).join(', ') : 'Not linked'}</TableCell>}{checklistGroup && <TableCell className="text-xs text-muted-foreground">To be developed</TableCell>}{!checklistGroup && <TableCell>{value.sortOrder}</TableCell>}<TableCell><div className="flex items-center gap-2"><Toggle checked={value.active} disabled={updateValue.isPending} onCheckedChange={active => updateValue.mutate({ id: value.id, data: { active } }, { onSuccess: () => { client.invalidateQueries(); toast({ title: active ? 'Value activated' : 'Value deactivated' }); }, onError: e => toast({ title: 'Could not update value', description: errorText(e), variant: 'destructive' }) })} aria-label={`Toggle ${value.label}`} />{checklistGroup && <Badge variant={value.active ? 'secondary' : 'outline'}>{value.active ? 'Active' : 'Inactive'}</Badge>}</div></TableCell><TableCell><div className="flex justify-end gap-1"><Button size="icon" variant="ghost" onClick={() => setValueEditor(value)}><Pencil className="size-4" /></Button><Button size="icon" variant="ghost" onClick={() => setDeleteTarget({ kind: 'value', id: value.id, name: value.label })}><Trash2 className="size-4 text-destructive" /></Button></div></TableCell></TableRow>;
           })}</TableBody></Table> : <div className="py-14 text-center"><p className="font-semibold">No values in this group</p><p className="text-sm text-muted-foreground">Add the first selectable value.</p></div>}
       </CardContent></Card>}
     </div>}
@@ -89,7 +91,9 @@ function GroupDialog({ group, close }: { group: MasterDataGroup | null; close: (
 export function ValueDialog({ groupId, groupCode, groupScope, auditTypes, value, close }: { groupId: string; groupCode: string; groupScope: string; auditTypes: { value: string; label: string }[]; value: MasterDataValue | null; close: () => void }) {
   const isActivities = isActivitiesGroup(groupCode);
   const isAuditCategory = isAuditCategoryGroup(groupCode);
+  const isChecklistGroup = isAuditChecklistGroup(groupCode);
   const isDepartment = isDepartmentGroup(groupCode);
+  const requiresAuditTypes = isActivities || isChecklistGroup;
   const existingMetadata = value?.metadata ?? {};
   const [auditTypeError, setAuditTypeError] = useState('');
   const [form, setForm] = useState({
@@ -97,7 +101,7 @@ export function ValueDialog({ groupId, groupCode, groupScope, auditTypes, value,
     costId: value ? costIdText(value) : '',
     defaultRemarks: isActivities && typeof existingMetadata.activityDefaultRemarks === 'string'
       ? existingMetadata.activityDefaultRemarks : '',
-    auditTypeValues: (isActivities || isAuditCategory) && Array.isArray(existingMetadata.auditTypeValues)
+    auditTypeValues: (requiresAuditTypes || isAuditCategory) && Array.isArray(existingMetadata.auditTypeValues)
       ? existingMetadata.auditTypeValues.filter((item): item is string => typeof item === 'string') : [],
     assignedRoles: existingMetadata.assignedRoles ?? [],
   });
@@ -109,7 +113,8 @@ export function ValueDialog({ groupId, groupCode, groupScope, auditTypes, value,
       : current.auditTypeValues.filter(item => item !== typeValue),
   }));
   const save = () => {
-    if (isActivities) {
+    if (isChecklistGroup && (!form.value.trim() || !form.label.trim())) return;
+    if (requiresAuditTypes) {
       const activeTypeValues = new Set(auditTypes.map(type => type.value));
       const selectedActiveTypes = form.auditTypeValues.filter(type => activeTypeValues.has(type));
       if (!selectedActiveTypes.length) {
@@ -126,14 +131,18 @@ export function ValueDialog({ groupId, groupCode, groupScope, auditTypes, value,
     const done = () => { client.invalidateQueries(); toast({ title: value ? 'Value updated' : 'Value added' }); close(); };
     const fail = (e: unknown) => toast({ title: 'Could not save value', description: errorText(e), variant: 'destructive' });
     const metadataForSave = { ...existingMetadata };
-    if (isActivities) delete metadataForSave.assignedRoles;
+    if (requiresAuditTypes) delete metadataForSave.assignedRoles;
     const data = {
-      value: form.value, label: form.label, sortOrder: form.sortOrder, active: form.active,
+      value: isChecklistGroup ? form.value.trim() : form.value,
+      label: isChecklistGroup ? form.label.trim() : form.label,
+      sortOrder: form.sortOrder,
+      active: form.active,
       metadata: {
         ...metadataForSave,
-        ...(!isActivities ? { assignedRoles: form.assignedRoles } : {}),
+        ...(!requiresAuditTypes ? { assignedRoles: form.assignedRoles } : {}),
         ...(isDepartment ? { costId: form.costId.trim() } : {}),
         ...(isActivities ? { activityDefaultRemarks: form.defaultRemarks, auditTypeValues: form.auditTypeValues } : {}),
+        ...(isChecklistGroup ? { auditTypeValues: form.auditTypeValues } : {}),
         ...(isAuditCategory ? { auditTypeValues: form.auditTypeValues } : {}),
       },
     };
@@ -141,18 +150,24 @@ export function ValueDialog({ groupId, groupCode, groupScope, auditTypes, value,
   };
   return <Dialog open onOpenChange={open => !open && close()}>
     <DialogContent className="max-h-[90vh] overflow-y-auto">
-      <DialogHeader><DialogTitle>{value ? 'Edit value' : 'Add value'}</DialogTitle>
-        <DialogDescription>Values are immediately available in application dropdowns.</DialogDescription>
+      <DialogHeader><DialogTitle>{isChecklistGroup ? (value ? 'Edit checklist group' : 'Add checklist group') : (value ? 'Edit value' : 'Add value')}</DialogTitle>
+        <DialogDescription>{isChecklistGroup ? 'Define an Audit Checklist Group and map it to one or more Audit Types.' : 'Values are immediately available in application dropdowns.'}</DialogDescription>
       </DialogHeader>
       <div className="space-y-4">
-        <div><Label>Value</Label><Input value={form.value} onChange={e => setForm({ ...form, value: e.target.value })} /></div>
-        <div><Label>Label</Label><Input value={form.label} onChange={e => setForm({ ...form, label: e.target.value })} /></div>
+        <div>
+          <Label htmlFor="master-value-input">{isChecklistGroup ? <>Group Code <span className="text-destructive">*</span></> : 'Value'}</Label>
+          <Input id="master-value-input" required={isChecklistGroup} value={form.value} onChange={e => setForm({ ...form, value: e.target.value })} />
+        </div>
+        <div>
+          <Label htmlFor="master-label-input">{isChecklistGroup ? <>Checklist Group Description <span className="text-destructive">*</span></> : 'Label'}</Label>
+          <Input id="master-label-input" required={isChecklistGroup} value={form.label} onChange={e => setForm({ ...form, label: e.target.value })} />
+        </div>
         {isDepartment && <div><Label htmlFor="department-cost-id">Cost ID</Label><Input id="department-cost-id" type="text" value={form.costId} onChange={e => setForm({ ...form, costId: e.target.value })} /></div>}
-        {!isActivities && <MasterDataRolePicker scope={groupScope} value={form.assignedRoles}
+        {!requiresAuditTypes && <MasterDataRolePicker scope={groupScope} value={form.assignedRoles}
           onChange={assignedRoles => setForm(current => ({ ...current, assignedRoles }))} />}
-        {isActivities && <fieldset className="space-y-2 rounded-md border p-3" aria-required="true" aria-describedby={auditTypeError ? 'activity-audit-types-error' : undefined}>
-          <legend className="px-1 text-sm font-medium">Applicable Audit Types <span className="text-destructive">*</span></legend>
-          <p className="text-xs text-muted-foreground">Select one or more Audit Types that use this activity.</p>
+        {requiresAuditTypes && <fieldset className="space-y-2 rounded-md border p-3" aria-required="true" aria-describedby={auditTypeError ? 'activity-audit-types-error' : undefined}>
+          <legend className="px-1 text-sm font-medium">{isChecklistGroup ? 'Audit Type' : 'Applicable Audit Types'} <span className="text-destructive">*</span></legend>
+          <p className="text-xs text-muted-foreground">{isChecklistGroup ? 'Select one or more Audit Types from Audit Type Master.' : 'Select one or more Audit Types that use this activity.'}</p>
           <SearchableSelectionList label="Search Audit Types">
             {auditTypes.map(type => <label key={type.value} className="flex items-center gap-2 text-sm">
               <Checkbox checked={form.auditTypeValues.includes(type.value)}
@@ -186,11 +201,15 @@ export function ValueDialog({ groupId, groupCode, groupScope, auditTypes, value,
           {!auditTypes.length && <p className="text-sm text-muted-foreground">Add an active Audit Type in master data first.</p>}
           <p className="text-xs text-muted-foreground">Until any category is linked, existing categories remain available for all Audit Types. Once links exist, only linked categories appear for each type.</p>
         </fieldset>}
-        <div><Label>Sort order</Label><Input type="number" value={form.sortOrder} onChange={e => setForm({ ...form, sortOrder: Number(e.target.value) })} /></div>
-        {value && <label className="flex items-center gap-3"><Toggle checked={form.active} onCheckedChange={active => setForm({ ...form, active })} />Active</label>}
+        {isChecklistGroup && <div className="flex items-center justify-between rounded-md border bg-muted/40 px-3 py-2 text-sm">
+          <span className="font-medium">No of Questions in the group</span>
+          <span className="text-muted-foreground">To be developed</span>
+        </div>}
+        {!isChecklistGroup && <div><Label>Sort order</Label><Input type="number" value={form.sortOrder} onChange={e => setForm({ ...form, sortOrder: Number(e.target.value) })} /></div>}
+        {(value || isChecklistGroup) && <label className="flex items-center gap-3"><Toggle checked={form.active} onCheckedChange={active => setForm({ ...form, active })} />{isChecklistGroup ? `Status: ${form.active ? 'Active' : 'Inactive'}` : 'Active'}</label>}
       </div>
       <DialogFooter><Button variant="outline" onClick={close}>Cancel</Button>
-        <Button disabled={!form.value.trim() || create.isPending || update.isPending} onClick={save}>Save value</Button>
+        <Button disabled={!form.value.trim() || (isChecklistGroup && !form.label.trim()) || create.isPending || update.isPending} onClick={save}>Save value</Button>
       </DialogFooter>
     </DialogContent>
   </Dialog>;

@@ -26,12 +26,44 @@ router.use(requireAuth);
 type Group = typeof masterDataGroups.$inferSelect;
 type Value = typeof masterDataValues.$inferSelect;
 
+const isAuditChecklistGroupCode = (code: string) =>
+  ["audit_checklist_groups", "audit checklist group master"].includes(code.trim().toLowerCase());
+
+async function ensureAuditChecklistGroupMaster(organizationId: string) {
+  const [existing] = await db.select({ id: masterDataGroups.id }).from(masterDataGroups).where(and(
+    eq(masterDataGroups.organizationId, organizationId),
+    inArray(sql<string>`lower(${masterDataGroups.code})`, ["audit_checklist_groups", "audit checklist group master"]),
+    isNull(masterDataGroups.deletedAt),
+  )).limit(1);
+  if (existing) return;
+  await db.insert(masterDataGroups).values({
+    organizationId,
+    code: "audit_checklist_groups",
+    name: "Audit Checklist Group Master",
+    description: "Audit checklist groups mapped to Audit Types",
+    appScope: "audit",
+    isSystem: true,
+    sortOrder: 13,
+  }).onConflictDoNothing();
+}
+
 async function validateActivityAuditTypes(
   organizationId: string,
   groupCode: string,
   metadata: Record<string, unknown>,
+  fields?: { value?: string; label?: string },
 ) {
-  if (groupCode.trim().toLowerCase() !== "activities") return;
+  const isActivity = groupCode.trim().toLowerCase() === "activities";
+  const isChecklistGroup = isAuditChecklistGroupCode(groupCode);
+  if (!isActivity && !isChecklistGroup) return;
+  if (isChecklistGroup && fields) {
+    if (fields.value !== undefined && !fields.value.trim()) {
+      throw new HttpError(422, "Group Code is required");
+    }
+    if (fields.label !== undefined && !fields.label.trim()) {
+      throw new HttpError(422, "Checklist Group Description is required");
+    }
+  }
   const typeRows = await db.select({ value: masterDataValues.value }).from(masterDataValues)
     .innerJoin(masterDataGroups, eq(masterDataGroups.id, masterDataValues.groupId))
     .where(and(
@@ -44,7 +76,11 @@ async function validateActivityAuditTypes(
       eq(masterDataValues.status, "active"),
       isNull(masterDataValues.deletedAt),
     ));
-  const validationError = activityAuditTypeValidationError(metadata.auditTypeValues, typeRows.map(row => row.value));
+  const validationError = activityAuditTypeValidationError(
+    metadata.auditTypeValues,
+    typeRows.map(row => row.value),
+    isChecklistGroup ? "Checklist Group" : "Activity",
+  );
   if (validationError) throw new HttpError(422, validationError);
 }
 
@@ -92,6 +128,7 @@ async function auditAll(input: {
 
 router.get("/platform/master-data", requireAdmin, asyncHandler(async (req, res) => {
   const organizationId = req.currentUser!.organizationId;
+  await ensureAuditChecklistGroupMaster(organizationId);
   const [groups, values] = await Promise.all([
     db.select().from(masterDataGroups).where(and(
       eq(masterDataGroups.organizationId, organizationId),
@@ -227,7 +264,10 @@ router.post("/platform/master-data/groups/:groupId/values", requireAdmin, asyncH
   )).limit(1);
   if (!group) throw new HttpError(404, "Master data group not found");
   const metadata = await masterDataMetadata(user.organizationId, group.appScope, parsed.data.metadata);
-  await validateActivityAuditTypes(user.organizationId, group.code, metadata);
+  await validateActivityAuditTypes(user.organizationId, group.code, metadata, {
+    value: parsed.data.value,
+    label: parsed.data.label ?? "",
+  });
   const [duplicate] = await db.select({ id: masterDataValues.id }).from(masterDataValues).where(and(
     eq(masterDataValues.organizationId, user.organizationId),
     eq(masterDataValues.groupId, group.id),
@@ -267,7 +307,12 @@ router.put("/platform/master-data/values/:id", requireAdmin, asyncHandler(async 
   const metadata = await masterDataMetadata(user.organizationId, group.appScope, parsed.data.metadata, before.metadata);
   const editsActivityValue = parsed.data.value !== undefined || parsed.data.label !== undefined
     || parsed.data.sortOrder !== undefined || parsed.data.metadata !== undefined;
-  if (editsActivityValue) await validateActivityAuditTypes(user.organizationId, group.code, metadata);
+  if (editsActivityValue) {
+    await validateActivityAuditTypes(user.organizationId, group.code, metadata, {
+      value: parsed.data.value ?? before.value,
+      label: parsed.data.label ?? before.label,
+    });
+  }
   if (parsed.data.value && parsed.data.value !== before.value) {
     const [duplicate] = await db.select({ id: masterDataValues.id }).from(masterDataValues).where(and(
       eq(masterDataValues.organizationId, user.organizationId),
