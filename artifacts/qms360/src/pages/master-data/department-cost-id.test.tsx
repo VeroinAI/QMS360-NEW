@@ -125,25 +125,30 @@ describe('Audit Checklist Group Master', () => {
     active: true, sortOrder: 0,
     metadata: { auditTypeValues: ['Process Audit', 'Product Audit'] },
   };
-  const showChecklistGroup = (value: MasterDataValue | null = checklistGroupRecord) =>
+  const showChecklistGroup = (value: MasterDataValue | null = checklistGroupRecord, questionCount = 0) =>
     renderToStaticMarkup(<ValueDialog groupId="cg-group" groupCode="audit_checklist_groups"
       groupScope="audit" auditTypes={[
         { value: 'Process Audit', label: 'Process Audit' },
         { value: 'Product Audit', label: 'Product Audit' },
-      ]} value={value} close={() => {}} />);
+      ]} questionCount={questionCount} value={value} close={() => {}} />);
 
-  it('renders Group Code, Checklist Group, multi-select Audit Type, Status, and To be developed placeholder', () => {
-    const html = showChecklistGroup();
-    expect(html).toContain('Group Code');
-    expect(html).toContain('Checklist Group');
-    expect(html).not.toContain('Checklist Group Description');
-    expect(html).toContain('Audit Type');
-    expect(html).toContain('Process Audit');
-    expect(html).toContain('Product Audit');
-    expect(html).toContain('No of Questions in the group');
-    expect(html).toContain('To be developed');
-    expect(html).toContain('Status: Active');
-    expect(html).not.toContain('Assigned Roles');
+  it('renders Group Code, Checklist Group, multi-select Audit Type, Status, and calculated question count', () => {
+    const htmlWithQuestions = showChecklistGroup(checklistGroupRecord, 45);
+    expect(htmlWithQuestions).toContain('Group Code');
+    expect(htmlWithQuestions).toContain('Checklist Group');
+    expect(htmlWithQuestions).not.toContain('Checklist Group Description');
+    expect(htmlWithQuestions).toContain('Audit Type');
+    expect(htmlWithQuestions).toContain('Process Audit');
+    expect(htmlWithQuestions).toContain('Product Audit');
+    expect(htmlWithQuestions).toContain('No of Questions in the group');
+    expect(htmlWithQuestions).toContain('>45<');
+    expect(htmlWithQuestions).not.toContain('To be developed');
+    expect(htmlWithQuestions).toContain('Status: Active');
+    expect(htmlWithQuestions).not.toContain('Assigned Roles');
+
+    const htmlEmpty = showChecklistGroup(checklistGroupRecord, 0);
+    expect(htmlEmpty).toContain('No of Questions in the group');
+    expect(htmlEmpty).not.toContain('>0<');
   });
 
   it('saves multiple Audit Types along with Group Code, Checklist Group, and Status', () => {
