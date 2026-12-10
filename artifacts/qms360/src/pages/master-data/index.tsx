@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, Route, Switch } from 'wouter';
 import {
+  customFetch,
   useCreateMasterDataGroup, useCreateMasterDataValue, useDeleteMasterDataGroup,
   useDeleteMasterDataValue, useListMasterData, useUpdateMasterDataGroup,
   useUpdateMasterDataValue,
@@ -92,16 +93,11 @@ function MasterDataPage() {
     try {
       const bytes = await file.arrayBuffer();
       const rows = parseChecklistQuestionWorkbook(bytes, checklistGroupOptions, auditAreaOptions);
-      const response = await fetch(`${import.meta.env.BASE_URL}api/platform/master-data/checklist-questions/import`, {
+      const payload = await customFetch<{ created?: number; updated?: number }>('/api/platform/master-data/checklist-questions/import', {
         method: 'POST',
-        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ rows }),
       });
-      const payload = await response.json().catch(() => null) as { created?: number; updated?: number; error?: string; message?: string } | null;
-      if (!response.ok) {
-        throw new Error(payload?.error || payload?.message || `Upload failed (${response.status})`);
-      }
       await client.invalidateQueries();
       const created = payload?.created ?? 0;
       const updated = payload?.updated ?? 0;
