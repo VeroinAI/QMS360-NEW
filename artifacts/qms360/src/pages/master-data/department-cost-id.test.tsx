@@ -132,10 +132,11 @@ describe('Audit Checklist Group Master', () => {
         { value: 'Product Audit', label: 'Product Audit' },
       ]} value={value} close={() => {}} />);
 
-  it('renders Group Code, Checklist Group Description, multi-select Audit Type, Status, and To be developed placeholder', () => {
+  it('renders Group Code, Checklist Group, multi-select Audit Type, Status, and To be developed placeholder', () => {
     const html = showChecklistGroup();
     expect(html).toContain('Group Code');
-    expect(html).toContain('Checklist Group Description');
+    expect(html).toContain('Checklist Group');
+    expect(html).not.toContain('Checklist Group Description');
     expect(html).toContain('Audit Type');
     expect(html).toContain('Process Audit');
     expect(html).toContain('Product Audit');
@@ -145,7 +146,7 @@ describe('Audit Checklist Group Master', () => {
     expect(html).not.toContain('Assigned Roles');
   });
 
-  it('saves multiple Audit Types along with Group Code, Checklist Group Description, and Status', () => {
+  it('saves multiple Audit Types along with Group Code, Checklist Group, and Status', () => {
     showChecklistGroup();
     mocks.save!();
     expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({

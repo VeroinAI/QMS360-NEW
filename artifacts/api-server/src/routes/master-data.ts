@@ -61,7 +61,7 @@ async function validateActivityAuditTypes(
       throw new HttpError(422, "Group Code is required");
     }
     if (fields.label !== undefined && !fields.label.trim()) {
-      throw new HttpError(422, "Checklist Group Description is required");
+      throw new HttpError(422, "Checklist Group is required");
     }
   }
   const typeRows = await db.select({ value: masterDataValues.value }).from(masterDataValues)
