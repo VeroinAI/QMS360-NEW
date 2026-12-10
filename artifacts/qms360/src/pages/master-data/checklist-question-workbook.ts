@@ -53,7 +53,10 @@ export async function createChecklistQuestionWorkbook(
   const areaLabelByValue = new Map(auditAreas.map((item) => [item.value, item.label]));
 
   const sortedItems = [...items].sort(
-    (a, b) => (a.sortOrder - b.sortOrder) || a.value.localeCompare(b.value, undefined, { numeric: true, sensitivity: "base" }),
+    (a, b) =>
+      metaString(a, "checklistGroupCode").localeCompare(metaString(b, "checklistGroupCode"), undefined, { numeric: true, sensitivity: "base" })
+      || a.value.localeCompare(b.value, undefined, { numeric: true, sensitivity: "base" })
+      || (a.sortOrder - b.sortOrder),
   );
 
   for (const item of sortedItems) {

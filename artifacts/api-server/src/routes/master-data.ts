@@ -162,18 +162,24 @@ function valueResponse(row: Value) {
   };
 }
 
+const compareNatural = (a: string, b: string) =>
+  a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
 const compareGroupCode = (a: { value: string; label: string }, b: { value: string; label: string }) =>
-  a.value.localeCompare(b.value, undefined, { numeric: true, sensitivity: "base" })
-  || a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: "base" });
-const compareQuestionSequence = (
-  a: { sortOrder: number; value: string; label: string },
-  b: { sortOrder: number; value: string; label: string },
-) => (a.sortOrder - b.sortOrder) || compareGroupCode(a, b);
+  compareNatural(a.value, b.value) || compareNatural(a.label, b.label);
+const checklistGroupCodeOf = (row: { metadata?: Record<string, unknown> | null }) =>
+  typeof row.metadata?.checklistGroupCode === "string" ? row.metadata.checklistGroupCode : "";
+const compareChecklistQuestion = (
+  a: { value: string; label: string; sortOrder: number; metadata?: Record<string, unknown> | null },
+  b: { value: string; label: string; sortOrder: number; metadata?: Record<string, unknown> | null },
+) =>
+  compareNatural(checklistGroupCodeOf(a), checklistGroupCodeOf(b))
+  || compareNatural(a.value, b.value)
+  || (a.sortOrder - b.sortOrder);
 
 function groupResponse(row: Group, values: Value[]) {
   const groupValues = values.filter((value) => value.groupId === row.id);
   if (isAuditChecklistGroupCode(row.code)) groupValues.sort(compareGroupCode);
-  else if (isAuditChecklistQuestionCode(row.code)) groupValues.sort(compareQuestionSequence);
+  else if (isAuditChecklistQuestionCode(row.code)) groupValues.sort(compareChecklistQuestion);
   return {
     id: row.id,
     code: row.code,
@@ -248,7 +254,7 @@ router.get("/platform/master-data/lov/:code", asyncHandler(async (req, res) => {
     isNull(masterDataValues.deletedAt),
   )).orderBy(asc(masterDataValues.sortOrder), asc(masterDataValues.label));
   if (isAuditChecklistGroupCode(group.code)) values.sort(compareGroupCode);
-  else if (isAuditChecklistQuestionCode(group.code)) values.sort(compareQuestionSequence);
+  else if (isAuditChecklistQuestionCode(group.code)) values.sort(compareChecklistQuestion);
   res.json(GetMasterDataLovResponse.parse({
     code: group.code,
     values: values.map(({ value, label, sortOrder, metadata }) => ({ value, label, sortOrder, metadata })),
