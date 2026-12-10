@@ -88,6 +88,7 @@ async function seed() {
     ["finding_priorities", "Finding Priorities", "audit", ["P1", "P2", "P3", "P4", "P5", "P6"]],
     ["checklist_results", "Checklist Results", "audit", ["Conformity", "Observation", "Minor NC", "Major NC", "Not Applicable"]],
     ["audit_checklist_groups", "Audit Checklist Group Master", "audit", []],
+    ["audit_checklist_questions", "Audit Checklist Question Master", "audit", []],
     ["distribution_events", "Distribution List Events", "global", ["Monthly QAQC Metric Dashboard & Report", "Biweekly Document Governance Report", "Customer Satisfaction Form", "Lesson Learnt Approved Form", "Audit Memo Circulation", "Audit Plan Circulation", "Audit Report Circulation"]],
     ["metric_categories", "QAQC Metric Categories", "qaqc", ["External NCR", "Internal NCR", "RFI", "RMI"]],
   ] as const;

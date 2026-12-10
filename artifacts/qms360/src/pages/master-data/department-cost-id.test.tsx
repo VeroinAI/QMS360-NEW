@@ -169,3 +169,69 @@ describe('Audit Checklist Group Master', () => {
     expect(mocks.update).not.toHaveBeenCalled();
   });
 });
+
+describe('Audit Checklist Question Master', () => {
+  beforeEach(() => { mocks.create.mockReset(); mocks.update.mockReset(); mocks.save = undefined; });
+
+  const questionRecord: MasterDataValue = {
+    id: 'cq-row', groupId: 'cq-group', value: 'Q-001', label: 'Verify approved drawings on site',
+    active: true, sortOrder: 10,
+    metadata: {
+      checklistGroupCode: 'GRP-01',
+      auditArea: 'design_engg',
+      section: 'Document Control',
+      clauseRef: 'ISO 9001 7.5',
+      questionText: 'Verify approved drawings on site',
+    },
+  };
+  const showChecklistQuestion = (value: MasterDataValue | null = questionRecord) =>
+    renderToStaticMarkup(<ValueDialog groupId="cq-group" groupCode="audit_checklist_questions"
+      groupScope="audit" auditTypes={[]}
+      checklistGroups={[{ value: 'GRP-01', label: 'GRP-01 — Process Audit' }]}
+      auditAreas={[{ value: 'design_engg', label: 'Design and engineering' }]}
+      value={value} close={() => {}} />);
+
+  it('renders Question No., Checklist Group, Audit Area, Section, Clause_Ref, Question text, Sequence, and Status with limits', () => {
+    const html = showChecklistQuestion();
+    expect(html).toContain('Question No.');
+    expect(html).toContain('Checklist Group');
+    expect(html).toContain('Audit Area');
+    expect(html).toContain('Section');
+    expect(html).toContain('maxLength="100"');
+    expect(html).toContain('Clause_Ref');
+    expect(html).toContain('maxLength="50"');
+    expect(html).toContain('Question text');
+    expect(html).toContain('maxLength="1500"');
+    expect(html).toContain('Sequence');
+    expect(html).toContain('Status: Active');
+    expect(html).not.toContain('Assigned Roles');
+  });
+
+  it('saves Checklist Question fields and Sequence into sortOrder and metadata', () => {
+    showChecklistQuestion();
+    mocks.save!();
+    expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({
+      id: 'cq-row',
+      data: expect.objectContaining({
+        value: 'Q-001',
+        label: 'Verify approved drawings on site',
+        sortOrder: 10,
+        active: true,
+        metadata: expect.objectContaining({
+          checklistGroupCode: 'GRP-01',
+          auditArea: 'design_engg',
+          section: 'Document Control',
+          clauseRef: 'ISO 9001 7.5',
+          questionText: 'Verify approved drawings on site',
+        }),
+      }),
+    }), expect.any(Object));
+  });
+
+  it('blocks saving a new Checklist Question when mandatory fields are missing', () => {
+    showChecklistQuestion(null);
+    mocks.save!();
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+});

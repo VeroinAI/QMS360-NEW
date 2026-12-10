@@ -19,6 +19,7 @@ import { asyncHandler, HttpError, writeAuditLog } from "../lib/workspace";
 import { masterDataGroupCodeAliases } from "../lib/lov";
 import { masterDataMetadata, masterDataRoleOptions } from "../lib/master-data-roles";
 import { activityAuditTypeValidationError } from "../lib/activity-audit-type-validation";
+import { checklistQuestionValidationError } from "../lib/checklist-question-validation";
 
 const router: IRouter = Router();
 router.use(requireAuth);
@@ -28,6 +29,8 @@ type Value = typeof masterDataValues.$inferSelect;
 
 const isAuditChecklistGroupCode = (code: string) =>
   ["audit_checklist_groups", "audit checklist group master"].includes(code.trim().toLowerCase());
+const isAuditChecklistQuestionCode = (code: string) =>
+  ["audit_checklist_questions", "audit checklist question master"].includes(code.trim().toLowerCase());
 
 async function ensureAuditChecklistGroupMaster(organizationId: string) {
   const [existing] = await db.select({ id: masterDataGroups.id }).from(masterDataGroups).where(and(
@@ -45,6 +48,69 @@ async function ensureAuditChecklistGroupMaster(organizationId: string) {
     isSystem: true,
     sortOrder: 13,
   }).onConflictDoNothing();
+}
+
+async function ensureAuditChecklistQuestionMaster(organizationId: string) {
+  const [existing] = await db.select({ id: masterDataGroups.id }).from(masterDataGroups).where(and(
+    eq(masterDataGroups.organizationId, organizationId),
+    inArray(sql<string>`lower(${masterDataGroups.code})`, ["audit_checklist_questions", "audit checklist question master"]),
+    isNull(masterDataGroups.deletedAt),
+  )).limit(1);
+  if (existing) return;
+  await db.insert(masterDataGroups).values({
+    organizationId,
+    code: "audit_checklist_questions",
+    name: "Audit Checklist Question Master",
+    description: "Audit checklist questions mapped to Checklist Groups and Audit Areas",
+    appScope: "audit",
+    isSystem: true,
+    sortOrder: 14,
+  }).onConflictDoNothing();
+}
+
+async function validateChecklistQuestion(
+  organizationId: string,
+  groupCode: string,
+  metadata: Record<string, unknown>,
+  fields: { value?: string; label?: string; sortOrder?: number },
+) {
+  if (!isAuditChecklistQuestionCode(groupCode)) return;
+  const [checklistGroupRows, auditAreaRows] = await Promise.all([
+    db.select({ value: masterDataValues.value }).from(masterDataValues)
+      .innerJoin(masterDataGroups, eq(masterDataGroups.id, masterDataValues.groupId))
+      .where(and(
+        eq(masterDataGroups.organizationId, organizationId),
+        inArray(sql<string>`lower(${masterDataGroups.code})`, ["audit_checklist_groups", "audit checklist group master"]),
+        eq(masterDataGroups.status, "active"),
+        isNull(masterDataGroups.deletedAt),
+        eq(masterDataValues.organizationId, organizationId),
+        eq(masterDataValues.active, true),
+        eq(masterDataValues.status, "active"),
+        isNull(masterDataValues.deletedAt),
+      )),
+    db.select({ value: masterDataValues.value }).from(masterDataValues)
+      .innerJoin(masterDataGroups, eq(masterDataGroups.id, masterDataValues.groupId))
+      .where(and(
+        eq(masterDataGroups.organizationId, organizationId),
+        inArray(sql<string>`lower(${masterDataGroups.code})`, ["audit area", "audit_areas", "audit_area"]),
+        eq(masterDataGroups.status, "active"),
+        isNull(masterDataGroups.deletedAt),
+        eq(masterDataValues.organizationId, organizationId),
+        eq(masterDataValues.active, true),
+        eq(masterDataValues.status, "active"),
+        isNull(masterDataValues.deletedAt),
+      )),
+  ]);
+  const validationError = checklistQuestionValidationError({
+    questionNo: fields.value,
+    checklistGroupCode: metadata.checklistGroupCode,
+    auditArea: metadata.auditArea,
+    section: metadata.section,
+    clauseRef: metadata.clauseRef,
+    questionText: typeof metadata.questionText === "string" ? metadata.questionText : fields.label,
+    sequence: fields.sortOrder,
+  }, checklistGroupRows.map((row) => row.value), auditAreaRows.map((row) => row.value));
+  if (validationError) throw new HttpError(422, validationError);
 }
 
 async function validateActivityAuditTypes(
@@ -99,10 +165,15 @@ function valueResponse(row: Value) {
 const compareGroupCode = (a: { value: string; label: string }, b: { value: string; label: string }) =>
   a.value.localeCompare(b.value, undefined, { numeric: true, sensitivity: "base" })
   || a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: "base" });
+const compareQuestionSequence = (
+  a: { sortOrder: number; value: string; label: string },
+  b: { sortOrder: number; value: string; label: string },
+) => (a.sortOrder - b.sortOrder) || compareGroupCode(a, b);
 
 function groupResponse(row: Group, values: Value[]) {
   const groupValues = values.filter((value) => value.groupId === row.id);
   if (isAuditChecklistGroupCode(row.code)) groupValues.sort(compareGroupCode);
+  else if (isAuditChecklistQuestionCode(row.code)) groupValues.sort(compareQuestionSequence);
   return {
     id: row.id,
     code: row.code,
@@ -134,7 +205,10 @@ async function auditAll(input: {
 
 router.get("/platform/master-data", requireAdmin, asyncHandler(async (req, res) => {
   const organizationId = req.currentUser!.organizationId;
-  await ensureAuditChecklistGroupMaster(organizationId);
+  await Promise.all([
+    ensureAuditChecklistGroupMaster(organizationId),
+    ensureAuditChecklistQuestionMaster(organizationId),
+  ]);
   const [groups, values] = await Promise.all([
     db.select().from(masterDataGroups).where(and(
       eq(masterDataGroups.organizationId, organizationId),
@@ -174,6 +248,7 @@ router.get("/platform/master-data/lov/:code", asyncHandler(async (req, res) => {
     isNull(masterDataValues.deletedAt),
   )).orderBy(asc(masterDataValues.sortOrder), asc(masterDataValues.label));
   if (isAuditChecklistGroupCode(group.code)) values.sort(compareGroupCode);
+  else if (isAuditChecklistQuestionCode(group.code)) values.sort(compareQuestionSequence);
   res.json(GetMasterDataLovResponse.parse({
     code: group.code,
     values: values.map(({ value, label, sortOrder, metadata }) => ({ value, label, sortOrder, metadata })),
@@ -275,6 +350,11 @@ router.post("/platform/master-data/groups/:groupId/values", requireAdmin, asyncH
     value: parsed.data.value,
     label: parsed.data.label ?? "",
   });
+  await validateChecklistQuestion(user.organizationId, group.code, metadata, {
+    value: parsed.data.value,
+    label: parsed.data.label ?? "",
+    sortOrder: parsed.data.sortOrder,
+  });
   const [duplicate] = await db.select({ id: masterDataValues.id }).from(masterDataValues).where(and(
     eq(masterDataValues.organizationId, user.organizationId),
     eq(masterDataValues.groupId, group.id),
@@ -286,8 +366,9 @@ router.post("/platform/master-data/groups/:groupId/values", requireAdmin, asyncH
     organizationId: user.organizationId,
     groupId: group.id,
     ...parsed.data,
+    active: typeof req.body?.active === "boolean" ? req.body.active : true,
     metadata,
-    label: parsed.data.label ?? parsed.data.value,
+    label: parsed.data.label || parsed.data.value,
   }).returning();
   await auditAll({
     organizationId: user.organizationId, actorId: user.id, action: "create",
@@ -318,6 +399,11 @@ router.put("/platform/master-data/values/:id", requireAdmin, asyncHandler(async 
     await validateActivityAuditTypes(user.organizationId, group.code, metadata, {
       value: parsed.data.value ?? before.value,
       label: parsed.data.label ?? before.label,
+    });
+    await validateChecklistQuestion(user.organizationId, group.code, metadata, {
+      value: parsed.data.value ?? before.value,
+      label: parsed.data.label ?? before.label,
+      sortOrder: parsed.data.sortOrder ?? before.sortOrder,
     });
   }
   if (parsed.data.value && parsed.data.value !== before.value) {
