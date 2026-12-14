@@ -5305,13 +5305,43 @@ async function dashboardData(req: Request, projectId?: string, scopeModule = "da
   const { auditRows, findingRows, carRows } = await scopedAuditData(req, projectId, scopeModule);
   const countBy = (rows: AnyRow[], key: string) => rows.reduce((out: AnyRow, row) => ({ ...out, [row[key]]: (out[row[key]] ?? 0) + 1 }), {});
   const now = dateOnly(new Date())!;
+  const openAudits = auditRows.filter((x) => !auditIsComplete(x.workflowState)).length;
+  const closedAudits = auditRows.filter((x) => auditIsComplete(x.workflowState)).length;
+  const carStatusRaw = countBy(carRows, "workflowState");
+  const carStatusCount = (status: string) => Object.entries(carStatusRaw).reduce(
+    (sum, [key, value]) => key.toLowerCase() === status ? sum + Number(value ?? 0) : sum,
+    0,
+  );
+  const carsByStatus = {
+    Open: carStatusCount("open"),
+    Submitted: carStatusCount("submitted"),
+    Accepted: carStatusCount("accepted"),
+    Rejected: carStatusCount("rejected"),
+    Closed: carStatusCount("closed"),
+  };
+  const findingById = new Map(findingRows.map((row) => [row.id, row]));
+  const overdueCarRows = carRows.filter((x) => x.workflowState !== "closed" && (x.extensionDueDate ?? x.dueDate) && (x.extensionDueDate ?? x.dueDate)! < now);
+  const overdueCarItems = overdueCarRows.map((car) => {
+    const finding = findingById.get(car.auditFindingId);
+    return {
+      id: car.id,
+      responsibleDepartment: car.responsibleDepartment ?? null,
+      title: finding?.description ?? car.rootCause ?? "CAR",
+      dueDate: car.extensionDueDate ?? car.dueDate,
+    };
+  });
   return {
     generatedAt: new Date(),
     metrics: {
-      audits: { open: auditRows.filter((x) => !auditIsComplete(x.workflowState)).length, closed: auditRows.filter((x) => auditIsComplete(x.workflowState)).length },
+      audits: { open: openAudits, closed: closedAudits },
+      openAudits,
+      closedAudits,
       findingsByClassification: countBy(findingRows, "classification"),
-      carStatus: countBy(carRows, "workflowState"),
-      overdueCars: carRows.filter((x) => x.workflowState !== "closed" && (x.extensionDueDate ?? x.dueDate) && (x.extensionDueDate ?? x.dueDate)! < now).length,
+      carStatus: carStatusRaw,
+      carsByStatus,
+      overdueCars: overdueCarRows.length,
+      overdueCarsCount: overdueCarRows.length,
+      overdueCarItems,
       openFindings: findingRows.filter((x) => !["Closed", "Verified"].includes(x.status)).length,
     },
     series: Object.entries(countBy(findingRows, "classification")).map(([classification, count]) => ({ classification, count })),

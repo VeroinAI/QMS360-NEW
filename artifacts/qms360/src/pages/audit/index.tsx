@@ -659,12 +659,26 @@ function MyActions() {
 function Dashboard() {
   const query = useGetAuditDashboard();
   const metrics = (query.data?.metrics ?? {}) as Record<string, unknown>;
-  const number = (keys: string[]) => Number(keys.map(k => metrics[k]).find(v => v !== undefined) ?? 0);
-  const open = number(["openAudits", "open"]);
-  const closed = number(["closedAudits", "closed"]);
+  const auditsMetric = (metrics.audits ?? {}) as Record<string, unknown>;
+  const number = (keys: string[], fallback?: unknown) => Number([...keys.map(k => metrics[k]), fallback].find(v => v !== undefined && v !== null) ?? 0);
+  const open = number(["openAudits", "open"], auditsMetric.open);
+  const closed = number(["closedAudits", "closed"], auditsMetric.closed);
   const findings = ["Conformity", "Observation", "Minor NC", "Major NC"].map(k => ({ name: k, value: Number((metrics.findingsByClassification as Record<string, number> | undefined)?.[k] ?? metrics[k] ?? 0) }));
-  const cars = ["Open", "Submitted", "Accepted", "Rejected", "Closed"].map(k => ({ name: k, value: Number((metrics.carsByStatus as Record<string, number> | undefined)?.[k] ?? 0) }));
-  const overdue = (metrics.overdueCars as Array<Record<string, unknown>> | undefined) ?? [];
+  const carMap = (metrics.carsByStatus ?? metrics.carStatus ?? {}) as Record<string, number>;
+  const carStatusValue = (label: string) => {
+    const exact = carMap[label] ?? carMap[label.toLowerCase()];
+    if (exact !== undefined) return Number(exact);
+    const match = Object.entries(carMap).find(([key]) => key.toLowerCase() === label.toLowerCase());
+    return Number(match?.[1] ?? 0);
+  };
+  const cars = ["Open", "Submitted", "Accepted", "Rejected", "Closed"].map(k => ({ name: k, value: carStatusValue(k) }));
+  const totalCars = cars.reduce((sum, item) => sum + item.value, 0);
+  const overdue = Array.isArray(metrics.overdueCarItems)
+    ? (metrics.overdueCarItems as Array<Record<string, unknown>>)
+    : Array.isArray(metrics.overdueCars)
+      ? (metrics.overdueCars as Array<Record<string, unknown>>)
+      : [];
+  const overdueCount = overdue.length || number(["overdueCarsCount", "overdueCars"]);
   const escalations = useGetAuditEscalations({ page: 1, limit: 20 });
   const openEscalations = (escalations.data?.items ?? []).filter((e) => e.status === "open");
   if (query.isLoading || query.error) return <State loading={query.isLoading} error={query.error} empty={false}/>;
@@ -672,11 +686,11 @@ function Dashboard() {
     <PageHeader title="Audit dashboard" description={`Live operational view · refreshed ${date(query.data?.generatedAt)}`}/>
     <div className="grid gap-4 md:grid-cols-4">
       <Metric label="Open audits" value={open} icon={<ClipboardCheck/>}/><Metric label="Closed audits" value={closed} icon={<CheckCircle2/>}/>
-      <Metric label="Open CARs" value={cars.find(c => c.name === "Open")?.value ?? 0} icon={<AlertTriangle/>}/><Metric label="Overdue CARs" value={overdue.length || number(["overdueCarsCount"])} icon={<CalendarDays/>}/>
+      <Metric label="Open CARs" value={cars.find(c => c.name === "Open")?.value ?? 0} icon={<AlertTriangle/>}/><Metric label="Overdue CARs" value={overdueCount} icon={<CalendarDays/>}/>
     </div>
     <div className="grid gap-6 lg:grid-cols-2">
       <Card><CardHeader><CardTitle>Findings by classification</CardTitle><CardDescription>Current classification mix</CardDescription></CardHeader><CardContent className="space-y-4">{findings.map((item, index) => <div key={item.name}><div className="mb-1 flex justify-between text-sm"><span>{item.name}</span><b>{item.value}</b></div><Progress value={findings.reduce((a,b)=>a+b.value,0) ? item.value / findings.reduce((a,b)=>a+b.value,0) * 100 : 0} className={index === 3 ? "[&>div]:bg-destructive" : ""}/></div>)}</CardContent></Card>
-      <Card><CardHeader><CardTitle>CAR status pipeline</CardTitle><CardDescription>Progress from open to verified closure</CardDescription></CardHeader><CardContent className="space-y-4">{cars.map(item => <div key={item.name}><div className="mb-1 flex justify-between text-sm"><span>{item.name}</span><b>{item.value}</b></div><Progress value={Math.min(100, item.value * 10)}/></div>)}</CardContent></Card>
+      <Card><CardHeader><CardTitle>CAR status pipeline</CardTitle><CardDescription>Progress from open to verified closure</CardDescription></CardHeader><CardContent className="space-y-4">{cars.map(item => <div key={item.name}><div className="mb-1 flex justify-between text-sm"><span>{item.name}</span><b>{item.value}</b></div><Progress value={totalCars ? item.value / totalCars * 100 : 0}/></div>)}</CardContent></Card>
     </div>
     <Card className={overdue.length ? "border-destructive" : ""}><CardHeader><CardTitle className="flex items-center gap-2"><AlertTriangle className="size-5"/>Overdue CAR alerts</CardTitle></CardHeader><CardContent>{overdue.length ? <div className="space-y-2">{overdue.map((item, i) => <div key={String(item.id ?? i)} className="flex justify-between rounded-md bg-muted p-3 text-sm"><span>{String(item.responsibleDepartment ?? item.title ?? `CAR ${i + 1}`)}</span><Badge variant="destructive">{date(item.dueDate as string)}</Badge></div>)}</div> : <p className="text-sm text-muted-foreground">No overdue CARs.</p>}</CardContent></Card>
     <Card><CardHeader><CardTitle>Open escalations</CardTitle><CardDescription>Records that breached an escalation rule</CardDescription></CardHeader><CardContent>{openEscalations.length ? <div className="space-y-2">{openEscalations.map((e) => <div key={e.id} className="flex justify-between rounded-md bg-muted p-3 text-sm"><span className="capitalize">{e.recordType.replaceAll("_", " ")}</span><Badge variant="destructive">{e.level} · due {date(e.dueAt)}</Badge></div>)}</div> : <p className="text-sm text-muted-foreground">No open escalations.</p>}</CardContent></Card>
