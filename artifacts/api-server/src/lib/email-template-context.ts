@@ -1,5 +1,18 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { db, auditPlans, auditSchedules, audits, users } from "@workspace/db";
+import { formatDate } from "@workspace/spreadsheet-dates";
+
+function formatTemplateDate(value: unknown): string | undefined {
+  if (value === null || value === undefined || value === "") return undefined;
+  if (value instanceof Date) {
+    if (!Number.isFinite(value.getTime())) return undefined;
+    return formatDate(value.toISOString().slice(0, 10));
+  }
+  const text = String(value).trim();
+  if (!text) return undefined;
+  const isoDay = /^(\d{4}-\d{2}-\d{2})(?:$|T|\s)/.exec(text)?.[1];
+  return formatDate(isoDay ?? text);
+}
 
 export async function emailTemplateContext(database: typeof db, input: {
   organizationId: string; actorId?: string | null; entityId?: string | null;
@@ -51,8 +64,8 @@ export async function emailTemplateContext(database: typeof db, input: {
     record_reference: record.referenceNumber ?? metadata.submissionReference ?? input.entityId,
     record_name: record.title ?? schedule.title,
     audit_name: planAuditTitle ?? record.title ?? schedule.title, audit_schedule_name: schedule.title,
-    audit_start_date: metadata.fromDate ?? metadata.plannedStartDate ?? record.auditDate,
-    audit_end_date: metadata.toDate ?? metadata.plannedEndDate ?? record.auditDate,
+    audit_start_date: formatTemplateDate(metadata.fromDate ?? metadata.plannedStartDate ?? record.auditDate),
+    audit_end_date: formatTemplateDate(metadata.toDate ?? metadata.plannedEndDate ?? record.auditDate),
     review_comments: metadata.reviewComments ?? record.reviewComments,
     audit_area: record.auditArea ?? record.area,
     audit_description: record.description, audit_finding: record.finding ?? record.description ?? record.title,
