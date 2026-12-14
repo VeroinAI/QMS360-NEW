@@ -84,11 +84,13 @@ export async function resolveEmailRule(database: typeof db, event: AuditEvent) {
       && (!candidate.createdByUserId || candidate.createdByUserId === event.actorId)) : undefined);
   // Explicit specific rules (including disabled rules) supersede legacy shared rules.
   if ((planSend || legacyEventType) && rule && !rule.enabled) return { rule, recipients: [], sender: null, ccRecipients: [] };
-  const circulation = planSend ? await resolveAuditPlanCirculation(database, event) : [];
-  if (!rule) return { rule: null, recipients: circulation, sender: null, ccRecipients: [] };
+  if (!rule) {
+    const circulation = planSend ? await resolveAuditPlanCirculation(database, event) : [];
+    return { rule: null, recipients: circulation, sender: null, ccRecipients: [] };
+  }
   const { recipients, sender } = await resolveEmailTarget(database, event, rule);
   const ccRecipients = await resolveEmailRuleCc(database, event, rule.recipientConfig);
-  return { rule, recipients: [...new Map([...recipients, ...circulation].map(item => [item.email.toLowerCase(), item])).values()], sender, ccRecipients };
+  return { rule, recipients, sender, ccRecipients };
 }
 
 /** Saved circulation is authoritative; never trust handoff request role IDs or free-text names. */

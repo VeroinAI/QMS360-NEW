@@ -50,20 +50,30 @@ describe("Audit Plan send circulation email", () => {
     }));
     expect(vi.mocked(enqueueEmail).mock.calls.at(-1)?.[1].attachments).toBeUndefined();
   });
-  it("adds saved circulation members to existing rule To recipients and preserves CC", async () => {
+  it("uses only the configured rule To and CC recipients when an enabled rule exists", async () => {
     const { connection } = database({ rule: { id: roleId, enabled: true, eventType: "audit.audit_plan.send_for_audit",
-      recipientMode: "external_email", receiverEmail: "rule@example.com", recipientConfig: {
+      recipientMode: "external_email", receiverEmail: "owner@example.com", recipientConfig: {
         ccRecipient: { mode: "external_email", email: "cc@example.com" }, reportAttachment: "audit_plan_pdf",
       } } });
     const result = await resolveEmailRule(connection, event);
-    expect(result.recipients.map(user => user.email)).toEqual(["rule@example.com", member.email]);
+    expect(result.recipients.map(user => user.email)).toEqual(["owner@example.com"]);
     expect(result.ccRecipients?.map(user => user.email)).toEqual(["cc@example.com"]);
     expect(result.rule?.recipientConfig).toMatchObject({ reportAttachment: "audit_plan_pdf" });
   });
-  it("deduplicates recipients across circulation roles and rule To", async () => {
-    const { connection } = database({ members: [member, { ...member, email: member.email.toUpperCase() }],
-      rule: { enabled: true, eventType: "audit.audit_plan.send_for_audit", recipientMode: "external_email", receiverEmail: member.email } });
-    expect((await resolveEmailRule(connection, event)).recipients).toHaveLength(1);
+  it("does not promote CC recipients into To from saved circulation roles", async () => {
+    const { connection } = database({
+      members: [member],
+      rule: {
+        enabled: true,
+        eventType: "audit.audit_plan.send_for_audit",
+        recipientMode: "external_email",
+        receiverEmail: "owner@example.com",
+        recipientConfig: { ccRecipient: { mode: "external_email", email: member.email } },
+      },
+    });
+    const result = await resolveEmailRule(connection, event);
+    expect(result.recipients.map(user => user.email)).toEqual(["owner@example.com"]);
+    expect(result.ccRecipients?.map(user => user.email)).toEqual([member.email]);
   });
   it("delivers to saved circulation when no custom rule exists", async () => {
     expect((await resolveEmailRule(database().connection, event)).recipients).toEqual([member]);
