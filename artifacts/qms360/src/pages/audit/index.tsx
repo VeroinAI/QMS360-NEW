@@ -2319,7 +2319,7 @@ function Checklist({ auditId, initial = [], goodPracticeOnly = false, locked = f
 }) {
   const permissions = useAuditCapabilities();
   const readOnly = locked || !permissions.can("audits", "create_edit");
-  const empty = () => ({ clause: "", auditArea: "", question: "", yesNoNa: "", description: "", auditFinding: goodPracticeOnly ? "Good Practices" : "", riskLevel: "", evidenceIds: [] as string[], files: [] as PendingChecklistEvidence[] });
+  const empty = () => ({ questionNumber: "", clause: "", auditArea: "", section: "", question: "", questionStatus: "Active", yesNoNa: "", description: "", auditFinding: goodPracticeOnly ? "Good Practices" : "", riskLevel: "", evidenceIds: [] as string[], files: [] as PendingChecklistEvidence[] });
   const [open, setOpen] = useState(false);
   const [importMasterOpen, setImportMasterOpen] = useState(false);
   const [activeGroupTab, setActiveGroupTab] = useState("");
@@ -2348,7 +2348,7 @@ function Checklist({ auditId, initial = [], goodPracticeOnly = false, locked = f
   const deleteItem = useDeleteAuditChecklistItem();
   const intent = useCreateAuditEvidenceIntent();
   const confirm = useConfirmAuditEvidence();
-  const update = (key: "clause" | "auditArea" | "question" | "yesNoNa" | "description" | "auditFinding" | "riskLevel", value: string) => setDraft(current => ({ ...current, [key]: value }));
+  const update = (key: "questionNumber" | "clause" | "auditArea" | "section" | "question" | "yesNoNa" | "description" | "auditFinding" | "riskLevel", value: string) => setDraft(current => ({ ...current, [key]: value }));
   const removeSelectedEvidence = (clientReference: string) => {
     setDraft(current => ({ ...current, files: current.files.filter(item => item.clientReference !== clientReference) }));
     completedUploads.current.delete(clientReference);
@@ -2359,7 +2359,11 @@ function Checklist({ auditId, initial = [], goodPracticeOnly = false, locked = f
     const masterItem = item as MasterChecklistItem;
     setEditing(item);
     setDraft({
-      clause: item.clause ?? "", auditArea: item.auditArea ?? "", question: item.question,
+      questionNumber: masterItem.questionNumber ?? "",
+      clause: item.clause ?? "", auditArea: item.auditArea ?? "",
+      section: masterItem.section ?? "",
+      question: item.question,
+      questionStatus: masterItem.questionStatus || "Active",
       yesNoNa: masterItem.yesNoNa ?? "",
       description: item.description ?? item.notes ?? "",
       auditFinding: item.auditFinding ?? (checklistFindings.find(value => value === item.result) ?? ""),
@@ -2417,14 +2421,24 @@ function Checklist({ auditId, initial = [], goodPracticeOnly = false, locked = f
       const resolvedRiskLevel = (isDraftRiskExempt && !editingIsNaLocked)
         ? null
         : (draft.riskLevel ? draft.riskLevel as "Low" | "Medium" | "High" : null);
+      const extraFields = !goodPracticeOnly ? {
+        questionNumber: draft.questionNumber.trim() || null,
+        section: draft.section.trim() || null,
+        ...(draft.yesNoNa ? { yesNoNa: draft.yesNoNa } : {}),
+      } : {};
       const editPayload = {
         ...data,
+        ...extraFields,
         riskLevel: resolvedRiskLevel as "Low" | "Medium" | "High",
-        ...(!goodPracticeOnly && draft.yesNoNa ? { yesNoNa: draft.yesNoNa } : {}),
+      };
+      const createPayload = {
+        ...data,
+        ...extraFields,
+        riskLevel: resolvedRiskLevel,
       };
       const saved = editing
         ? await editItem.mutateAsync({ id: auditId, itemId: editing.id, data: editPayload })
-        : await addItem.mutateAsync({ id: auditId, data: { ...data, riskLevel: resolvedRiskLevel } });
+        : await addItem.mutateAsync({ id: auditId, data: createPayload });
       qc.setQueryData(getGetAuditQueryKey(auditId), saved);
       void qc.invalidateQueries({ queryKey: getGetAuditQueryKey(auditId) });
       if (fileIds.length) void qc.invalidateQueries({ queryKey: ["/api/audit/evidence"] });
@@ -2481,28 +2495,40 @@ function Checklist({ auditId, initial = [], goodPracticeOnly = false, locked = f
         onRequestDelete={setDeleteTarget}
         renderGeneralTable={generalItems => (
           <div className="overflow-x-auto rounded-md border">
-            <Table className="min-w-[1050px]">
-              <TableHeader><TableRow><TableHead>Clause</TableHead><TableHead>Audit Area</TableHead><TableHead>Audit Question</TableHead><TableHead>Description</TableHead><TableHead>Audit Findings</TableHead><TableHead>Evidence</TableHead><TableHead>Actions</TableHead></TableRow></TableHeader>
-              <TableBody>{generalItems.length ? generalItems.map(item => <TableRow key={item.id}>
-                <TableCell className="align-top">{item.clause || "—"}</TableCell>
-                <TableCell className="align-top">{areas.options.find(area => area.value === item.auditArea)?.label ?? item.auditArea ?? "—"}</TableCell>
-                <TableCell className="min-w-56 whitespace-normal align-top">{item.question}</TableCell>
-                <TableCell className="min-w-56 whitespace-pre-wrap align-top">{item.description || item.notes || "—"}</TableCell>
-                <TableCell className="align-top">{item.auditFinding || item.result || "—"}</TableCell>
-                <TableCell className="align-top">{item.evidenceIds?.length ? item.evidenceIds.map(id => {
-                  const file = filesById.get(id);
-                  return file?.storageUrl
-                    ? <button key={id} type="button" className="block text-left text-primary underline" onClick={() => void downloadEvidence(file.storageUrl!, file.fileName)}>{file.fileName}</button>
-                    : <span key={id} className="block text-muted-foreground">File unavailable</span>;
-                }) : "—"}</TableCell>
-                <TableCell className="align-top"><div className="flex gap-2">
-                  <Button disabled={readOnly} size="sm" variant="outline" onClick={() => openEdit(item)}><Pencil className="mr-2 size-3"/>Edit</Button>
-                  <Button size="sm" variant="outline" className="text-destructive" aria-label={`Delete checklist item ${item.clause ?? ""}: ${item.question}`}
-                    title={checklistDeletionBlockReason(item) ?? "Delete this checklist item"}
-                    disabled={Boolean(checklistDeletionBlockReason(item)) || deleteItem.isPending || saving}
-                    onClick={() => setDeleteTarget(item)}><Trash2 className="mr-2 size-3"/>Delete</Button>
-                </div></TableCell>
-              </TableRow>) : <TableRow><TableCell colSpan={7} className="py-10 text-center text-muted-foreground">No checklist items yet. Select Import Checklist or New Item to add some.</TableCell></TableRow>}</TableBody>
+            <Table className="min-w-[1400px]">
+              <TableHeader><TableRow><TableHead className="w-16">Sr.No.</TableHead><TableHead>Question Number</TableHead><TableHead>Clause</TableHead><TableHead>Audit Area</TableHead><TableHead>Section</TableHead><TableHead>Audit Question</TableHead><TableHead>Status</TableHead><TableHead>Yes/No/NA</TableHead><TableHead>Description</TableHead><TableHead>Audit Findings</TableHead><TableHead>Risk Level</TableHead><TableHead>Evidence</TableHead><TableHead>Actions</TableHead></TableRow></TableHeader>
+              <TableBody>{generalItems.length ? generalItems.map((rawItem, idx) => {
+                const item = rawItem as MasterChecklistItem;
+                const currentFinding = item.auditFinding || item.result || "";
+                const riskExempt = currentFinding === "Not applicable" || currentFinding === "Good Practices";
+                const displayedRisk = riskExempt && item.yesNoNa !== "NA" ? "" : (item.riskLevel ?? "");
+                return <TableRow key={item.id}>
+                  <TableCell className="align-top font-medium tabular-nums">{idx + 1}</TableCell>
+                  <TableCell className="align-top whitespace-nowrap">{item.questionNumber || "—"}</TableCell>
+                  <TableCell className="align-top whitespace-nowrap">{item.clause || "—"}</TableCell>
+                  <TableCell className="align-top">{areas.options.find(area => area.value === item.auditArea)?.label ?? item.auditArea ?? "—"}</TableCell>
+                  <TableCell className="align-top">{item.section || "—"}</TableCell>
+                  <TableCell className="min-w-64 whitespace-normal align-top">{item.question}</TableCell>
+                  <TableCell className="align-top"><Badge variant={(item.questionStatus || "Active").toLowerCase() === "active" ? "outline" : "secondary"}>{item.questionStatus || "Active"}</Badge></TableCell>
+                  <TableCell className="align-top whitespace-nowrap">{item.yesNoNa || "—"}</TableCell>
+                  <TableCell className="min-w-52 whitespace-pre-wrap align-top">{item.description || item.notes || "—"}</TableCell>
+                  <TableCell className="align-top whitespace-nowrap">{currentFinding || "—"}</TableCell>
+                  <TableCell className="align-top whitespace-nowrap">{displayedRisk || "—"}</TableCell>
+                  <TableCell className="align-top">{item.evidenceIds?.length ? item.evidenceIds.map(id => {
+                    const file = filesById.get(id);
+                    return file?.storageUrl
+                      ? <button key={id} type="button" className="block text-left text-primary underline" onClick={() => void downloadEvidence(file.storageUrl!, file.fileName)}>{file.fileName}</button>
+                      : <span key={id} className="block text-muted-foreground">File unavailable</span>;
+                  }) : "—"}</TableCell>
+                  <TableCell className="align-top"><div className="flex gap-2">
+                    <Button disabled={readOnly} size="sm" variant="outline" onClick={() => openEdit(item)}><Pencil className="mr-2 size-3"/>Edit</Button>
+                    <Button size="sm" variant="outline" className="text-destructive" aria-label={`Delete checklist item ${item.clause ?? ""}: ${item.question}`}
+                      title={checklistDeletionBlockReason(item) ?? "Delete this checklist item"}
+                      disabled={Boolean(checklistDeletionBlockReason(item)) || deleteItem.isPending || saving}
+                      onClick={() => setDeleteTarget(item)}><Trash2 className="mr-2 size-3"/>Delete</Button>
+                  </div></TableCell>
+                </TableRow>;
+              }) : <TableRow><TableCell colSpan={13} className="py-10 text-center text-muted-foreground">No checklist items yet. Select Import Checklist or New Item to add some.</TableCell></TableRow>}</TableBody>
             </Table>
           </div>
         )}
@@ -2535,10 +2561,13 @@ function Checklist({ auditId, initial = [], goodPracticeOnly = false, locked = f
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
         <DialogHeader><DialogTitle>{goodPracticeOnly ? "New Good Practice" : editing ? "Edit Checklist Item" : "New Checklist Item"}</DialogTitle><DialogDescription>{goodPracticeOnly ? "This item will be saved in the Checklist with Audit Findings set to Good Practices." : editing ? "Update this question and its evidence." : "Add a question and optionally attach evidence. Nothing is saved until you select Save."}</DialogDescription></DialogHeader>
         <div className="space-y-4">
+          {!goodPracticeOnly && <div><Label htmlFor="checklist-question-number">Question Number</Label><Input id="checklist-question-number" value={draft.questionNumber} disabled={Boolean((editing as MasterChecklistItem | null)?.masterQuestionId)} onChange={event => update("questionNumber", event.target.value)} placeholder="Enter question number"/></div>}
           <div><Label htmlFor="checklist-clause">Clause *</Label><Input id="checklist-clause" value={draft.clause} onChange={event => update("clause", event.target.value)} placeholder="Enter audit clause"/></div>
           <div><Label>Audit Area *</Label><Select value={draft.auditArea} onValueChange={value => update("auditArea", value)} disabled={areas.isLoading || !!areas.error}><SelectTrigger><SelectValue placeholder="Select Audit Area"/></SelectTrigger><SelectContent>{areas.options.map(area => <SelectItem key={area.value} value={area.value}>{area.label}</SelectItem>)}</SelectContent></Select>{areas.error && <p className="mt-1 text-sm text-destructive">Unable to load Audit Area master data. <button type="button" className="underline" onClick={() => areas.refetch()}>Retry</button></p>}{!areas.isLoading && !areas.error && !areas.options.length && <p className="mt-1 text-sm text-muted-foreground">No active Audit Area values are configured in master data.</p>}</div>
+          {!goodPracticeOnly && <div><Label htmlFor="checklist-section">Section</Label><Input id="checklist-section" value={draft.section} onChange={event => update("section", event.target.value)} placeholder="Enter section"/></div>}
           {!goodPracticeOnly && <div><Label htmlFor="checklist-question">Audit Question *</Label><Input id="checklist-question" value={draft.question} onChange={event => update("question", event.target.value)} placeholder="Enter the audit question"/></div>}
-          {!goodPracticeOnly && editing && <div><Label htmlFor="checklist-yes-no-na">Yes/No/NA</Label><Select value={draft.yesNoNa || ""} onValueChange={value => update("yesNoNa", value)}><SelectTrigger id="checklist-yes-no-na"><SelectValue placeholder="Select"/></SelectTrigger><SelectContent>{YES_NO_NA_OPTIONS.map(option => <SelectItem key={option} value={option}>{option}</SelectItem>)}</SelectContent></Select></div>}
+          {!goodPracticeOnly && <div><Label>Status</Label><div className="mt-1"><Badge variant={(draft.questionStatus || "Active").toLowerCase() === "active" ? "outline" : "secondary"}>{draft.questionStatus || "Active"}</Badge></div></div>}
+          {!goodPracticeOnly && <div><Label htmlFor="checklist-yes-no-na">Yes/No/NA</Label><Select value={draft.yesNoNa || ""} onValueChange={value => update("yesNoNa", value)}><SelectTrigger id="checklist-yes-no-na"><SelectValue placeholder="Select"/></SelectTrigger><SelectContent>{YES_NO_NA_OPTIONS.map(option => <SelectItem key={option} value={option}>{option}</SelectItem>)}</SelectContent></Select></div>}
           <div><Label htmlFor="checklist-description">Description</Label><Textarea id="checklist-description" rows={4} value={draft.description} disabled={editingIsNaLocked} onChange={event => update("description", event.target.value)} placeholder="Description or findings"/></div>
           <div><Label>Audit Findings</Label>{goodPracticeOnly ? <p className="mt-1 text-sm">Good Practices</p> : <><Select value={draft.auditFinding} disabled={editingIsNaLocked} onValueChange={value => {
             if (value === "Not applicable" || value === "Good Practices") {

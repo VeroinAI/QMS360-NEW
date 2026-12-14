@@ -4023,6 +4023,27 @@ const checklistItemValues = (data: AnyRow, evidenceIds: string[]) => ({
     : data.riskLevel !== undefined ? { riskLevel: data.riskLevel } : {}),
 });
 
+const extraChecklistFields = (req: Request) => {
+  const patch: Record<string, unknown> = {};
+  if (req.body?.questionNumber !== undefined) {
+    patch.questionNumber = typeof req.body.questionNumber === "string" ? (req.body.questionNumber.trim() || null) : null;
+  }
+  if (req.body?.section !== undefined) {
+    patch.section = typeof req.body.section === "string" ? (req.body.section.trim() || null) : null;
+  }
+  if (req.body?.yesNoNa !== undefined) {
+    const rawYesNoNa = typeof req.body.yesNoNa === "string" ? req.body.yesNoNa.trim() : req.body.yesNoNa;
+    if (rawYesNoNa === null || rawYesNoNa === "") {
+      patch.yesNoNa = null;
+    } else if (CHECKLIST_YES_NO_NA_VALUES.includes(rawYesNoNa as (typeof CHECKLIST_YES_NO_NA_VALUES)[number])) {
+      patch.yesNoNa = rawYesNoNa;
+    } else {
+      throw new HttpError(422, "Yes/No/NA must be Yes, No, or NA");
+    }
+  }
+  return patch;
+};
+
 router.post("/audits/:id/checklist/items", asyncHandler(async (req, res) => {
   const data = body<AnyRow>(Api.CreateAuditChecklistItemBody, req);
   const organizationId = actor(req).organizationId;
@@ -4033,6 +4054,7 @@ router.post("/audits/:id/checklist/items", asyncHandler(async (req, res) => {
   }
   await assertLovValue(db, organizationId, "Audit Area", data.auditArea.trim());
   const evidenceIds = await checklistEvidenceIds(organizationId, auditId, data.evidenceIds ?? []);
+  const extra = extraChecklistFields(req);
   const { before, row } = await db.transaction(async tx => {
     const [before] = await tx.select().from(audits).where(and(
       active(audits, organizationId), eq(audits.id, auditId),
@@ -4040,7 +4062,9 @@ router.post("/audits/:id/checklist/items", asyncHandler(async (req, res) => {
     if (!before) throw new HttpError(404, "Audit not found");
     assertAuditReportEditable(before);
     const checklist = Array.isArray(before.checklistState) ? before.checklistState : [];
-    const item = { id: randomUUID(), ...checklistItemValues(data, evidenceIds) };
+    const ruleResult = applyChecklistFieldRules({}, { id: randomUUID(), ...checklistItemValues(data, evidenceIds), ...extra });
+    if (!ruleResult.ok) throw new HttpError(422, ruleResult.message);
+    const item = ruleResult.next;
     const [row] = await tx.update(audits).set({
       checklistState: [...checklist, item] as any,
       status: await checklistSignatureStatus(tx as unknown as typeof db, organizationId, before, [...checklist, item], actor(req).id),
@@ -4078,15 +4102,8 @@ router.put("/audits/:id/checklist/items/:itemId", asyncHandler(async (req, res) 
     const priorIds = new Set((previous.evidenceIds ?? []) as string[]);
     await checklistEvidenceIds(organizationId, auditId, submittedIds.filter(id => !priorIds.has(id)));
     const evidenceIds = submittedIds;
-    const rawYesNoNa = typeof req.body?.yesNoNa === "string" ? req.body.yesNoNa.trim() : req.body?.yesNoNa;
-    const yesNoNaPatch = req.body?.yesNoNa === undefined
-      ? {}
-      : rawYesNoNa === null || rawYesNoNa === ""
-        ? { yesNoNa: null }
-        : CHECKLIST_YES_NO_NA_VALUES.includes(rawYesNoNa as (typeof CHECKLIST_YES_NO_NA_VALUES)[number])
-          ? { yesNoNa: rawYesNoNa }
-          : (() => { throw new HttpError(422, "Yes/No/NA must be Yes, No, or NA"); })();
-    const ruleResult = applyChecklistFieldRules(previous, { ...checklistItemValues(data, evidenceIds), ...yesNoNaPatch });
+    const extra = extraChecklistFields(req);
+    const ruleResult = applyChecklistFieldRules(previous, { ...checklistItemValues(data, evidenceIds), ...extra });
     if (!ruleResult.ok) throw new HttpError(422, ruleResult.message);
     const updated = checklist.map(item => item.id === itemId ? ruleResult.next : item);
     const [row] = await tx.update(audits).set({ checklistState: updated as any,
