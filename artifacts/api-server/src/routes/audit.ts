@@ -2722,7 +2722,9 @@ router.post("/schedules/:id/feasibility", asyncHandler(async (req, res) => {
     const [schedulePlan] = await tx.select({ id: auditPlans.id }).from(auditPlans).where(and(
       active(auditPlans, actor(req).organizationId), eq(auditPlans.auditScheduleId, scheduleId),
     )).limit(1);
-    if (schedulePlan) throw new HttpError(409, "An Audit Plan already exists for this Audit Schedule");
+    if (schedulePlan && data.decision === "cancelled") {
+      throw new HttpError(409, "An Audit Plan already exists for this Audit Schedule");
+    }
     const meta = scheduleMeta(schedule);
     if (data.decision === "reschedule") {
       await assertScheduleParentDates(actor(req).organizationId, meta.parentId, { plannedStartDate: fromDate, plannedEndDate: toDate });

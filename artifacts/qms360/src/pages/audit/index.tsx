@@ -1973,9 +1973,15 @@ function PlanForm({ schedules, onClose, initial, presetSchedule, presetProgramme
     } }, {
       onSuccess: () => {
         qc.invalidateQueries({ queryKey: ["/api/audit/schedules"] });
+        qc.invalidateQueries({ queryKey: ["/api/audit/plans"] });
+        if (form.scheduleId) void linkedSchedule.refetch();
         toast({ title: decision === "cancelled" ? "Audit cancelled" : "Audit dates rescheduled" });
         setFeasibilityOpen(false);
-        onClose();
+        if (decision === "cancelled" || !initial) {
+          onClose();
+        } else {
+          setForm(current => ({ ...current, auditFeasible: true }));
+        }
       },
       onError: error => toast({ title: "Unable to update audit feasibility", description: errorText(error), variant: "destructive" }),
     });
