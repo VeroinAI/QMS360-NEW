@@ -4,6 +4,7 @@ import { auditExecutionSummaries } from "../lib/audit-execution-summary";
 import { auditPlanProjectManager } from "../lib/audit-plan-project-manager";
 import { auditFindingRegisterRows } from "../lib/audit-finding-register";
 import {
+  applyLiveMasterQuestionStatuses,
   buildImportedChecklistItems,
   CHECKLIST_YES_NO_NA_VALUES,
   filterChecklistGroupsByAuditTypes,
@@ -3472,10 +3473,38 @@ async function planAuditeeUserIds(database: Pick<typeof db, "select">, organizat
   const ids = plan ? planMeta(plan).auditeeUserIds : undefined;
   return Array.isArray(ids) ? [...new Set(ids.filter((id): id is string => typeof id === "string" && id.trim().length > 0))] : [];
 }
+async function withLiveChecklistStatuses<T extends AnyRow>(organizationId: string, row: T): Promise<T> {
+  const checklist = Array.isArray(row.checklistState) ? row.checklistState as AnyRow[] : [];
+  const hasMasterItems = checklist.some(item => item?.masterQuestionId || (item?.checklistGroupCode && item?.questionNumber));
+  if (!hasMasterItems) return row;
+  const questionRows = await db.select({
+    id: masterDataValues.id,
+    value: masterDataValues.value,
+    active: masterDataValues.active,
+    status: masterDataValues.status,
+    metadata: masterDataValues.metadata,
+  })
+    .from(masterDataValues)
+    .innerJoin(masterDataGroups, eq(masterDataGroups.id, masterDataValues.groupId))
+    .where(and(
+      eq(masterDataGroups.organizationId, organizationId),
+      inArray(sql<string>`lower(${masterDataGroups.code})`, ["audit_checklist_questions", "audit checklist question master"]),
+      isNull(masterDataGroups.deletedAt),
+      eq(masterDataValues.organizationId, organizationId),
+      isNull(masterDataValues.deletedAt),
+    ));
+  const hydrated = applyLiveMasterQuestionStatuses(
+    checklist,
+    questionRows.map(q => ({ ...q, metadata: (q.metadata ?? {}) as Record<string, unknown> })),
+  );
+  return { ...row, checklistState: hydrated };
+}
+
 router.get("/audits/:id", asyncHandler(async (req, res) => {
-  const [row] = await db.select().from(audits).where(and(active(audits, actor(req).organizationId), eq(audits.id, String(req.params.id))));
-  if (!row) throw new HttpError(404, "Audit not found");
-  await assertAuditRecordAccess(req, "audit", row.id);
+  const [rawRow] = await db.select().from(audits).where(and(active(audits, actor(req).organizationId), eq(audits.id, String(req.params.id))));
+  if (!rawRow) throw new HttpError(404, "Audit not found");
+  await assertAuditRecordAccess(req, "audit", rawRow.id);
+  const row = await withLiveChecklistStatuses(actor(req).organizationId, rawRow);
   const editScope = await getAuthorizedProjectScope(req, "audit", { module: "audits", action: "full" });
   const reviewers = auditMeta(row).reportApproval?.status === "Pending approval"
     ? await reportReviewers(db, actor(req).organizationId, row.projectId, await planDepartmentId(req, row.auditPlanId)) : [];
@@ -4016,7 +4045,7 @@ router.post("/audits/:id/checklist/items", asyncHandler(async (req, res) => {
     return { before, row };
   });
   await auditLog(req, "add_checklist_item", "audit", row.id, before, row);
-  res.status(201).json(auditDto(row));
+  res.status(201).json(auditDto(await withLiveChecklistStatuses(organizationId, row)));
 }));
 
 router.put("/audits/:id/checklist/items/:itemId", asyncHandler(async (req, res) => {
@@ -4057,7 +4086,7 @@ router.put("/audits/:id/checklist/items/:itemId", asyncHandler(async (req, res) 
     return { before, row };
   });
   await auditLog(req, "edit_checklist_item", "audit", row.id, before, row);
-  res.json(auditDto(row));
+  res.json(auditDto(await withLiveChecklistStatuses(organizationId, row)));
 }));
 
 router.delete("/audits/:id/checklist/items/:itemId", asyncHandler(async (req, res) => {
@@ -4081,7 +4110,7 @@ router.delete("/audits/:id/checklist/items/:itemId", asyncHandler(async (req, re
     return { before, row };
   });
   await auditLog(req, "delete_checklist_item", "audit", row.id, before, row);
-  res.json(auditDto(row));
+  res.json(auditDto(await withLiveChecklistStatuses(organizationId, row)));
 }));
 
 router.post("/audits/:id/checklist/import", asyncHandler(async (req, res) => {
@@ -4262,7 +4291,7 @@ router.post("/audits/:id/checklist/import-master", asyncHandler(async (req, res)
   });
 
   await auditLog(req, "import_checklist_master", "audit", row.id, before, row);
-  res.status(201).json({ audit: auditDto(row), importedCount, skippedCount });
+  res.status(201).json({ audit: auditDto(await withLiveChecklistStatuses(organizationId, row)), importedCount, skippedCount });
 }));
 
 const ALLOWED_INLINE_FINDINGS = new Set([
@@ -4331,7 +4360,7 @@ router.patch("/audits/:id/checklist/items/:itemId/inline", asyncHandler(async (r
   });
 
   await auditLog(req, "edit_checklist_item", "audit", row.id, before, row);
-  res.json(auditDto(row));
+  res.json(auditDto(await withLiveChecklistStatuses(organizationId, row)));
 }));
 
 router.post("/audits/:id/finding-items", asyncHandler(async (req, res) => {

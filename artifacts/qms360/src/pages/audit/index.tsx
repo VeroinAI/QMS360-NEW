@@ -38,7 +38,6 @@ import {
   useCreateAuditChecklistItem,
   useEditAuditChecklistItem,
   useDeleteAuditChecklistItem,
-  useImportAuditChecklistItems,
   useCreateAuditPlan,
   useCreateAuditSchedule,
   useDeleteAuditPlan,
@@ -152,7 +151,7 @@ import { AuditReportDetailsEditor } from "./audit-report-details";
 import { AuditReportPage } from "./audit-report-view";
 import * as XLSX from "xlsx";
 import { downloadScheduleWorkbook, resolveScheduleProject, scheduleCategoryLinkError, scheduleFieldForHeader } from "./schedule-workbook";
-import { checklistFindings, downloadChecklistWorkbook, parseChecklistWorkbook } from "./checklist-workbook";
+import { checklistFindings } from "./checklist-workbook";
 import { ChecklistGroupTabs, ImportChecklistDialog, type MasterChecklistItem } from "./checklist-master-import";
 import { AuditPlanDownload } from "./audit-plan-download";
 import { FindingsGrid } from "./finding-items";
@@ -2328,10 +2327,7 @@ function Checklist({ auditId, initial = [], goodPracticeOnly = false, locked = f
   const [deleteTarget, setDeleteTarget] = useState<ChecklistItem | null>(null);
   const [draft, setDraft] = useState(empty);
   const [saving, setSaving] = useState(false);
-  const [importing, setImporting] = useState(false);
-  const [downloading, setDownloading] = useState(false);
   const requiresRiskLevel = Boolean(editing || goodPracticeOnly);
-  const uploadInput = useRef<HTMLInputElement>(null);
   const evidenceInput = useRef<HTMLInputElement>(null);
   const completedUploads = useRef(new Map<string, string>());
   const qc = useQueryClient();
@@ -2344,7 +2340,6 @@ function Checklist({ auditId, initial = [], goodPracticeOnly = false, locked = f
   const addItem = useCreateAuditChecklistItem();
   const editItem = useEditAuditChecklistItem();
   const deleteItem = useDeleteAuditChecklistItem();
-  const importItems = useImportAuditChecklistItems();
   const intent = useCreateAuditEvidenceIntent();
   const confirm = useConfirmAuditEvidence();
   const update = (key: "clause" | "auditArea" | "question" | "description" | "auditFinding" | "riskLevel", value: string) => setDraft(current => ({ ...current, [key]: value }));
@@ -2365,28 +2360,6 @@ function Checklist({ auditId, initial = [], goodPracticeOnly = false, locked = f
     });
     completedUploads.current.clear();
     setOpen(true);
-  };
-  const download = async () => {
-    setDownloading(true);
-    try { await downloadChecklistWorkbook(areas.options, initial); }
-    catch (error) { toast({ title: "Unable to download template", description: errorText(error), variant: "destructive" }); }
-    finally { setDownloading(false); }
-  };
-  const importFile = async (file: File) => {
-    setImporting(true);
-    try {
-      if (file.size > 5 * 1024 * 1024) throw new Error("The Excel file exceeds the 5 MB import limit.");
-      const rows = parseChecklistWorkbook(await file.arrayBuffer(), areas.options, initial);
-      const saved = await importItems.mutateAsync({ id: auditId, data: rows });
-      qc.setQueryData(getGetAuditQueryKey(auditId), saved);
-      void qc.invalidateQueries({ queryKey: getGetAuditQueryKey(auditId) });
-      toast({ title: "Checklist loaded", description: "Matching Clause, Audit Area and Audit Question rows were updated; new rows were added." });
-    } catch (error) {
-      toast({ title: "Unable to import checklist", description: errorText(error), variant: "destructive" });
-    } finally {
-      if (uploadInput.current) uploadInput.current.value = "";
-      setImporting(false);
-    }
   };
   const downloadEvidence = async (storageUrl: string, fileName: string) => {
     try {
@@ -2473,10 +2446,7 @@ function Checklist({ auditId, initial = [], goodPracticeOnly = false, locked = f
     <CardHeader className="flex-row flex-wrap items-center justify-between gap-3">
       <div><CardTitle>Checklist</CardTitle><CardDescription>Clause-level audit questions and findings</CardDescription></div>
       <div className="flex flex-wrap gap-2">
-        <Button variant="outline" disabled={readOnly || importing} onClick={() => setImportMasterOpen(true)}><ClipboardCheck className="mr-2 size-4"/>Import Checklist</Button>
-        <Button variant="outline" disabled={!permissions.canExport("audits") || downloading || areas.isLoading || !!areas.error || !areas.options.length} onClick={() => void download()}><Download className="mr-2 size-4"/>{downloading ? "Preparing…" : "Download Template"}</Button>
-        <Button variant="outline" disabled={readOnly || importing || areas.isLoading || !!areas.error || !areas.options.length} onClick={() => uploadInput.current?.click()}><Upload className="mr-2 size-4"/>{importing ? "Importing…" : "Upload Excel"}</Button>
-        <input ref={uploadInput} className="hidden" type="file" accept=".xlsx" onChange={event => { const file = event.target.files?.[0]; if (file) void importFile(file); }}/>
+        <Button variant="outline" disabled={readOnly} onClick={() => setImportMasterOpen(true)}><ClipboardCheck className="mr-2 size-4"/>Import Checklist</Button>
         <Button onClick={openNew} disabled={readOnly}><Plus className="mr-2 size-4"/>New Item</Button>
       </div>
     </CardHeader>
@@ -2489,7 +2459,7 @@ function Checklist({ auditId, initial = [], goodPracticeOnly = false, locked = f
         areaLabelOf={value => areas.options.find(area => area.value === value)?.label ?? value ?? "—"}
         filesById={filesById}
         readOnly={readOnly}
-        deleteBlockReasonOf={item => (deleteItem.isPending || saving || importing) ? "Please wait for the current action to finish." : checklistDeletionBlockReason(item)}
+        deleteBlockReasonOf={item => (deleteItem.isPending || saving) ? "Please wait for the current action to finish." : checklistDeletionBlockReason(item)}
         onDownloadEvidence={downloadEvidence}
         onOpenEdit={openEdit}
         onRequestDelete={setDeleteTarget}
@@ -2513,10 +2483,10 @@ function Checklist({ auditId, initial = [], goodPracticeOnly = false, locked = f
                   <Button disabled={readOnly} size="sm" variant="outline" onClick={() => openEdit(item)}><Pencil className="mr-2 size-3"/>Edit</Button>
                   <Button size="sm" variant="outline" className="text-destructive" aria-label={`Delete checklist item ${item.clause ?? ""}: ${item.question}`}
                     title={checklistDeletionBlockReason(item) ?? "Delete this checklist item"}
-                    disabled={Boolean(checklistDeletionBlockReason(item)) || deleteItem.isPending || saving || importing}
+                    disabled={Boolean(checklistDeletionBlockReason(item)) || deleteItem.isPending || saving}
                     onClick={() => setDeleteTarget(item)}><Trash2 className="mr-2 size-3"/>Delete</Button>
                 </div></TableCell>
-              </TableRow>) : <TableRow><TableCell colSpan={7} className="py-10 text-center text-muted-foreground">No checklist items yet. Select Import Checklist, New Item, or upload an Excel template to add some.</TableCell></TableRow>}</TableBody>
+              </TableRow>) : <TableRow><TableCell colSpan={7} className="py-10 text-center text-muted-foreground">No checklist items yet. Select Import Checklist or New Item to add some.</TableCell></TableRow>}</TableBody>
             </Table>
           </div>
         )}
@@ -2572,7 +2542,7 @@ function Checklist({ auditId, initial = [], goodPracticeOnly = false, locked = f
                 setDraft(current => ({ ...current, files: appendChecklistEvidence(current.files, files) }));
                 event.target.value = "";
               }}/>
-            <p className="text-xs text-muted-foreground">Select multiple files at once, or choose more files to add to your selection. Files, including Excel files, will be stored as evidence when you save this item.{!goodPracticeOnly && " To import Checklist rows instead, use Upload Excel above."}</p>
+            <p className="text-xs text-muted-foreground">Select multiple files at once, or choose more files to add to your selection. Files, including Excel files, will be stored as evidence when you save this item.</p>
             {draft.files.length > 0 && <p className="text-sm font-medium">Selected files ({draft.files.length})</p>}
             {draft.files.map(({ file, clientReference }) => <div key={clientReference} className="flex items-center justify-between gap-2 text-sm">
               <span className="min-w-0 break-all">{file.name}</span>

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  applyLiveMasterQuestionStatuses,
   buildImportedChecklistItems,
   filterChecklistGroupsByAuditTypes,
   type MasterChecklistGroupRow,
@@ -75,5 +76,21 @@ describe("Audit Checklist Master import", () => {
     expect(second.skippedCount).toBe(3);
     expect(second.checklist[0]!.yesNoNa).toBe("Yes");
     expect(second.checklist[0]!.description).toBe("Verified");
+  });
+
+  it("reflects real-time Active/Inactive master data status changes on imported checklist items", () => {
+    const matched = filterChecklistGroupsByAuditTypes(groups, questions, ["Quality Internal Product Audit"], []);
+    let seq = 0;
+    const imported = buildImportedChecklistItems([], matched, questions, () => `item-${++seq}`);
+    const manualItem = { id: "manual-1", clause: "9.1", auditArea: "QA/QC", question: "Manual item" };
+    const updatedMasterQuestions: MasterChecklistQuestionRow[] = questions.map(q =>
+      q.id === "q2" ? { ...q, active: false, status: "inactive" } : q,
+    ).filter(q => q.id !== "q4"); // q4 deleted from master
+
+    const hydrated = applyLiveMasterQuestionStatuses([...imported.checklist, manualItem], updatedMasterQuestions);
+    expect(hydrated.find(item => item.masterQuestionId === "q2")?.questionStatus).toBe("Inactive");
+    expect(hydrated.find(item => item.masterQuestionId === "q1")?.questionStatus).toBe("Active");
+    expect(hydrated.find(item => item.masterQuestionId === "q4")?.questionStatus).toBe("Inactive");
+    expect(hydrated.find(item => item.id === "manual-1")).toEqual(manualItem);
   });
 });

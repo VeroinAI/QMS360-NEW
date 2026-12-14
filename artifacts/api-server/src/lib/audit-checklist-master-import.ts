@@ -191,3 +191,34 @@ export function buildImportedChecklistItems(
     skippedCount,
   };
 }
+
+export function applyLiveMasterQuestionStatuses(
+  checklist: Array<Record<string, any>>,
+  questions: Pick<MasterChecklistQuestionRow, "id" | "value" | "active" | "status" | "metadata">[],
+): Array<Record<string, any>> {
+  const statusById = new Map<string, "Active" | "Inactive">();
+  const statusByGroupAndNumber = new Map<string, "Active" | "Inactive">();
+
+  for (const question of questions) {
+    const liveStatus: "Active" | "Inactive" =
+      question.active && norm(question.status) === "active" ? "Active" : "Inactive";
+    statusById.set(question.id, liveStatus);
+    const groupCode = norm(question.metadata?.checklistGroupCode);
+    const questionNumber = norm(question.value);
+    if (groupCode && questionNumber) {
+      statusByGroupAndNumber.set(`${groupCode}\0${questionNumber}`, liveStatus);
+    }
+  }
+
+  return checklist.map(item => {
+    const hasMasterRef = Boolean(item.masterQuestionId || (item.checklistGroupCode && item.questionNumber));
+    if (!hasMasterRef) return item;
+    const byId = item.masterQuestionId ? statusById.get(String(item.masterQuestionId)) : undefined;
+    const byCode = item.checklistGroupCode && item.questionNumber
+      ? statusByGroupAndNumber.get(`${norm(item.checklistGroupCode)}\0${norm(item.questionNumber)}`)
+      : undefined;
+    const liveStatus: "Active" | "Inactive" = byId ?? byCode ?? "Inactive";
+    if (item.questionStatus === liveStatus) return item;
+    return { ...item, questionStatus: liveStatus };
+  });
+}

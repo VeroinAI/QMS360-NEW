@@ -333,7 +333,9 @@ function MasterGroupRow({
       <TableCell className="align-top">{item.section || "—"}</TableCell>
       <TableCell className="min-w-64 whitespace-normal align-top">{item.question}</TableCell>
       <TableCell className="align-top">
-        <Badge variant="outline">{item.questionStatus || "Active"}</Badge>
+        <Badge variant={(item.questionStatus || "Active").toLowerCase() === "active" ? "outline" : "secondary"}>
+          {item.questionStatus || "Active"}
+        </Badge>
       </TableCell>
       <TableCell className="min-w-28 align-top">
         <Select
