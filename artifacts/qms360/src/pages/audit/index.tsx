@@ -152,7 +152,7 @@ import { AuditReportPage } from "./audit-report-view";
 import * as XLSX from "xlsx";
 import { downloadScheduleWorkbook, resolveScheduleProject, scheduleCategoryLinkError, scheduleFieldForHeader } from "./schedule-workbook";
 import { checklistFindings } from "./checklist-workbook";
-import { ChecklistGroupTabs, ImportChecklistDialog, type MasterChecklistItem } from "./checklist-master-import";
+import { ChecklistGroupTabs, ImportChecklistDialog, YES_NO_NA_OPTIONS, type MasterChecklistItem } from "./checklist-master-import";
 import { AuditPlanDownload } from "./audit-plan-download";
 import { FindingsGrid } from "./finding-items";
 import { useLov, withLegacyOption } from "@/lib/use-lov";
@@ -2319,7 +2319,7 @@ function Checklist({ auditId, initial = [], goodPracticeOnly = false, locked = f
 }) {
   const permissions = useAuditCapabilities();
   const readOnly = locked || !permissions.can("audits", "create_edit");
-  const empty = () => ({ clause: "", auditArea: "", question: "", description: "", auditFinding: goodPracticeOnly ? "Good Practices" : "", riskLevel: "", evidenceIds: [] as string[], files: [] as PendingChecklistEvidence[] });
+  const empty = () => ({ clause: "", auditArea: "", question: "", yesNoNa: "", description: "", auditFinding: goodPracticeOnly ? "Good Practices" : "", riskLevel: "", evidenceIds: [] as string[], files: [] as PendingChecklistEvidence[] });
   const [open, setOpen] = useState(false);
   const [importMasterOpen, setImportMasterOpen] = useState(false);
   const [activeGroupTab, setActiveGroupTab] = useState("");
@@ -2331,7 +2331,7 @@ function Checklist({ auditId, initial = [], goodPracticeOnly = false, locked = f
     nextFinding: string;
     previousRiskLevel: string;
   } | null>(null);
-  const editingIsNaLocked = Boolean(editing && (editing as MasterChecklistItem).yesNoNa === "NA");
+  const editingIsNaLocked = draft.yesNoNa === "NA";
   const isDraftRiskExempt = draft.auditFinding === "Not applicable" || draft.auditFinding === "Good Practices";
   const requiresRiskLevel = Boolean(editing && !editingIsNaLocked && !isDraftRiskExempt);
   const evidenceInput = useRef<HTMLInputElement>(null);
@@ -2348,7 +2348,7 @@ function Checklist({ auditId, initial = [], goodPracticeOnly = false, locked = f
   const deleteItem = useDeleteAuditChecklistItem();
   const intent = useCreateAuditEvidenceIntent();
   const confirm = useConfirmAuditEvidence();
-  const update = (key: "clause" | "auditArea" | "question" | "description" | "auditFinding" | "riskLevel", value: string) => setDraft(current => ({ ...current, [key]: value }));
+  const update = (key: "clause" | "auditArea" | "question" | "yesNoNa" | "description" | "auditFinding" | "riskLevel", value: string) => setDraft(current => ({ ...current, [key]: value }));
   const removeSelectedEvidence = (clientReference: string) => {
     setDraft(current => ({ ...current, files: current.files.filter(item => item.clientReference !== clientReference) }));
     completedUploads.current.delete(clientReference);
@@ -2356,9 +2356,11 @@ function Checklist({ auditId, initial = [], goodPracticeOnly = false, locked = f
   };
   const reset = () => { setOpen(false); setEditing(null); setDraft(empty()); completedUploads.current.clear(); };
   const openEdit = (item: ChecklistItem) => {
+    const masterItem = item as MasterChecklistItem;
     setEditing(item);
     setDraft({
       clause: item.clause ?? "", auditArea: item.auditArea ?? "", question: item.question,
+      yesNoNa: masterItem.yesNoNa ?? "",
       description: item.description ?? item.notes ?? "",
       auditFinding: item.auditFinding ?? (checklistFindings.find(value => value === item.result) ?? ""),
       riskLevel: item.riskLevel ?? "",
@@ -2415,8 +2417,13 @@ function Checklist({ auditId, initial = [], goodPracticeOnly = false, locked = f
       const resolvedRiskLevel = (isDraftRiskExempt && !editingIsNaLocked)
         ? null
         : (draft.riskLevel ? draft.riskLevel as "Low" | "Medium" | "High" : null);
+      const editPayload = {
+        ...data,
+        riskLevel: resolvedRiskLevel as "Low" | "Medium" | "High",
+        ...(!goodPracticeOnly && draft.yesNoNa ? { yesNoNa: draft.yesNoNa } : {}),
+      };
       const saved = editing
-        ? await editItem.mutateAsync({ id: auditId, itemId: editing.id, data: { ...data, riskLevel: resolvedRiskLevel as "Low" | "Medium" | "High" } })
+        ? await editItem.mutateAsync({ id: auditId, itemId: editing.id, data: editPayload })
         : await addItem.mutateAsync({ id: auditId, data: { ...data, riskLevel: resolvedRiskLevel } });
       qc.setQueryData(getGetAuditQueryKey(auditId), saved);
       void qc.invalidateQueries({ queryKey: getGetAuditQueryKey(auditId) });
@@ -2531,6 +2538,7 @@ function Checklist({ auditId, initial = [], goodPracticeOnly = false, locked = f
           <div><Label htmlFor="checklist-clause">Clause *</Label><Input id="checklist-clause" value={draft.clause} onChange={event => update("clause", event.target.value)} placeholder="Enter audit clause"/></div>
           <div><Label>Audit Area *</Label><Select value={draft.auditArea} onValueChange={value => update("auditArea", value)} disabled={areas.isLoading || !!areas.error}><SelectTrigger><SelectValue placeholder="Select Audit Area"/></SelectTrigger><SelectContent>{areas.options.map(area => <SelectItem key={area.value} value={area.value}>{area.label}</SelectItem>)}</SelectContent></Select>{areas.error && <p className="mt-1 text-sm text-destructive">Unable to load Audit Area master data. <button type="button" className="underline" onClick={() => areas.refetch()}>Retry</button></p>}{!areas.isLoading && !areas.error && !areas.options.length && <p className="mt-1 text-sm text-muted-foreground">No active Audit Area values are configured in master data.</p>}</div>
           {!goodPracticeOnly && <div><Label htmlFor="checklist-question">Audit Question *</Label><Input id="checklist-question" value={draft.question} onChange={event => update("question", event.target.value)} placeholder="Enter the audit question"/></div>}
+          {!goodPracticeOnly && editing && <div><Label htmlFor="checklist-yes-no-na">Yes/No/NA</Label><Select value={draft.yesNoNa || ""} onValueChange={value => update("yesNoNa", value)}><SelectTrigger id="checklist-yes-no-na"><SelectValue placeholder="Select"/></SelectTrigger><SelectContent>{YES_NO_NA_OPTIONS.map(option => <SelectItem key={option} value={option}>{option}</SelectItem>)}</SelectContent></Select></div>}
           <div><Label htmlFor="checklist-description">Description</Label><Textarea id="checklist-description" rows={4} value={draft.description} disabled={editingIsNaLocked} onChange={event => update("description", event.target.value)} placeholder="Description or findings"/></div>
           <div><Label>Audit Findings</Label>{goodPracticeOnly ? <p className="mt-1 text-sm">Good Practices</p> : <><Select value={draft.auditFinding} disabled={editingIsNaLocked} onValueChange={value => {
             if (value === "Not applicable" || value === "Good Practices") {
