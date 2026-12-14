@@ -1,0 +1,79 @@
+import { describe, expect, it } from "vitest";
+import {
+  buildImportedChecklistItems,
+  filterChecklistGroupsByAuditTypes,
+  type MasterChecklistGroupRow,
+  type MasterChecklistQuestionRow,
+} from "./audit-checklist-master-import";
+
+const groups: MasterChecklistGroupRow[] = [
+  { id: "g2", value: "GRP-10", label: "Engineering Controls", active: true, status: "active", metadata: { auditTypeValues: ["Quality Internal Product Audit"] } },
+  { id: "g1", value: "GRP-2", label: "General Requirements", active: true, status: "active", metadata: { auditTypeValues: ["Quality Internal Product Audit", "Quality Internal Process Audit"] } },
+  { id: "g3", value: "GRP-3", label: "Process Only Group", active: true, status: "active", metadata: { auditTypeValues: ["Quality Internal Process Audit"] } },
+  { id: "g4", value: "GRP-4", label: "Inactive Group", active: false, status: "inactive", metadata: { auditTypeValues: ["Quality Internal Product Audit"] } },
+];
+
+const questions: MasterChecklistQuestionRow[] = [
+  {
+    id: "q1", value: "Q-2", label: "Fallback 2", sortOrder: 2, active: true, status: "active",
+    metadata: { checklistGroupCode: "GRP-2", clauseRef: "7.1", auditArea: "QA/QC", section: "Docs", questionText: "Are documents controlled?" },
+  },
+  {
+    id: "q2", value: "Q-1", label: "Fallback 1", sortOrder: 1, active: true, status: "active",
+    metadata: { checklistGroupCode: "GRP-2", clauseRef: "4.1", auditArea: "Management", section: "Context", questionText: "Is context defined?" },
+  },
+  {
+    id: "q3", value: "Q-3", label: "Inactive Q", sortOrder: 3, active: false, status: "inactive",
+    metadata: { checklistGroupCode: "GRP-2", clauseRef: "8.1", auditArea: "QA/QC", section: "Ops", questionText: "Inactive question" },
+  },
+  {
+    id: "q4", value: "Q-10", label: "Eng Q", sortOrder: 1, active: true, status: "active",
+    metadata: { checklistGroupCode: "GRP-10", clauseRef: "8.3", auditArea: "Design", section: "Engineering", questionText: "Are design inputs reviewed?" },
+  },
+];
+
+describe("Audit Checklist Master import", () => {
+  it("filters active Checklist Groups by the Audit's Audit Type and sorts naturally", () => {
+    const matched = filterChecklistGroupsByAuditTypes(
+      groups,
+      questions,
+      ["Quality Internal Product Audit"],
+      [{ value: "Quality Internal Product Audit", label: "Quality Internal Product Audit" }],
+    );
+    expect(matched.map(g => ({ code: g.code, count: g.activeQuestionCount }))).toEqual([
+      { code: "GRP-2", count: 2 },
+      { code: "GRP-10", count: 1 },
+    ]);
+  });
+
+  it("imports only Active questions for selected groups, ordered naturally, without duplicating existing items", () => {
+    const matched = filterChecklistGroupsByAuditTypes(groups, questions, ["Quality Internal Product Audit"], []);
+    let seq = 0;
+    const first = buildImportedChecklistItems([], matched, questions, () => `item-${++seq}`);
+    expect(first.importedCount).toBe(3);
+    expect(first.skippedCount).toBe(0);
+    expect(first.checklist.map(row => ({
+      group: row.checklistGroupCode,
+      num: row.questionNumber,
+      clause: row.clause,
+      area: row.auditArea,
+      section: row.section,
+      question: row.question,
+      status: row.questionStatus,
+      yesNoNa: row.yesNoNa,
+    }))).toEqual([
+      { group: "GRP-2", num: "Q-1", clause: "4.1", area: "Management", section: "Context", question: "Is context defined?", status: "Active", yesNoNa: null },
+      { group: "GRP-2", num: "Q-2", clause: "7.1", area: "QA/QC", section: "Docs", question: "Are documents controlled?", status: "Active", yesNoNa: null },
+      { group: "GRP-10", num: "Q-10", clause: "8.3", area: "Design", section: "Engineering", question: "Are design inputs reviewed?", status: "Active", yesNoNa: null },
+    ]);
+
+    // Re-importing the same groups skips duplicates and preserves user edits
+    first.checklist[0]!.yesNoNa = "Yes";
+    first.checklist[0]!.description = "Verified";
+    const second = buildImportedChecklistItems(first.checklist, matched, questions, () => `item-${++seq}`);
+    expect(second.importedCount).toBe(0);
+    expect(second.skippedCount).toBe(3);
+    expect(second.checklist[0]!.yesNoNa).toBe("Yes");
+    expect(second.checklist[0]!.description).toBe("Verified");
+  });
+});

@@ -1,0 +1,193 @@
+export type MasterChecklistGroupRow = {
+  id: string;
+  value: string; // Group Code
+  label: string; // Checklist Group name
+  active: boolean;
+  status: string;
+  metadata?: Record<string, unknown> | null;
+};
+
+export type MasterChecklistQuestionRow = {
+  id: string;
+  value: string; // Question Number
+  label: string; // Fallback Question Text
+  sortOrder: number;
+  active: boolean;
+  status: string;
+  metadata?: Record<string, unknown> | null;
+};
+
+export type AuditTypeOption = {
+  value: string;
+  label: string;
+};
+
+export type MatchedChecklistGroup = {
+  id: string;
+  code: string;
+  name: string;
+  auditTypes: string[];
+  activeQuestionCount: number;
+};
+
+export const CHECKLIST_YES_NO_NA_VALUES = ["Yes", "No", "NA"] as const;
+export type ChecklistYesNoNa = (typeof CHECKLIST_YES_NO_NA_VALUES)[number];
+
+const compareNatural = (a: string, b: string) =>
+  a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
+
+const norm = (value: unknown) => String(value ?? "").trim().toLowerCase();
+
+export function normalizeAuditTypes(raw: unknown): string[] {
+  if (Array.isArray(raw)) {
+    return [...new Set(raw.map(v => String(v ?? "").trim()).filter(Boolean))];
+  }
+  if (typeof raw === "string" && raw.trim()) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        return [...new Set(parsed.map(v => String(v ?? "").trim()).filter(Boolean))];
+      }
+    } catch {
+      return [raw.trim()];
+    }
+  }
+  return [];
+}
+
+/**
+ * Build a set of normalized identifiers (both value and label) for an audit's Audit Types
+ * so group metadata.auditTypeValues matches regardless of whether value or label was saved.
+ */
+export function expandAuditTypeKeys(auditTypes: string[], masterAuditTypes: AuditTypeOption[]): Set<string> {
+  const keys = new Set<string>();
+  for (const entry of auditTypes) {
+    const key = norm(entry);
+    if (!key) continue;
+    keys.add(key);
+    for (const option of masterAuditTypes) {
+      if (norm(option.value) === key || norm(option.label) === key) {
+        if (norm(option.value)) keys.add(norm(option.value));
+        if (norm(option.label)) keys.add(norm(option.label));
+      }
+    }
+  }
+  return keys;
+}
+
+export function groupAuditTypes(group: Pick<MasterChecklistGroupRow, "metadata">): string[] {
+  const raw = group.metadata?.auditTypeValues;
+  return Array.isArray(raw) ? raw.map(v => String(v ?? "").trim()).filter(Boolean) : [];
+}
+
+export function filterChecklistGroupsByAuditTypes(
+  groups: MasterChecklistGroupRow[],
+  questions: MasterChecklistQuestionRow[],
+  auditTypes: string[],
+  masterAuditTypes: AuditTypeOption[],
+): MatchedChecklistGroup[] {
+  const allowedKeys = expandAuditTypeKeys(auditTypes, masterAuditTypes);
+  if (!allowedKeys.size) return [];
+
+  const activeCountByGroupCode = new Map<string, number>();
+  for (const question of questions) {
+    if (!question.active || norm(question.status) !== "active") continue;
+    const code = norm(question.metadata?.checklistGroupCode);
+    if (!code) continue;
+    activeCountByGroupCode.set(code, (activeCountByGroupCode.get(code) ?? 0) + 1);
+  }
+
+  return groups
+    .filter(group => {
+      if (!group.active || norm(group.status) !== "active") return false;
+      const types = groupAuditTypes(group);
+      return types.some(type => allowedKeys.has(norm(type)));
+    })
+    .map(group => ({
+      id: group.id,
+      code: group.value,
+      name: group.label,
+      auditTypes: groupAuditTypes(group),
+      activeQuestionCount: activeCountByGroupCode.get(norm(group.value)) ?? 0,
+    }))
+    .sort((a, b) => compareNatural(a.code, b.code) || compareNatural(a.name, b.name));
+}
+
+export function buildImportedChecklistItems(
+  existingChecklist: Array<Record<string, any>>,
+  selectedGroups: MatchedChecklistGroup[],
+  questions: MasterChecklistQuestionRow[],
+  createId: () => string,
+): {
+  checklist: Array<Record<string, any>>;
+  importedCount: number;
+  skippedCount: number;
+} {
+  const groupByCode = new Map(selectedGroups.map(group => [norm(group.code), group]));
+  const existingKeys = new Set<string>();
+  for (const item of existingChecklist) {
+    if (item.masterQuestionId) existingKeys.add(`id:${item.masterQuestionId}`);
+    if (item.checklistGroupCode && item.questionNumber) {
+      existingKeys.add(`code:${norm(item.checklistGroupCode)}\0${norm(item.questionNumber)}`);
+    }
+  }
+
+  const matchingQuestions = questions
+    .filter(question => {
+      if (!question.active || norm(question.status) !== "active") return false;
+      const groupCode = norm(question.metadata?.checklistGroupCode);
+      return groupByCode.has(groupCode);
+    })
+    .sort((a, b) => {
+      const codeCmp = compareNatural(
+        String(a.metadata?.checklistGroupCode ?? ""),
+        String(b.metadata?.checklistGroupCode ?? ""),
+      );
+      if (codeCmp !== 0) return codeCmp;
+      if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
+      return compareNatural(a.value, b.value);
+    });
+
+  const additions: Array<Record<string, any>> = [];
+  let skippedCount = 0;
+
+  for (const question of matchingQuestions) {
+    const groupCodeKey = norm(question.metadata?.checklistGroupCode);
+    const group = groupByCode.get(groupCodeKey)!;
+    const idKey = `id:${question.id}`;
+    const codeKey = `code:${groupCodeKey}\0${norm(question.value)}`;
+    if (existingKeys.has(idKey) || existingKeys.has(codeKey)) {
+      skippedCount += 1;
+      continue;
+    }
+    existingKeys.add(idKey);
+    existingKeys.add(codeKey);
+    const meta = question.metadata ?? {};
+    const questionText = typeof meta.questionText === "string" && meta.questionText.trim()
+      ? meta.questionText.trim()
+      : question.label;
+    additions.push({
+      id: createId(),
+      masterQuestionId: question.id,
+      checklistGroupCode: group.code,
+      checklistGroupName: group.name,
+      questionNumber: question.value,
+      clause: typeof meta.clauseRef === "string" ? meta.clauseRef.trim() : "",
+      auditArea: typeof meta.auditArea === "string" ? meta.auditArea.trim() : "",
+      section: typeof meta.section === "string" ? meta.section.trim() : "",
+      question: questionText,
+      questionStatus: "Active",
+      yesNoNa: null,
+      description: null,
+      auditFinding: null,
+      riskLevel: null,
+      evidenceIds: [],
+    });
+  }
+
+  return {
+    checklist: [...existingChecklist, ...additions],
+    importedCount: additions.length,
+    skippedCount,
+  };
+}

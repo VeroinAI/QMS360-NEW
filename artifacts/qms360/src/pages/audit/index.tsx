@@ -153,6 +153,7 @@ import { AuditReportPage } from "./audit-report-view";
 import * as XLSX from "xlsx";
 import { downloadScheduleWorkbook, resolveScheduleProject, scheduleCategoryLinkError, scheduleFieldForHeader } from "./schedule-workbook";
 import { checklistFindings, downloadChecklistWorkbook, parseChecklistWorkbook } from "./checklist-workbook";
+import { ChecklistGroupTabs, ImportChecklistDialog, type MasterChecklistItem } from "./checklist-master-import";
 import { AuditPlanDownload } from "./audit-plan-download";
 import { FindingsGrid } from "./finding-items";
 import { useLov, withLegacyOption } from "@/lib/use-lov";
@@ -2321,6 +2322,8 @@ function Checklist({ auditId, initial = [], goodPracticeOnly = false, locked = f
   const readOnly = locked || !permissions.can("audits", "create_edit");
   const empty = () => ({ clause: "", auditArea: "", question: "", description: "", auditFinding: goodPracticeOnly ? "Good Practices" : "", riskLevel: "", evidenceIds: [] as string[], files: [] as PendingChecklistEvidence[] });
   const [open, setOpen] = useState(false);
+  const [importMasterOpen, setImportMasterOpen] = useState(false);
+  const [activeGroupTab, setActiveGroupTab] = useState("");
   const [editing, setEditing] = useState<ChecklistItem | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ChecklistItem | null>(null);
   const [draft, setDraft] = useState(empty);
@@ -2470,6 +2473,7 @@ function Checklist({ auditId, initial = [], goodPracticeOnly = false, locked = f
     <CardHeader className="flex-row flex-wrap items-center justify-between gap-3">
       <div><CardTitle>Checklist</CardTitle><CardDescription>Clause-level audit questions and findings</CardDescription></div>
       <div className="flex flex-wrap gap-2">
+        <Button variant="outline" disabled={readOnly || importing} onClick={() => setImportMasterOpen(true)}><ClipboardCheck className="mr-2 size-4"/>Import Checklist</Button>
         <Button variant="outline" disabled={!permissions.canExport("audits") || downloading || areas.isLoading || !!areas.error || !areas.options.length} onClick={() => void download()}><Download className="mr-2 size-4"/>{downloading ? "Preparing…" : "Download Template"}</Button>
         <Button variant="outline" disabled={readOnly || importing || areas.isLoading || !!areas.error || !areas.options.length} onClick={() => uploadInput.current?.click()}><Upload className="mr-2 size-4"/>{importing ? "Importing…" : "Upload Excel"}</Button>
         <input ref={uploadInput} className="hidden" type="file" accept=".xlsx" onChange={event => { const file = event.target.files?.[0]; if (file) void importFile(file); }}/>
@@ -2477,32 +2481,57 @@ function Checklist({ auditId, initial = [], goodPracticeOnly = false, locked = f
       </div>
     </CardHeader>
     <CardContent>
-      <div className="overflow-x-auto rounded-md border">
-        <Table className="min-w-[1050px]">
-          <TableHeader><TableRow><TableHead>Clause</TableHead><TableHead>Audit Area</TableHead><TableHead>Audit Question</TableHead><TableHead>Description</TableHead><TableHead>Audit Findings</TableHead><TableHead>Evidence</TableHead><TableHead>Actions</TableHead></TableRow></TableHeader>
-          <TableBody>{initial.length ? initial.map(item => <TableRow key={item.id}>
-            <TableCell className="align-top">{item.clause || "—"}</TableCell>
-            <TableCell className="align-top">{areas.options.find(area => area.value === item.auditArea)?.label ?? item.auditArea ?? "—"}</TableCell>
-            <TableCell className="min-w-56 whitespace-normal align-top">{item.question}</TableCell>
-            <TableCell className="min-w-56 whitespace-pre-wrap align-top">{item.description || item.notes || "—"}</TableCell>
-            <TableCell className="align-top">{item.auditFinding || item.result || "—"}</TableCell>
-            <TableCell className="align-top">{item.evidenceIds?.length ? item.evidenceIds.map(id => {
-              const file = filesById.get(id);
-              return file?.storageUrl
-                ? <button key={id} type="button" className="block text-left text-primary underline" onClick={() => void downloadEvidence(file.storageUrl!, file.fileName)}>{file.fileName}</button>
-                : <span key={id} className="block text-muted-foreground">File unavailable</span>;
-            }) : "—"}</TableCell>
-            <TableCell className="align-top"><div className="flex gap-2">
-              <Button disabled={readOnly} size="sm" variant="outline" onClick={() => openEdit(item)}><Pencil className="mr-2 size-3"/>Edit</Button>
-              <Button size="sm" variant="outline" className="text-destructive" aria-label={`Delete checklist item ${item.clause ?? ""}: ${item.question}`}
-                title={checklistDeletionBlockReason(item) ?? "Delete this checklist item"}
-                disabled={Boolean(checklistDeletionBlockReason(item)) || deleteItem.isPending || saving || importing}
-                onClick={() => setDeleteTarget(item)}><Trash2 className="mr-2 size-3"/>Delete</Button>
-            </div></TableCell>
-          </TableRow>) : <TableRow><TableCell colSpan={7} className="py-10 text-center text-muted-foreground">No checklist items yet. Select New Item or upload an Excel template to add some.</TableCell></TableRow>}</TableBody>
-        </Table>
-      </div>
+      <ChecklistGroupTabs
+        auditId={auditId}
+        items={initial as MasterChecklistItem[]}
+        activeGroupTab={activeGroupTab}
+        onActiveGroupTabChange={setActiveGroupTab}
+        areaLabelOf={value => areas.options.find(area => area.value === value)?.label ?? value ?? "—"}
+        filesById={filesById}
+        readOnly={readOnly}
+        deleteBlockReasonOf={item => (deleteItem.isPending || saving || importing) ? "Please wait for the current action to finish." : checklistDeletionBlockReason(item)}
+        onDownloadEvidence={downloadEvidence}
+        onOpenEdit={openEdit}
+        onRequestDelete={setDeleteTarget}
+        renderGeneralTable={generalItems => (
+          <div className="overflow-x-auto rounded-md border">
+            <Table className="min-w-[1050px]">
+              <TableHeader><TableRow><TableHead>Clause</TableHead><TableHead>Audit Area</TableHead><TableHead>Audit Question</TableHead><TableHead>Description</TableHead><TableHead>Audit Findings</TableHead><TableHead>Evidence</TableHead><TableHead>Actions</TableHead></TableRow></TableHeader>
+              <TableBody>{generalItems.length ? generalItems.map(item => <TableRow key={item.id}>
+                <TableCell className="align-top">{item.clause || "—"}</TableCell>
+                <TableCell className="align-top">{areas.options.find(area => area.value === item.auditArea)?.label ?? item.auditArea ?? "—"}</TableCell>
+                <TableCell className="min-w-56 whitespace-normal align-top">{item.question}</TableCell>
+                <TableCell className="min-w-56 whitespace-pre-wrap align-top">{item.description || item.notes || "—"}</TableCell>
+                <TableCell className="align-top">{item.auditFinding || item.result || "—"}</TableCell>
+                <TableCell className="align-top">{item.evidenceIds?.length ? item.evidenceIds.map(id => {
+                  const file = filesById.get(id);
+                  return file?.storageUrl
+                    ? <button key={id} type="button" className="block text-left text-primary underline" onClick={() => void downloadEvidence(file.storageUrl!, file.fileName)}>{file.fileName}</button>
+                    : <span key={id} className="block text-muted-foreground">File unavailable</span>;
+                }) : "—"}</TableCell>
+                <TableCell className="align-top"><div className="flex gap-2">
+                  <Button disabled={readOnly} size="sm" variant="outline" onClick={() => openEdit(item)}><Pencil className="mr-2 size-3"/>Edit</Button>
+                  <Button size="sm" variant="outline" className="text-destructive" aria-label={`Delete checklist item ${item.clause ?? ""}: ${item.question}`}
+                    title={checklistDeletionBlockReason(item) ?? "Delete this checklist item"}
+                    disabled={Boolean(checklistDeletionBlockReason(item)) || deleteItem.isPending || saving || importing}
+                    onClick={() => setDeleteTarget(item)}><Trash2 className="mr-2 size-3"/>Delete</Button>
+                </div></TableCell>
+              </TableRow>) : <TableRow><TableCell colSpan={7} className="py-10 text-center text-muted-foreground">No checklist items yet. Select Import Checklist, New Item, or upload an Excel template to add some.</TableCell></TableRow>}</TableBody>
+            </Table>
+          </div>
+        )}
+      />
     </CardContent>
+    <ImportChecklistDialog
+      auditId={auditId}
+      open={importMasterOpen}
+      onOpenChange={setImportMasterOpen}
+      onImported={(savedAudit, firstGroupCode) => {
+        qc.setQueryData(getGetAuditQueryKey(auditId), savedAudit);
+        void qc.invalidateQueries({ queryKey: getGetAuditQueryKey(auditId) });
+        if (firstGroupCode) setActiveGroupTab(`group:${firstGroupCode}`);
+      }}
+    />
     <Dialog open={!!deleteTarget} onOpenChange={value => { if (!value && !deleteItem.isPending) setDeleteTarget(null); }}>
       <DialogContent>
         <DialogHeader><DialogTitle>Delete this checklist item?</DialogTitle>

@@ -3,6 +3,12 @@ import { buildAuditReportTable, reportKeys, type ReportKey } from "../lib/audit-
 import { auditExecutionSummaries } from "../lib/audit-execution-summary";
 import { auditPlanProjectManager } from "../lib/audit-plan-project-manager";
 import { auditFindingRegisterRows } from "../lib/audit-finding-register";
+import {
+  buildImportedChecklistItems,
+  CHECKLIST_YES_NO_NA_VALUES,
+  filterChecklistGroupsByAuditTypes,
+  normalizeAuditTypes,
+} from "../lib/audit-checklist-master-import";
 import { roleDepartments, validateRoleDepartments } from "../lib/role-departments";
 import { auditeeAssignmentMatches, auditPlanAuditeeSelectionError, participantAssignmentMatches, processTeamAssignmentMatches, type ParticipantContext } from "../lib/audit-participant-scope";
 import { standardAuditCategories } from "../lib/audit-category-rule";
@@ -4035,8 +4041,16 @@ router.put("/audits/:id/checklist/items/:itemId", asyncHandler(async (req, res) 
     const priorIds = new Set((previous.evidenceIds ?? []) as string[]);
     await checklistEvidenceIds(organizationId, auditId, submittedIds.filter(id => !priorIds.has(id)));
     const evidenceIds = submittedIds;
+    const rawYesNoNa = typeof req.body?.yesNoNa === "string" ? req.body.yesNoNa.trim() : req.body?.yesNoNa;
+    const yesNoNaPatch = req.body?.yesNoNa === undefined
+      ? {}
+      : rawYesNoNa === null || rawYesNoNa === ""
+        ? { yesNoNa: null }
+        : CHECKLIST_YES_NO_NA_VALUES.includes(rawYesNoNa as (typeof CHECKLIST_YES_NO_NA_VALUES)[number])
+          ? { yesNoNa: rawYesNoNa }
+          : (() => { throw new HttpError(422, "Yes/No/NA must be Yes, No, or NA"); })();
     const updated = checklist.map(item => item.id === itemId
-      ? { ...item, ...checklistItemValues(data, evidenceIds) } : item);
+      ? { ...item, ...checklistItemValues(data, evidenceIds), ...yesNoNaPatch } : item);
     const [row] = await tx.update(audits).set({ checklistState: updated as any,
       status: await checklistSignatureStatus(tx as unknown as typeof db, organizationId, before, updated, actor(req).id),
       updatedAt: new Date() }).where(eq(audits.id, auditId)).returning();
@@ -4107,6 +4121,217 @@ router.post("/audits/:id/checklist/import", asyncHandler(async (req, res) => {
   });
   await auditLog(req, "import_checklist_items", "audit", row.id, before, row);
   res.status(201).json(auditDto(row));
+}));
+
+async function loadAuditChecklistMasterContext(organizationId: string, auditRow: typeof audits.$inferSelect) {
+  let auditTypes: string[] = [];
+  if (auditRow.auditPlanId) {
+    const [plan] = await db.select().from(auditPlans).where(and(
+      active(auditPlans, organizationId), eq(auditPlans.id, auditRow.auditPlanId),
+    )).limit(1);
+    if (plan) {
+      const pMeta = planMeta(plan);
+      auditTypes = normalizeAuditTypes(pMeta.auditTypes);
+      if (!auditTypes.length && plan.criteria) auditTypes = normalizeAuditTypes(plan.criteria);
+      if (!auditTypes.length && plan.auditScheduleId) {
+        const [schedule] = await db.select().from(auditSchedules).where(and(
+          active(auditSchedules, organizationId), eq(auditSchedules.id, plan.auditScheduleId),
+        )).limit(1);
+        if (schedule) auditTypes = normalizeAuditTypes(scheduleMeta(schedule).auditTypes);
+      }
+    }
+  }
+
+  const [auditTypeRows, groupRows, questionRows] = await Promise.all([
+    db.select({ value: masterDataValues.value, label: masterDataValues.label })
+      .from(masterDataValues)
+      .innerJoin(masterDataGroups, eq(masterDataGroups.id, masterDataValues.groupId))
+      .where(and(
+        eq(masterDataGroups.organizationId, organizationId),
+        sql`lower(${masterDataGroups.code}) = 'audit_types'`,
+        isNull(masterDataGroups.deletedAt),
+        eq(masterDataValues.organizationId, organizationId),
+        isNull(masterDataValues.deletedAt),
+      )),
+    db.select({
+      id: masterDataValues.id,
+      value: masterDataValues.value,
+      label: masterDataValues.label,
+      active: masterDataValues.active,
+      status: masterDataValues.status,
+      metadata: masterDataValues.metadata,
+    })
+      .from(masterDataValues)
+      .innerJoin(masterDataGroups, eq(masterDataGroups.id, masterDataValues.groupId))
+      .where(and(
+        eq(masterDataGroups.organizationId, organizationId),
+        inArray(sql<string>`lower(${masterDataGroups.code})`, ["audit_checklist_groups", "audit checklist group master"]),
+        eq(masterDataGroups.status, "active"),
+        isNull(masterDataGroups.deletedAt),
+        eq(masterDataValues.organizationId, organizationId),
+        isNull(masterDataValues.deletedAt),
+      )),
+    db.select({
+      id: masterDataValues.id,
+      value: masterDataValues.value,
+      label: masterDataValues.label,
+      sortOrder: masterDataValues.sortOrder,
+      active: masterDataValues.active,
+      status: masterDataValues.status,
+      metadata: masterDataValues.metadata,
+    })
+      .from(masterDataValues)
+      .innerJoin(masterDataGroups, eq(masterDataGroups.id, masterDataValues.groupId))
+      .where(and(
+        eq(masterDataGroups.organizationId, organizationId),
+        inArray(sql<string>`lower(${masterDataGroups.code})`, ["audit_checklist_questions", "audit checklist question master"]),
+        eq(masterDataGroups.status, "active"),
+        isNull(masterDataGroups.deletedAt),
+        eq(masterDataValues.organizationId, organizationId),
+        isNull(masterDataValues.deletedAt),
+      )),
+  ]);
+
+  const matchedGroups = filterChecklistGroupsByAuditTypes(
+    groupRows.map(row => ({ ...row, metadata: (row.metadata ?? {}) as Record<string, unknown> })),
+    questionRows.map(row => ({ ...row, metadata: (row.metadata ?? {}) as Record<string, unknown> })),
+    auditTypes,
+    auditTypeRows,
+  );
+
+  return {
+    auditTypes,
+    matchedGroups,
+    questionRows: questionRows.map(row => ({ ...row, metadata: (row.metadata ?? {}) as Record<string, unknown> })),
+  };
+}
+
+router.get("/audits/:id/checklist/master-groups", asyncHandler(async (req, res) => {
+  const organizationId = actor(req).organizationId;
+  const auditId = String(req.params.id);
+  const [auditRow] = await db.select().from(audits).where(and(
+    active(audits, organizationId), eq(audits.id, auditId),
+  )).limit(1);
+  if (!auditRow) throw new HttpError(404, "Audit not found");
+  await assertAuditProject(req, auditRow.projectId, auditRow.auditPlanId);
+  const { auditTypes, matchedGroups } = await loadAuditChecklistMasterContext(organizationId, auditRow);
+  res.json({ auditTypes, groups: matchedGroups });
+}));
+
+router.post("/audits/:id/checklist/import-master", asyncHandler(async (req, res) => {
+  const rawCodes = Array.isArray(req.body?.groupCodes) ? req.body.groupCodes : [];
+  const groupCodes = [...new Set(rawCodes.map((code: unknown) => String(code ?? "").trim()).filter(Boolean))] as string[];
+  if (!groupCodes.length) {
+    throw new HttpError(422, "Select at least one Audit Checklist Group to import");
+  }
+  const organizationId = actor(req).organizationId;
+  const auditId = String(req.params.id);
+
+  const { before, row, importedCount, skippedCount } = await db.transaction(async tx => {
+    const [before] = await tx.select().from(audits).where(and(
+      active(audits, organizationId), eq(audits.id, auditId),
+    )).for("update");
+    if (!before) throw new HttpError(404, "Audit not found");
+    assertAuditReportEditable(before);
+    await assertAuditProject(req, before.projectId, before.auditPlanId);
+
+    const { matchedGroups, questionRows } = await loadAuditChecklistMasterContext(organizationId, before);
+    const matchedByCode = new Map(matchedGroups.map(group => [group.code.toLowerCase(), group]));
+    const selectedGroups = groupCodes.map(code => matchedByCode.get(code.toLowerCase()));
+    if (selectedGroups.some(group => !group)) {
+      throw new HttpError(422, "One or more selected Audit Checklist Groups do not match this Audit's Audit Type or are inactive");
+    }
+
+    const checklist = Array.isArray(before.checklistState) ? before.checklistState as AnyRow[] : [];
+    const merged = buildImportedChecklistItems(
+      checklist,
+      selectedGroups as NonNullable<(typeof selectedGroups)[number]>[],
+      questionRows,
+      randomUUID,
+    );
+    if (merged.importedCount === 0 && merged.skippedCount === 0) {
+      throw new HttpError(422, "No Active questions were found in Audit Checklist Question Master for the selected group(s)");
+    }
+
+    const [row] = await tx.update(audits).set({
+      checklistState: merged.checklist as any,
+      status: await checklistSignatureStatus(tx as unknown as typeof db, organizationId, before, merged.checklist, actor(req).id),
+      updatedAt: new Date(),
+    }).where(eq(audits.id, auditId)).returning();
+    return { before, row, importedCount: merged.importedCount, skippedCount: merged.skippedCount };
+  });
+
+  await auditLog(req, "import_checklist_master", "audit", row.id, before, row);
+  res.status(201).json({ audit: auditDto(row), importedCount, skippedCount });
+}));
+
+const ALLOWED_INLINE_FINDINGS = new Set([
+  "Major NC", "Moderate NC", "Minor NC", "OFI", "Observation", "Good Practices", "Conformity", "Not applicable",
+]);
+const ALLOWED_INLINE_RISKS = new Set(["Low", "Medium", "High"]);
+
+router.patch("/audits/:id/checklist/items/:itemId/inline", asyncHandler(async (req, res) => {
+  const organizationId = actor(req).organizationId;
+  const auditId = String(req.params.id);
+  const itemId = String(req.params.itemId);
+  const patch: Record<string, unknown> = {};
+
+  if (req.body?.yesNoNa !== undefined) {
+    const val = typeof req.body.yesNoNa === "string" ? req.body.yesNoNa.trim() : req.body.yesNoNa;
+    if (val === null || val === "") patch.yesNoNa = null;
+    else if (CHECKLIST_YES_NO_NA_VALUES.includes(val as (typeof CHECKLIST_YES_NO_NA_VALUES)[number])) patch.yesNoNa = val;
+    else throw new HttpError(422, "Yes/No/NA must be Yes, No, or NA");
+  }
+  if (req.body?.description !== undefined) {
+    const val = typeof req.body.description === "string" ? req.body.description.trim() : "";
+    patch.description = val || null;
+  }
+  if (req.body?.auditFinding !== undefined) {
+    const val = typeof req.body.auditFinding === "string" ? req.body.auditFinding.trim() : req.body.auditFinding;
+    if (val === null || val === "") patch.auditFinding = null;
+    else if (ALLOWED_INLINE_FINDINGS.has(val)) patch.auditFinding = val;
+    else throw new HttpError(422, "Invalid Audit Findings value");
+  }
+  if (req.body?.riskLevel !== undefined) {
+    const val = typeof req.body.riskLevel === "string" ? req.body.riskLevel.trim() : req.body.riskLevel;
+    if (val === null || val === "") patch.riskLevel = null;
+    else if (ALLOWED_INLINE_RISKS.has(val)) patch.riskLevel = val;
+    else throw new HttpError(422, "Risk Level must be Low, Medium, or High");
+  }
+
+  const { before, row } = await db.transaction(async tx => {
+    const [before] = await tx.select().from(audits).where(and(
+      active(audits, organizationId), eq(audits.id, auditId),
+    )).for("update");
+    if (!before) throw new HttpError(404, "Audit not found");
+    assertAuditReportEditable(before);
+    await assertAuditProject(req, before.projectId, before.auditPlanId);
+    const checklist = Array.isArray(before.checklistState) ? before.checklistState as AnyRow[] : [];
+    const previous = checklist.find(item => item.id === itemId && item.source !== "finding");
+    if (!previous) throw new HttpError(404, "Checklist item not found");
+
+    let evidencePatch: Record<string, unknown> = {};
+    if (req.body?.evidenceIds !== undefined) {
+      if (!Array.isArray(req.body.evidenceIds)) throw new HttpError(422, "evidenceIds must be an array");
+      const submittedIds: string[] = [...new Set<string>((req.body.evidenceIds as unknown[]).map(id => String(id)))];
+      const priorIds = new Set<string>((previous.evidenceIds ?? []) as string[]);
+      await checklistEvidenceIds(organizationId, auditId, submittedIds.filter(id => !priorIds.has(id)));
+      evidencePatch = { evidenceIds: submittedIds };
+    }
+
+    const updated = checklist.map(item => item.id === itemId
+      ? { ...item, ...patch, ...evidencePatch }
+      : item);
+    const [row] = await tx.update(audits).set({
+      checklistState: updated as any,
+      status: await checklistSignatureStatus(tx as unknown as typeof db, organizationId, before, updated, actor(req).id),
+      updatedAt: new Date(),
+    }).where(eq(audits.id, auditId)).returning();
+    return { before, row };
+  });
+
+  await auditLog(req, "edit_checklist_item", "audit", row.id, before, row);
+  res.json(auditDto(row));
 }));
 
 router.post("/audits/:id/finding-items", asyncHandler(async (req, res) => {
