@@ -377,7 +377,7 @@ export function ChecklistGroupTabs({
         ))}
         {generalItems.length > 0 && (
           <TabsTrigger value="general" className="gap-2">
-            <span>General Checklist</span>
+            <span>Manual Checklist</span>
             <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">{generalItems.length}</Badge>
           </TabsTrigger>
         )}
