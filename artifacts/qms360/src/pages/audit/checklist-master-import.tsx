@@ -364,13 +364,12 @@ function MasterGroupRow({
         <Select
           value={item.yesNoNa ?? ""}
           disabled={readOnly || savingField}
-          onValueChange={value => void patchInline({ yesNoNa: value === CLEAR_VALUE ? null : value })}
+          onValueChange={value => void patchInline({ yesNoNa: value })}
         >
           <SelectTrigger className="h-8 text-xs">
             <SelectValue placeholder="Select" />
           </SelectTrigger>
           <SelectContent>
-            {item.yesNoNa && <SelectItem value={CLEAR_VALUE}>Clear</SelectItem>}
             {YES_NO_NA_OPTIONS.map(option => (
               <SelectItem key={option} value={option}>{option}</SelectItem>
             ))}
