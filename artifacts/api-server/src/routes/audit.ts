@@ -736,10 +736,16 @@ async function assertScheduleParentDates(organizationId: string, parentId: unkno
   const parentStart = meta.fromDate?.slice(0, 10);
   const parentEnd = meta.toDate?.slice(0, 10);
   if (start && parentStart && start < parentStart) {
-    throw new HttpError(422, `From Date must be on or after the Audit Schedule start date (${parentStart})`);
+    throw new HttpError(422, `From Date must be on or after the Audit Schedule start date (${formatDate(parentStart)})`);
+  }
+  if (start && parentEnd && start > parentEnd) {
+    throw new HttpError(422, `From Date must be on or before the Audit Schedule end date (${formatDate(parentEnd)})`);
+  }
+  if (end && parentStart && end < parentStart) {
+    throw new HttpError(422, `To Date must be on or after the Audit Schedule start date (${formatDate(parentStart)})`);
   }
   if (end && parentEnd && end > parentEnd) {
-    throw new HttpError(422, `To Date must be on or before the Audit Schedule end date (${parentEnd})`);
+    throw new HttpError(422, `To Date must be on or before the Audit Schedule end date (${formatDate(parentEnd)})`);
   }
 }
 

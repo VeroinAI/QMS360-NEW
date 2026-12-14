@@ -1638,10 +1638,15 @@ function PlanForm({ schedules, onClose, initial, presetSchedule, presetProgramme
   const selectedSchedule = linkedSchedule.data?.id === form.scheduleId ? linkedSchedule.data
     : sourceSchedules.find(schedule => schedule.id === form.scheduleId) ?? presetSchedule;
   const planDateRange = getAuditPlanDateRange(selectedSchedule?.plannedStartDate, selectedSchedule?.plannedEndDate);
-  const linkedProgrammeId = initial ? selectedSchedule?.parentId : undefined;
+  const linkedProgrammeId = selectedSchedule?.parentId ?? (!initial ? programmeId : undefined);
+  const programmeFromList = programmes.data?.find(programme => programme.id === linkedProgrammeId);
   const linkedProgramme = useGetAuditProgramme(linkedProgrammeId ?? "", {
-    query: { enabled: !!initial && !!linkedProgrammeId && navigator.onLine, queryKey: getGetAuditProgrammeQueryKey(linkedProgrammeId ?? "") },
+    query: { enabled: !!linkedProgrammeId && !programmeFromList && navigator.onLine, queryKey: getGetAuditProgrammeQueryKey(linkedProgrammeId ?? "") },
   });
+  const parentProgramme = programmeFromList ?? linkedProgramme.data;
+  const feasibilityRange: ProgrammeRange | undefined = parentProgramme?.fromDate && parentProgramme?.toDate
+    ? { fromDate: parentProgramme.fromDate.slice(0, 10), toDate: parentProgramme.toDate.slice(0, 10) }
+    : undefined;
   const leadUsers = selectedSchedule?.teamLeadIds == null
     ? users
     : users.filter(user => selectedSchedule.teamLeadIds?.includes(user.id)
@@ -1923,6 +1928,20 @@ function PlanForm({ schedules, onClose, initial, presetSchedule, presetProgramme
     },
   });
   const disabled = (key: string) => readOnly || ro(key);
+  const isIsoDate = (value: string) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const parsed = new Date(`${value}T00:00:00.000Z`);
+    return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+  };
+  const liveFeasibilityErrors = scheduleDateErrors(
+    { plannedStartDate: feasibilityFromDate, plannedEndDate: feasibilityToDate },
+    feasibilityRange,
+  );
+  const feasibilityToMin = isIsoDate(feasibilityFromDate)
+    && (!feasibilityRange?.fromDate || feasibilityFromDate >= feasibilityRange.fromDate)
+    && (!feasibilityRange?.toDate || feasibilityFromDate <= feasibilityRange.toDate)
+    ? feasibilityFromDate
+    : feasibilityRange?.fromDate;
   const submitFeasibility = (decision: "cancelled" | "reschedule") => {
     const feedback = feasibilityFeedback.trim();
     if (!feedback) {
@@ -1930,12 +1949,21 @@ function PlanForm({ schedules, onClose, initial, presetSchedule, presetProgramme
       return;
     }
     if (decision === "reschedule") {
-      if (!feasibilityFromDate || !feasibilityToDate) {
+      if (!feasibilityFromDate.trim() || !feasibilityToDate.trim()) {
         setFeasibilityDateError("From Date and To Date are required to reschedule.");
         return;
       }
-      if (feasibilityToDate < feasibilityFromDate) {
-        setFeasibilityDateError("To Date must be on or after From Date.");
+      if (!isIsoDate(feasibilityFromDate) || !isIsoDate(feasibilityToDate)) {
+        setFeasibilityDateError("Enter valid From Date and To Date values.");
+        return;
+      }
+      const rangeErrors = scheduleDateErrors(
+        { plannedStartDate: feasibilityFromDate, plannedEndDate: feasibilityToDate },
+        feasibilityRange,
+      );
+      const firstRangeError = rangeErrors.plannedStartDate ?? rangeErrors.plannedEndDate;
+      if (firstRangeError) {
+        setFeasibilityDateError(firstRangeError);
         return;
       }
     }
@@ -2014,7 +2042,7 @@ function PlanForm({ schedules, onClose, initial, presetSchedule, presetProgramme
       </div>
     </div>
     <div><Label>1. Audit Feasible *</Label><RadioGroup className="mt-2" value={form.auditFeasible ? "yes" : "no"} disabled={disabled("auditFeasible")} onValueChange={value => { const feasible = value === "yes"; set("auditFeasible", feasible); if (!feasible) setFeasibilityOpen(true); }}><SearchableSelectionList label="Search Audit feasibility choices" listClassName="flex gap-6" disabled={disabled("auditFeasible")}><div className="flex items-center gap-2"><RadioGroupItem value="yes" id="plan-feasible-yes"/><Label htmlFor="plan-feasible-yes">Yes</Label></div><div className="flex items-center gap-2"><RadioGroupItem value="no" id="plan-feasible-no"/><Label htmlFor="plan-feasible-no">No</Label></div></SearchableSelectionList></RadioGroup></div>
-    <Dialog open={feasibilityOpen} onOpenChange={open => { setFeasibilityOpen(open); if (!open) setForm(current => ({ ...current, auditFeasible: true })); }}><DialogContent><DialogHeader><DialogTitle>Audit is not feasible</DialogTitle><DialogDescription>Enter the required feedback. New dates are required only to reschedule the audit; canceling does not require dates.</DialogDescription></DialogHeader><div><Label htmlFor="feasibility-feedback">Remarks / Feedback *</Label><Textarea id="feasibility-feedback" className="mt-2" rows={5} value={feasibilityFeedback} aria-invalid={!!feasibilityError} onChange={event => { setFeasibilityFeedback(event.target.value); setFeasibilityError(""); }} placeholder="Enter remarks or feedback"/>{feasibilityError && <p className="mt-1 text-sm text-destructive">{feasibilityError}</p>}</div><div className="grid gap-3 sm:grid-cols-2"><div><Label htmlFor="feasibility-from-date">From Date</Label><Input id="feasibility-from-date" type="date" className="mt-2" value={feasibilityFromDate} aria-invalid={!!feasibilityDateError} onChange={event => { setFeasibilityFromDate(event.target.value); setFeasibilityDateError(""); }}/></div><div><Label htmlFor="feasibility-to-date">To Date</Label><Input id="feasibility-to-date" type="date" className="mt-2" min={feasibilityFromDate || undefined} value={feasibilityToDate} aria-invalid={!!feasibilityDateError} onChange={event => { setFeasibilityToDate(event.target.value); setFeasibilityDateError(""); }}/></div>{feasibilityDateError && <p className="text-sm text-destructive sm:col-span-2">{feasibilityDateError}</p>}</div><DialogFooter><Button variant="destructive" disabled={recordFeasibility.isPending} onClick={() => submitFeasibility("cancelled")}>Cancel Audit</Button><Button disabled={recordFeasibility.isPending} onClick={() => submitFeasibility("reschedule")}>Reschedule Audit</Button></DialogFooter></DialogContent></Dialog>
+    <Dialog open={feasibilityOpen} onOpenChange={open => { setFeasibilityOpen(open); if (!open) setForm(current => ({ ...current, auditFeasible: true })); }}><DialogContent><DialogHeader><DialogTitle>Audit is not feasible</DialogTitle><DialogDescription>Enter the required feedback. New dates are required only to reschedule the audit; canceling does not require dates.</DialogDescription></DialogHeader><div><Label htmlFor="feasibility-feedback">Remarks / Feedback *</Label><Textarea id="feasibility-feedback" className="mt-2" rows={5} value={feasibilityFeedback} aria-invalid={!!feasibilityError} onChange={event => { setFeasibilityFeedback(event.target.value); setFeasibilityError(""); }} placeholder="Enter remarks or feedback"/>{feasibilityError && <p className="mt-1 text-sm text-destructive">{feasibilityError}</p>}</div>{feasibilityRange && <p className="text-xs text-muted-foreground">Allowed schedule dates: {formatDate(feasibilityRange.fromDate)} to {formatDate(feasibilityRange.toDate)} (inclusive).</p>}<div className="grid gap-3 sm:grid-cols-2"><div><Label htmlFor="feasibility-from-date">From Date</Label><Input id="feasibility-from-date" type="date" className="mt-2" min={feasibilityRange?.fromDate} max={feasibilityRange?.toDate} calendarStartDate={feasibilityRange?.fromDate} value={feasibilityFromDate} aria-invalid={!!(liveFeasibilityErrors.plannedStartDate || feasibilityDateError)} onChange={event => { setFeasibilityFromDate(event.target.value); setFeasibilityDateError(""); }}/>{liveFeasibilityErrors.plannedStartDate && <p role="alert" className="mt-1 text-xs text-destructive">{liveFeasibilityErrors.plannedStartDate}</p>}</div><div><Label htmlFor="feasibility-to-date">To Date</Label><Input id="feasibility-to-date" type="date" className="mt-2" min={feasibilityToMin} max={feasibilityRange?.toDate} calendarStartDate={isIsoDate(feasibilityFromDate) ? feasibilityFromDate : feasibilityRange?.fromDate} value={feasibilityToDate} aria-invalid={!!(liveFeasibilityErrors.plannedEndDate || feasibilityDateError)} onChange={event => { setFeasibilityToDate(event.target.value); setFeasibilityDateError(""); }}/>{liveFeasibilityErrors.plannedEndDate && <p role="alert" className="mt-1 text-xs text-destructive">{liveFeasibilityErrors.plannedEndDate}</p>}</div>{feasibilityDateError && feasibilityDateError !== liveFeasibilityErrors.plannedStartDate && feasibilityDateError !== liveFeasibilityErrors.plannedEndDate && <p role="alert" className="text-sm text-destructive sm:col-span-2">{feasibilityDateError}</p>}</div><DialogFooter><Button variant="destructive" disabled={recordFeasibility.isPending} onClick={() => submitFeasibility("cancelled")}>Cancel Audit</Button><Button disabled={recordFeasibility.isPending} onClick={() => submitFeasibility("reschedule")}>Reschedule Audit</Button></DialogFooter></DialogContent></Dialog>
     <fieldset disabled={!form.auditFeasible} className={`grid gap-4 ${!form.auditFeasible ? "opacity-50" : ""}`}>
     <div><Label>2. Audit Title *</Label><Input className="mt-2" readOnly disabled={readOnly} value={form.auditTitle} {...invalid("auditTitle")} placeholder="Generated from Audit Schedule"/><ErrorText name="auditTitle"/></div>
     <div><Label>3. Lead / Internal Auditor *</Label><Select value={form.leadAuditorId} disabled={disabled("leadAuditorId") || eligibilityUnavailable} onValueChange={value => set("leadAuditorId", value)}><SelectTrigger className="mt-2" {...invalid("leadAuditorId")}><SelectValue placeholder="Select lead auditor"/></SelectTrigger><SelectContent>{leadUsers.map(user => <SelectItem key={user.id} value={user.id}>{auditUserLabel(user.fullName, user.email)}{user.designation ? ` — ${user.designation}` : ""}</SelectItem>)}{form.leadAuditorId && !leadUsers.some(user => user.id === form.leadAuditorId) && <SelectItem value={form.leadAuditorId} disabled>{participantName(form.leadAuditorId)} — unavailable, replace</SelectItem>}</SelectContent></Select><ErrorText name="leadAuditorId"/>{form.scheduleId && selectedSchedule?.teamLeadIds != null && !leadUsers.length && <p className="mt-1 text-xs text-muted-foreground">No selected Audit Team Leads currently have eligible Audit access for this audit.</p>}</div>
