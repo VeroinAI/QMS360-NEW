@@ -142,4 +142,33 @@ describe("Audit Checklist Master import", () => {
       expect(goodPractice.next.riskLevel).toBeNull();
     }
   });
+
+  it("requires Risk Level when Audit Findings is set to any value other than Not applicable or Good Practices", () => {
+    const missingRisk = applyChecklistFieldRules({}, {
+      clause: "8.5",
+      auditArea: "QA/QC",
+      question: "Are controls verified?",
+      auditFinding: "Minor NC",
+      riskLevel: null,
+    });
+    expect(missingRisk.ok).toBe(false);
+
+    const withRisk = applyChecklistFieldRules({}, {
+      clause: "8.5",
+      auditArea: "QA/QC",
+      question: "Are controls verified?",
+      auditFinding: "Minor NC",
+      riskLevel: "Medium",
+    });
+    expect(withRisk.ok).toBe(true);
+
+    const noFindingNoRisk = applyChecklistFieldRules({}, {
+      clause: "8.5",
+      auditArea: "QA/QC",
+      question: "Are controls verified?",
+      auditFinding: null,
+      riskLevel: null,
+    });
+    expect(noFindingNoRisk.ok).toBe(true);
+  });
 });

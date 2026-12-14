@@ -67,8 +67,15 @@ export function applyChecklistFieldRules(
   }
 
   const next: Record<string, any> = { ...previous, ...patch };
-  if (nextYesNoNa !== "NA" && isRiskExemptAuditFinding(next.auditFinding)) {
-    next.riskLevel = null;
+  if (nextYesNoNa !== "NA") {
+    if (isRiskExemptAuditFinding(next.auditFinding)) {
+      next.riskLevel = null;
+    } else if (typeof next.auditFinding === "string" && next.auditFinding.trim() && !next.riskLevel) {
+      return {
+        ok: false,
+        message: "Risk Level is required when Audit Findings is entered (except Not applicable and Good Practices)",
+      };
+    }
   }
   return { ok: true, next };
 }

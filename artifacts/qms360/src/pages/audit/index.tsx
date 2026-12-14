@@ -2333,7 +2333,8 @@ function Checklist({ auditId, initial = [], goodPracticeOnly = false, locked = f
   } | null>(null);
   const editingIsNaLocked = draft.yesNoNa === "NA";
   const isDraftRiskExempt = draft.auditFinding === "Not applicable" || draft.auditFinding === "Good Practices";
-  const requiresRiskLevel = Boolean(editing && !editingIsNaLocked && !isDraftRiskExempt);
+  const hasRiskRequiringFinding = Boolean(draft.auditFinding && !isDraftRiskExempt);
+  const requiresRiskLevel = Boolean(!editingIsNaLocked && (hasRiskRequiringFinding || (editing && !isDraftRiskExempt)));
   const evidenceInput = useRef<HTMLInputElement>(null);
   const completedUploads = useRef(new Map<string, string>());
   const qc = useQueryClient();
