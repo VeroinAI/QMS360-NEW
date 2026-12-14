@@ -1703,14 +1703,6 @@ function PlanForm({ schedules, onClose, initial, presetSchedule, presetProgramme
   const legacyAuditee = !(queued && queuedOperation === "create") && form.auditeeUserIds === undefined
     && !!form.auditeeRoleIds?.length && form.scheduleId === initial?.scheduleId;
   const legacyAuditeeNames = legacyAuditee ? form.auditeeRoleIds!.map(id => auditeeRoles.data?.find(role => role.id === id)?.name ?? "Unavailable role").join(", ") : "";
-  const selectedCirculationRoleIds = form.circulationRoleIds ?? [];
-  const circulationRoles = (auditeeRoles.data ?? []).filter(role => role.active);
-  const circulation = selectedCirculationRoleIds.map(id => circulationRoles.find(role => role.id === id)?.name)
-    .filter(Boolean).join(", ");
-  const toggleCirculationRole = (id: string, checked: boolean) => {
-    set("circulationRoleIds", checked ? [...new Set([...selectedCirculationRoleIds, id])] : selectedCirculationRoleIds.filter(item => item !== id));
-    clearError("circulation");
-  };
   const toggleTeamMember = (id: string, checked: boolean) => {
     setForm(current => {
       const teamMemberIds = auditTeamWithoutLead(
@@ -1802,13 +1794,12 @@ function PlanForm({ schedules, onClose, initial, presetSchedule, presetProgramme
     defaultedActivitySchedule.current = key;
   }, [initial, form.scheduleId, form.auditTypes, activityMaster.options, activityMaster.isLoading, activityMaster.error]);
   const save = () => {
-    const required: Array<[keyof AuditPlan | "circulation", unknown]> = [
+    const required: Array<[keyof AuditPlan, unknown]> = [
       ["scheduleId", form.scheduleId], ["auditTitle", form.auditTitle], ["leadAuditorId", form.leadAuditorId],
       ["teamMemberIds", form.teamMemberIds], ["auditeeUserIds", legacyAuditee ? true : selectedAuditeeIds], ["qaqcScope", form.qaqcScope],
       ["auditTypes", form.auditTypes], ["auditLanguage", form.auditLanguage], ["qaqcReference", form.qaqcReference],
       ["startDateTime", form.startDateTime], ["endDateTime", form.endDateTime],
       ["openingMeetingDateTime", form.openingMeetingDateTime], ["closingMeetingDateTime", form.closingMeetingDateTime],
-      ["circulationRoleIds", selectedCirculationRoleIds], ["circulation", circulation],
     ];
     const nextErrors = Object.fromEntries(required.filter(([, value]) => Array.isArray(value) ? !value.length : !String(value ?? "").trim()).map(([key]) => [key, "This field is required."]));
     if (!navigator.onLine || eligibilityUnavailable) nextErrors.teamMemberIds = "Eligible users are unavailable. Connect and load this audit's eligible users before saving.";
@@ -1828,9 +1819,6 @@ function PlanForm({ schedules, onClose, initial, presetSchedule, presetProgramme
       if (fc.fieldProps(key).required && !form[key]?.length) nextErrors[key] = "This field is required.";
     }
     Object.assign(nextErrors, auditPlanDateErrors(form as unknown as Record<string, unknown>, selectedSchedule ?? {}, activityRows));
-    if (auditeeRoles.isFetching || auditeeRoles.isError || selectedCirculationRoleIds.some(id => !circulationRoles.some(role => role.id === id))) {
-      nextErrors.circulationRoleIds = "Load and select active Audit workspace roles before saving.";
-    }
     if (!initial) {
       if (!programmeId) nextErrors.programmeId = "Select an Audit Schedule first.";
       if (!approvedSchedules.some(schedule => schedule.id === form.scheduleId)) {
@@ -1872,7 +1860,7 @@ function PlanForm({ schedules, onClose, initial, presetSchedule, presetProgramme
     setErrors({});
     const firstActivity = activityRows[0];
     const payload = {
-      ...form, circulationRoleIds: selectedCirculationRoleIds, auditeeId: activityRows[0]?.auditeeId ?? form.auditeeId, activities: activityRows, auditPlanCirculation: circulation,
+      ...form, auditeeId: activityRows[0]?.auditeeId ?? form.auditeeId, activities: activityRows,
       activitySection: firstActivity?.section ?? "", activityRemarks: firstActivity?.remarks ?? "",
       activityAuditeeId: firstActivity?.auditeeId ?? "",
       activityDateTime: firstActivity?.plannedStartDateTime ?? "",
@@ -2088,33 +2076,6 @@ function PlanForm({ schedules, onClose, initial, presetSchedule, presetProgramme
           {!readOnly && <TableCell className="align-top text-right"><Button type="button" size="icon" variant="ghost" aria-label="Delete activity row" onClick={() => deleteActivity(row.id)} disabled={activityStructureLocked}><Trash2 className="size-4"/></Button></TableCell>}</TableRow>)}
          {!activityRows.length && <TableRow><TableCell colSpan={5 + (readOnly ? 0 : 1)} className="py-8 text-center text-sm text-muted-foreground">No activity rows. Add the first activity.</TableCell></TableRow>}
       </TableBody></Table></div><ErrorText name="activities"/></div>
-    <div>
-      <Label>18. Audit Plan Circulation *</Label>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button type="button" variant="outline" className="mt-2 w-full justify-between font-normal"
-            disabled={disabled("circulationRoleIds") || ro("auditPlanCirculation") || auditeeRoles.isLoading || auditeeRoles.isError}
-            {...invalid("circulationRoleIds")}>
-            <span className="truncate">{(readOnly ? form.auditPlanCirculation : circulation) || (auditeeRoles.isLoading ? "Loading workspace roles…" : "Select workspace roles")}</span>
-            <ChevronDown className="ml-2 size-4 shrink-0"/>
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent className="w-[var(--radix-dropdown-menu-trigger-width)] max-h-64 overflow-y-auto">
-          {circulationRoles.map(role => <DropdownMenuCheckboxItem key={role.id}
-            checked={selectedCirculationRoleIds.includes(role.id)} onSelect={event => event.preventDefault()}
-            onCheckedChange={checked => toggleCirculationRole(role.id, checked === true)}>{role.name}</DropdownMenuCheckboxItem>)}
-          {selectedCirculationRoleIds.filter(id => !circulationRoles.some(role => role.id === id)).map(id =>
-            <DropdownMenuCheckboxItem key={id} checked onSelect={event => event.preventDefault()}
-              onCheckedChange={() => toggleCirculationRole(id, false)}>
-              {auditeeRoles.data?.find(role => role.id === id)?.name ?? "Unavailable workspace role"} (remove to continue)
-            </DropdownMenuCheckboxItem>)}
-        </DropdownMenuContent>
-      </DropdownMenu>
-      {auditeeRoles.isError && <p className="mt-1 text-sm text-destructive">Unable to load Audit workspace roles. Close and reopen the form to retry.</p>}
-      {!auditeeRoles.isLoading && !auditeeRoles.isError && !circulationRoles.length && <p className="mt-1 text-sm text-muted-foreground">No active Audit workspace roles are available.</p>}
-      {initial && initial.circulationRoleIds === undefined && initial.auditPlanCirculation && !readOnly && <p className="mt-1 text-xs text-muted-foreground">Previous circulation: {initial.auditPlanCirculation}. Select the workspace roles to use when saving this plan.</p>}
-      <ErrorText name="circulationRoleIds"/><ErrorText name="circulation"/>
-    </div>
     </fieldset>
     <DialogFooter><Button variant="outline" onClick={onClose}>{readOnly ? "Back to plans" : "Cancel"}</Button>{!readOnly && <Button onClick={save} disabled={!form.auditFeasible || create.isPending || update.isPending}>{initial ? "Save changes" : "Create Plan"}</Button>}</DialogFooter>
   </div>;
@@ -2142,7 +2103,7 @@ function SendForAuditDialog({ plan, open, onOpenChange, onSent }: {
     <DialogContent className="max-w-lg">
       <DialogHeader>
         <DialogTitle>{workflowConfirmationMessage("send", "this audit plan").title}</DialogTitle>
-        <DialogDescription>This will hand the plan over to Audit Execution and notify active users linked to the roles saved in Audit Plan Circulation. Recipients from other configured email rules will still apply. Choose Cancel to leave the workflow unchanged.</DialogDescription>
+        <DialogDescription>This will hand the plan over to Audit Execution and send notifications according to configured email rules. Choose Cancel to leave the workflow unchanged.</DialogDescription>
       </DialogHeader>
       <DialogFooter>
         <Button variant="outline" onClick={() => onOpenChange(false)} disabled={sendForAudit.isPending}>Cancel</Button>

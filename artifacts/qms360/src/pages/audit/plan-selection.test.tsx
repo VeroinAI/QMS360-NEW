@@ -38,10 +38,11 @@ describe("Audit Plan selection fields", () => {
       "10. Audit Language", "11. QA/QC References", "12. Description of Audit",
       'number={13} label="Start Date & Time"', 'number={14} label="End Date & Time"',
       'number={15} label="Opening Meeting"', 'number={16} label="Closing Meeting"',
-      "17. Activity Details", "18. Audit Plan Circulation"];
+      "17. Activity Details"];
     const positions = ordered.map(text => source.indexOf(text));
     expect(positions.every(at => at >= 0)).toBe(true);
     expect(positions).toEqual([...positions].sort((a, b) => a - b));
+    expect(source).not.toContain("18. Audit Plan Circulation");
   });
   it("does not acknowledge stale offline selections and treats empty legacy data and reordered selections consistently", () => {
     expect(auditPlanReplayMatches({}, { auditMethods: [], auditCriteria: [] })).toBe(true);

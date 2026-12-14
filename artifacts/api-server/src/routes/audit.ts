@@ -2572,9 +2572,9 @@ async function normalizeAuditPlan(req: Request, data: AnyRow, schedule: AnyRow, 
   const circulationRoleIds = data.circulationRoleIds === undefined
     ? undefined : [...new Set(data.circulationRoleIds)] as string[];
   let circulationRoleNames: string[] | undefined;
-  if (circulationRoleIds !== undefined) {
-    if (!circulationRoleIds.length || circulationRoleIds.some(id => !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id))) {
-      throw new HttpError(422, "Select at least one active QMS Audit workspace role for Audit Plan Circulation");
+  if (circulationRoleIds !== undefined && circulationRoleIds.length) {
+    if (circulationRoleIds.some(id => !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id))) {
+      throw new HttpError(422, "Select active QMS Audit workspace roles for Audit Plan Circulation");
     }
     const roles = await db.select({ id: auditWorkspaceRoles.id, name: auditWorkspaceRoles.name })
       .from(auditWorkspaceRoles).where(and(
@@ -3293,16 +3293,16 @@ router.post("/plans/:id/send-for-audit", asyncHandler(async (req, res) => {
     )).orderBy(desc(audits.updatedAt)).limit(1);
     const workflowState = lockedPlan.workflowState.toLowerCase();
     if (existing && !["draft", "ready"].includes(workflowState)) return existing;
-    const roleIds = [...new Set(planMeta(lockedPlan).circulationRoleIds ?? [])];
-    if (!roleIds.length || roleIds.some(id => typeof id !== "string" || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id))) {
-      throw new HttpError(422, "Select and save Audit Plan Circulation roles in the Audit Plan before sending for audit.");
+    const roleIds = [...new Set((planMeta(lockedPlan).circulationRoleIds ?? []).filter(
+      (id): id is string => typeof id === "string" && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id),
+    ))];
+    if (roleIds.length) {
+      const selectedRoles = await tx.select({ id: auditWorkspaceRoles.id, name: auditWorkspaceRoles.name })
+        .from(auditWorkspaceRoles)
+        .where(and(active(auditWorkspaceRoles, organizationId), eq(auditWorkspaceRoles.status, "active"), inArray(auditWorkspaceRoles.id, roleIds)));
+      informedRoleIds = selectedRoles.map(role => role.id);
+      informedRoleNames = selectedRoles.map(role => role.name);
     }
-    const selectedRoles = await tx.select({ id: auditWorkspaceRoles.id, name: auditWorkspaceRoles.name })
-      .from(auditWorkspaceRoles)
-      .where(and(active(auditWorkspaceRoles, organizationId), eq(auditWorkspaceRoles.status, "active"), inArray(auditWorkspaceRoles.id, roleIds)));
-    if (selectedRoles.length !== roleIds.length) throw new HttpError(422, "One or more Audit Plan Circulation roles are no longer active. Update and save Audit Plan Circulation before sending.");
-    informedRoleIds = selectedRoles.map(role => role.id);
-    informedRoleNames = selectedRoles.map(role => role.name);
     if (existing) {
       if (["draft", "ready"].includes(workflowState)) {
         await tx.update(auditPlans).set({
