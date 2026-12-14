@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  applyChecklistFieldRules,
   applyLiveMasterQuestionStatuses,
   buildImportedChecklistItems,
   filterChecklistGroupsByAuditTypes,
@@ -92,5 +93,53 @@ describe("Audit Checklist Master import", () => {
     expect(hydrated.find(item => item.masterQuestionId === "q1")?.questionStatus).toBe("Active");
     expect(hydrated.find(item => item.masterQuestionId === "q4")?.questionStatus).toBe("Inactive");
     expect(hydrated.find(item => item.id === "manual-1")).toEqual(manualItem);
+  });
+
+  it("blocks edits to Description, Audit Findings, Risk Level, and Evidence when Yes/No/NA is NA while preserving existing values", () => {
+    const existing = {
+      id: "item-1",
+      yesNoNa: "NA",
+      description: "Prior notes",
+      auditFinding: "Minor NC",
+      riskLevel: "Medium",
+      evidenceIds: ["ev-1"],
+    };
+
+    const blocked = applyChecklistFieldRules(existing, { description: "Changed" });
+    expect(blocked.ok).toBe(false);
+
+    const blockedEvidence = applyChecklistFieldRules(existing, { evidenceIds: ["ev-1", "ev-2"] });
+    expect(blockedEvidence.ok).toBe(false);
+
+    const unlocked = applyChecklistFieldRules(existing, { yesNoNa: "Yes" });
+    expect(unlocked.ok).toBe(true);
+    if (unlocked.ok) {
+      expect(unlocked.next.yesNoNa).toBe("Yes");
+      expect(unlocked.next.description).toBe("Prior notes");
+      expect(unlocked.next.riskLevel).toBe("Medium");
+    }
+  });
+
+  it("clears Risk Level when Audit Findings is Not applicable or Good Practices", () => {
+    const existing = {
+      id: "item-2",
+      yesNoNa: "Yes",
+      auditFinding: "Major NC",
+      riskLevel: "High",
+    };
+
+    const notApplicable = applyChecklistFieldRules(existing, { auditFinding: "Not applicable" });
+    expect(notApplicable.ok).toBe(true);
+    if (notApplicable.ok) {
+      expect(notApplicable.next.auditFinding).toBe("Not applicable");
+      expect(notApplicable.next.riskLevel).toBeNull();
+    }
+
+    const goodPractice = applyChecklistFieldRules(existing, { auditFinding: "Good Practices", riskLevel: "Low" });
+    expect(goodPractice.ok).toBe(true);
+    if (goodPractice.ok) {
+      expect(goodPractice.next.auditFinding).toBe("Good Practices");
+      expect(goodPractice.next.riskLevel).toBeNull();
+    }
   });
 });

@@ -2327,7 +2327,13 @@ function Checklist({ auditId, initial = [], goodPracticeOnly = false, locked = f
   const [deleteTarget, setDeleteTarget] = useState<ChecklistItem | null>(null);
   const [draft, setDraft] = useState(empty);
   const [saving, setSaving] = useState(false);
-  const requiresRiskLevel = Boolean(editing || goodPracticeOnly);
+  const [pendingModalFindingChange, setPendingModalFindingChange] = useState<{
+    nextFinding: string;
+    previousRiskLevel: string;
+  } | null>(null);
+  const editingIsNaLocked = Boolean(editing && (editing as MasterChecklistItem).yesNoNa === "NA");
+  const isDraftRiskExempt = draft.auditFinding === "Not applicable" || draft.auditFinding === "Good Practices";
+  const requiresRiskLevel = Boolean(editing && !editingIsNaLocked && !isDraftRiskExempt);
   const evidenceInput = useRef<HTMLInputElement>(null);
   const completedUploads = useRef(new Map<string, string>());
   const qc = useQueryClient();
@@ -2406,9 +2412,12 @@ function Checklist({ auditId, initial = [], goodPracticeOnly = false, locked = f
         description: draft.description.trim(), auditFinding: goodPracticeOnly ? "Good Practices" as const : checklistFindings.find(value => value === draft.auditFinding),
         evidenceIds: [...new Set([...draft.evidenceIds, ...fileIds])],
       };
+      const resolvedRiskLevel = (isDraftRiskExempt && !editingIsNaLocked)
+        ? null
+        : (draft.riskLevel ? draft.riskLevel as "Low" | "Medium" | "High" : null);
       const saved = editing
-        ? await editItem.mutateAsync({ id: auditId, itemId: editing.id, data: { ...data, riskLevel: draft.riskLevel as "Low" | "Medium" | "High" } })
-        : await addItem.mutateAsync({ id: auditId, data: { ...data, riskLevel: draft.riskLevel ? draft.riskLevel as "Low" | "Medium" | "High" : null } });
+        ? await editItem.mutateAsync({ id: auditId, itemId: editing.id, data: { ...data, riskLevel: resolvedRiskLevel as "Low" | "Medium" | "High" } })
+        : await addItem.mutateAsync({ id: auditId, data: { ...data, riskLevel: resolvedRiskLevel } });
       qc.setQueryData(getGetAuditQueryKey(auditId), saved);
       void qc.invalidateQueries({ queryKey: getGetAuditQueryKey(auditId) });
       if (fileIds.length) void qc.invalidateQueries({ queryKey: ["/api/audit/evidence"] });
@@ -2522,20 +2531,30 @@ function Checklist({ auditId, initial = [], goodPracticeOnly = false, locked = f
           <div><Label htmlFor="checklist-clause">Clause *</Label><Input id="checklist-clause" value={draft.clause} onChange={event => update("clause", event.target.value)} placeholder="Enter audit clause"/></div>
           <div><Label>Audit Area *</Label><Select value={draft.auditArea} onValueChange={value => update("auditArea", value)} disabled={areas.isLoading || !!areas.error}><SelectTrigger><SelectValue placeholder="Select Audit Area"/></SelectTrigger><SelectContent>{areas.options.map(area => <SelectItem key={area.value} value={area.value}>{area.label}</SelectItem>)}</SelectContent></Select>{areas.error && <p className="mt-1 text-sm text-destructive">Unable to load Audit Area master data. <button type="button" className="underline" onClick={() => areas.refetch()}>Retry</button></p>}{!areas.isLoading && !areas.error && !areas.options.length && <p className="mt-1 text-sm text-muted-foreground">No active Audit Area values are configured in master data.</p>}</div>
           {!goodPracticeOnly && <div><Label htmlFor="checklist-question">Audit Question *</Label><Input id="checklist-question" value={draft.question} onChange={event => update("question", event.target.value)} placeholder="Enter the audit question"/></div>}
-          <div><Label htmlFor="checklist-description">Description</Label><Textarea id="checklist-description" rows={4} value={draft.description} onChange={event => update("description", event.target.value)} placeholder="Description or findings"/></div>
-          <div><Label>Audit Findings</Label>{goodPracticeOnly ? <p className="mt-1 text-sm">Good Practices</p> : <><Select value={draft.auditFinding} onValueChange={value => update("auditFinding", value)}><SelectTrigger><SelectValue placeholder="Select a finding (optional)"/></SelectTrigger><SelectContent>{findings.map(value => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent></Select>{draft.auditFinding && <button type="button" className="mt-1 text-xs text-muted-foreground underline" onClick={() => update("auditFinding", "")}>Clear selection</button>}</>}</div>
-          <div><Label htmlFor="checklist-risk-level">Risk Level{requiresRiskLevel ? " *" : ""}</Label><Select value={draft.riskLevel || undefined} onValueChange={value => update("riskLevel", value)}><SelectTrigger id="checklist-risk-level" data-testid="select-checklist-risk-level" aria-required={requiresRiskLevel}><SelectValue placeholder="Select risk level"/></SelectTrigger><SelectContent>{["Low", "Medium", "High"].map(value => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent></Select></div>
+          <div><Label htmlFor="checklist-description">Description</Label><Textarea id="checklist-description" rows={4} value={draft.description} disabled={editingIsNaLocked} onChange={event => update("description", event.target.value)} placeholder="Description or findings"/></div>
+          <div><Label>Audit Findings</Label>{goodPracticeOnly ? <p className="mt-1 text-sm">Good Practices</p> : <><Select value={draft.auditFinding} disabled={editingIsNaLocked} onValueChange={value => {
+            if (value === "Not applicable" || value === "Good Practices") {
+              if (draft.riskLevel) {
+                setPendingModalFindingChange({ nextFinding: value, previousRiskLevel: draft.riskLevel });
+                return;
+              }
+              setDraft(current => ({ ...current, auditFinding: value, riskLevel: "" }));
+              return;
+            }
+            update("auditFinding", value);
+          }}><SelectTrigger><SelectValue placeholder="Select a finding (optional)"/></SelectTrigger><SelectContent>{findings.map(value => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent></Select>{draft.auditFinding && !editingIsNaLocked && <button type="button" className="mt-1 text-xs text-muted-foreground underline" onClick={() => update("auditFinding", "")}>Clear selection</button>}</>}</div>
+          <div><Label htmlFor="checklist-risk-level">Risk Level{requiresRiskLevel ? " *" : ""}</Label><Select value={isDraftRiskExempt && !editingIsNaLocked ? "" : (draft.riskLevel || "")} disabled={editingIsNaLocked || isDraftRiskExempt} onValueChange={value => update("riskLevel", value)}><SelectTrigger id="checklist-risk-level" data-testid="select-checklist-risk-level" aria-required={requiresRiskLevel}><SelectValue placeholder={isDraftRiskExempt && !editingIsNaLocked ? "" : "Select risk level"}/></SelectTrigger><SelectContent>{["Low", "Medium", "High"].map(value => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent></Select></div>
           <div className="space-y-2">
             <Label htmlFor="checklist-evidence">Evidence (optional — attach to this item)</Label>
             {draft.evidenceIds.map(id => <div key={id} className="flex items-center justify-between gap-2 text-sm">
               <span className="min-w-0 break-all">{filesById.get(id)?.fileName ?? "Attached file"}</span>
-              <Button type="button" size="sm" variant="outline" className="shrink-0 text-destructive" disabled={saving}
+              <Button type="button" size="sm" variant="outline" className="shrink-0 text-destructive" disabled={saving || editingIsNaLocked}
                 aria-label={`Remove attached evidence ${filesById.get(id)?.fileName ?? id}`}
                 onClick={() => setDraft(current => ({ ...current, evidenceIds: current.evidenceIds.filter(value => value !== id) }))}>
                 <XCircle className="mr-2 size-3"/>Remove
               </Button>
             </div>)}
-            <Input ref={evidenceInput} id="checklist-evidence" type="file" multiple disabled={saving}
+            <Input ref={evidenceInput} id="checklist-evidence" type="file" multiple disabled={saving || editingIsNaLocked}
               accept="image/*,.xlsx,.xls,.doc,.docx,.pdf,.ppt,.pptx"
               onChange={event => {
                 const files = Array.from(event.target.files ?? []);
@@ -2555,6 +2574,25 @@ function Checklist({ auditId, initial = [], goodPracticeOnly = false, locked = f
           </div>
         </div>
         <DialogFooter><Button variant="outline" disabled={saving} onClick={reset}>Cancel</Button><Button disabled={readOnly || saving || areas.isLoading || !!areas.error} onClick={save}>{saving ? "Saving…" : editing ? "Save Changes" : "Save"}</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
+    <Dialog open={Boolean(pendingModalFindingChange)} onOpenChange={value => { if (!value) setPendingModalFindingChange(null); }}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Confirm Audit Findings Change</DialogTitle>
+          <DialogDescription>
+            Changing Audit Findings to &ldquo;{pendingModalFindingChange?.nextFinding}&rdquo; will clear the current Risk Level ({pendingModalFindingChange?.previousRiskLevel}) and disable the Risk Level field. Do you want to accept this change?
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={() => setPendingModalFindingChange(null)}>Cancel</Button>
+          <Button type="button" onClick={() => {
+            if (!pendingModalFindingChange) return;
+            const { nextFinding } = pendingModalFindingChange;
+            setPendingModalFindingChange(null);
+            setDraft(current => ({ ...current, auditFinding: nextFinding, riskLevel: "" }));
+          }}>Accept</Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   </>;

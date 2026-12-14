@@ -4,10 +4,12 @@ import { auditExecutionSummaries } from "../lib/audit-execution-summary";
 import { auditPlanProjectManager } from "../lib/audit-plan-project-manager";
 import { auditFindingRegisterRows } from "../lib/audit-finding-register";
 import {
+  applyChecklistFieldRules,
   applyLiveMasterQuestionStatuses,
   buildImportedChecklistItems,
   CHECKLIST_YES_NO_NA_VALUES,
   filterChecklistGroupsByAuditTypes,
+  isRiskExemptAuditFinding,
   normalizeAuditTypes,
 } from "../lib/audit-checklist-master-import";
 import { roleDepartments, validateRoleDepartments } from "../lib/role-departments";
@@ -4016,7 +4018,9 @@ async function checklistEvidenceIds(organizationId: string, auditId: string, ids
 const checklistItemValues = (data: AnyRow, evidenceIds: string[]) => ({
   clause: data.clause.trim(), auditArea: data.auditArea.trim(), question: data.question?.trim() ?? "",
   description: data.description?.trim() || null, auditFinding: data.auditFinding || null, evidenceIds,
-  ...(data.riskLevel !== undefined ? { riskLevel: data.riskLevel } : {}),
+  ...(isRiskExemptAuditFinding(data.auditFinding)
+    ? { riskLevel: null }
+    : data.riskLevel !== undefined ? { riskLevel: data.riskLevel } : {}),
 });
 
 router.post("/audits/:id/checklist/items", asyncHandler(async (req, res) => {
@@ -4048,8 +4052,12 @@ router.post("/audits/:id/checklist/items", asyncHandler(async (req, res) => {
   res.status(201).json(auditDto(await withLiveChecklistStatuses(organizationId, row)));
 }));
 
+const EditChecklistItemFlexibleBody = Api.EditAuditChecklistItemBody.extend({
+  riskLevel: Api.CreateAuditChecklistItemBody.shape.riskLevel.optional(),
+});
+
 router.put("/audits/:id/checklist/items/:itemId", asyncHandler(async (req, res) => {
-  const data = body<AnyRow>(Api.EditAuditChecklistItemBody, req);
+  const data = body<AnyRow>(EditChecklistItemFlexibleBody, req);
   const organizationId = actor(req).organizationId;
   const auditId = String(req.params.id);
   const itemId = String(req.params.itemId);
@@ -4078,8 +4086,9 @@ router.put("/audits/:id/checklist/items/:itemId", asyncHandler(async (req, res) 
         : CHECKLIST_YES_NO_NA_VALUES.includes(rawYesNoNa as (typeof CHECKLIST_YES_NO_NA_VALUES)[number])
           ? { yesNoNa: rawYesNoNa }
           : (() => { throw new HttpError(422, "Yes/No/NA must be Yes, No, or NA"); })();
-    const updated = checklist.map(item => item.id === itemId
-      ? { ...item, ...checklistItemValues(data, evidenceIds), ...yesNoNaPatch } : item);
+    const ruleResult = applyChecklistFieldRules(previous, { ...checklistItemValues(data, evidenceIds), ...yesNoNaPatch });
+    if (!ruleResult.ok) throw new HttpError(422, ruleResult.message);
+    const updated = checklist.map(item => item.id === itemId ? ruleResult.next : item);
     const [row] = await tx.update(audits).set({ checklistState: updated as any,
       status: await checklistSignatureStatus(tx as unknown as typeof db, organizationId, before, updated, actor(req).id),
       updatedAt: new Date() }).where(eq(audits.id, auditId)).returning();
@@ -4348,9 +4357,9 @@ router.patch("/audits/:id/checklist/items/:itemId/inline", asyncHandler(async (r
       evidencePatch = { evidenceIds: submittedIds };
     }
 
-    const updated = checklist.map(item => item.id === itemId
-      ? { ...item, ...patch, ...evidencePatch }
-      : item);
+    const ruleResult = applyChecklistFieldRules(previous, { ...patch, ...evidencePatch });
+    if (!ruleResult.ok) throw new HttpError(422, ruleResult.message);
+    const updated = checklist.map(item => item.id === itemId ? ruleResult.next : item);
     const [row] = await tx.update(audits).set({
       checklistState: updated as any,
       status: await checklistSignatureStatus(tx as unknown as typeof db, organizationId, before, updated, actor(req).id),

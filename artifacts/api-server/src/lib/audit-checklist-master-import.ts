@@ -32,6 +32,46 @@ export type MatchedChecklistGroup = {
 
 export const CHECKLIST_YES_NO_NA_VALUES = ["Yes", "No", "NA"] as const;
 export type ChecklistYesNoNa = (typeof CHECKLIST_YES_NO_NA_VALUES)[number];
+export const RISK_EXEMPT_AUDIT_FINDINGS = new Set(["Not applicable", "Good Practices"]);
+
+export function isRiskExemptAuditFinding(finding?: string | null): boolean {
+  return typeof finding === "string" && RISK_EXEMPT_AUDIT_FINDINGS.has(finding.trim());
+}
+
+export function applyChecklistFieldRules(
+  previous: Record<string, any>,
+  patch: Record<string, any>,
+): { ok: true; next: Record<string, any> } | { ok: false; message: string } {
+  const prevYesNoNa = previous.yesNoNa ?? null;
+  const nextYesNoNa = patch.yesNoNa !== undefined ? patch.yesNoNa : prevYesNoNa;
+
+  const sameString = (a: unknown, b: unknown) => (String(a ?? "").trim() || null) === (String(b ?? "").trim() || null);
+  const sameEvidence = (a: unknown, b: unknown) => {
+    const arrA = Array.isArray(a) ? a.map(String) : [];
+    const arrB = Array.isArray(b) ? b.map(String) : [];
+    return arrA.length === arrB.length && arrA.every((value, index) => value === arrB[index]);
+  };
+
+  if (prevYesNoNa === "NA" && nextYesNoNa === "NA") {
+    const modifiedLockedField =
+      (patch.description !== undefined && !sameString(patch.description, previous.description ?? previous.notes)) ||
+      (patch.auditFinding !== undefined && !sameString(patch.auditFinding, previous.auditFinding)) ||
+      (patch.riskLevel !== undefined && !sameString(patch.riskLevel, previous.riskLevel)) ||
+      (patch.evidenceIds !== undefined && !sameEvidence(patch.evidenceIds, previous.evidenceIds));
+    if (modifiedLockedField) {
+      return {
+        ok: false,
+        message: "Description, Audit Findings, Risk Level, and Evidence cannot be modified when Yes/No/NA is NA",
+      };
+    }
+  }
+
+  const next: Record<string, any> = { ...previous, ...patch };
+  if (nextYesNoNa !== "NA" && isRiskExemptAuditFinding(next.auditFinding)) {
+    next.riskLevel = null;
+  }
+  return { ok: true, next };
+}
 
 const compareNatural = (a: string, b: string) =>
   a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });

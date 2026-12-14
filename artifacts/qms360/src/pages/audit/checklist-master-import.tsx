@@ -53,6 +53,7 @@ type ImportMasterResponse = {
 
 const YES_NO_NA_OPTIONS = ["Yes", "No", "NA"] as const;
 const RISK_LEVEL_OPTIONS = ["Low", "Medium", "High"] as const;
+const RISK_EXEMPT_FINDINGS = new Set(["Not applicable", "Good Practices"]);
 const CLEAR_VALUE = "__clear__";
 
 const compareNatural = (a: string, b: string) =>
@@ -253,6 +254,10 @@ function MasterGroupRow({
   const [description, setDescription] = useState(item.description ?? item.notes ?? "");
   const [savingField, setSavingField] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [pendingFindingChange, setPendingFindingChange] = useState<{
+    nextFinding: string;
+    previousRiskLevel: string;
+  } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const intent = useCreateAuditEvidenceIntent();
   const confirm = useConfirmAuditEvidence();
@@ -260,6 +265,11 @@ function MasterGroupRow({
   useEffect(() => {
     setDescription(item.description ?? item.notes ?? "");
   }, [item.description, item.notes]);
+
+  const isNaLocked = item.yesNoNa === "NA";
+  const currentFinding = item.auditFinding || (checklistFindings.find(v => v === item.result) ?? "");
+  const isRiskExempt = RISK_EXEMPT_FINDINGS.has(currentFinding);
+  const displayedRiskLevel = isRiskExempt && !isNaLocked ? "" : (item.riskLevel ?? "");
 
   const patchInline = async (patch: Record<string, unknown>) => {
     if (readOnly) return;
@@ -282,8 +292,22 @@ function MasterGroupRow({
     }
   };
 
+  const handleFindingChange = (value: string) => {
+    if (readOnly || savingField || isNaLocked) return;
+    const nextFinding = value === CLEAR_VALUE ? null : value;
+    if (nextFinding && RISK_EXEMPT_FINDINGS.has(nextFinding)) {
+      if (item.riskLevel) {
+        setPendingFindingChange({ nextFinding, previousRiskLevel: item.riskLevel });
+        return;
+      }
+      void patchInline({ auditFinding: nextFinding, riskLevel: null });
+      return;
+    }
+    void patchInline({ auditFinding: nextFinding });
+  };
+
   const handleUploadEvidence = async (files: File[]) => {
-    if (!files.length || readOnly || uploading) return;
+    if (!files.length || readOnly || uploading || isNaLocked) return;
     setUploading(true);
     try {
       const uploadedIds: string[] = [];
@@ -317,14 +341,13 @@ function MasterGroupRow({
   };
 
   const handleRemoveEvidence = async (evidenceId: string) => {
-    if (readOnly || savingField) return;
+    if (readOnly || savingField || isNaLocked) return;
     const nextIds = (item.evidenceIds ?? []).filter(id => id !== evidenceId);
     await patchInline({ evidenceIds: nextIds });
   };
 
-  const currentFinding = item.auditFinding || (checklistFindings.find(v => v === item.result) ?? "");
-
   return (
+    <>
     <TableRow>
       <TableCell className="align-top font-medium tabular-nums">{srNo}</TableCell>
       <TableCell className="align-top whitespace-nowrap">{item.questionNumber || "—"}</TableCell>
@@ -359,10 +382,11 @@ function MasterGroupRow({
           rows={2}
           className="min-h-[60px] text-xs"
           value={description}
-          disabled={readOnly || savingField}
+          disabled={readOnly || savingField || isNaLocked}
           placeholder="Enter description"
           onChange={event => setDescription(event.target.value)}
           onBlur={() => {
+            if (isNaLocked) return;
             const saved = (item.description ?? item.notes ?? "").trim();
             if (description.trim() !== saved) void patchInline({ description });
           }}
@@ -371,8 +395,8 @@ function MasterGroupRow({
       <TableCell className="min-w-40 align-top">
         <Select
           value={currentFinding}
-          disabled={readOnly || savingField}
-          onValueChange={value => void patchInline({ auditFinding: value === CLEAR_VALUE ? null : value })}
+          disabled={readOnly || savingField || isNaLocked}
+          onValueChange={handleFindingChange}
         >
           <SelectTrigger className="h-8 text-xs">
             <SelectValue placeholder="Select finding" />
@@ -387,15 +411,15 @@ function MasterGroupRow({
       </TableCell>
       <TableCell className="min-w-32 align-top">
         <Select
-          value={item.riskLevel ?? ""}
-          disabled={readOnly || savingField}
+          value={displayedRiskLevel}
+          disabled={readOnly || savingField || isNaLocked || isRiskExempt}
           onValueChange={value => void patchInline({ riskLevel: value === CLEAR_VALUE ? null : value })}
         >
           <SelectTrigger className="h-8 text-xs">
-            <SelectValue placeholder="Select risk" />
+            <SelectValue placeholder={isRiskExempt && !isNaLocked ? "" : "Select risk"} />
           </SelectTrigger>
           <SelectContent>
-            {item.riskLevel && <SelectItem value={CLEAR_VALUE}>Clear</SelectItem>}
+            {displayedRiskLevel && <SelectItem value={CLEAR_VALUE}>Clear</SelectItem>}
             {RISK_LEVEL_OPTIONS.map(level => (
               <SelectItem key={level} value={level}>{level}</SelectItem>
             ))}
@@ -419,7 +443,7 @@ function MasterGroupRow({
                 ) : (
                   <span className="truncate text-muted-foreground">File unavailable</span>
                 )}
-                {!readOnly && (
+                {!readOnly && !isNaLocked && (
                   <button
                     type="button"
                     className="shrink-0 text-destructive hover:opacity-80"
@@ -438,6 +462,7 @@ function MasterGroupRow({
                 ref={fileInputRef}
                 type="file"
                 multiple
+                disabled={isNaLocked}
                 className="hidden"
                 accept="image/*,.xlsx,.xls,.doc,.docx,.pdf,.ppt,.pptx"
                 onChange={event => {
@@ -450,7 +475,7 @@ function MasterGroupRow({
                 size="sm"
                 variant="outline"
                 className="h-7 px-2 text-xs"
-                disabled={uploading || savingField}
+                disabled={uploading || savingField || isNaLocked}
                 onClick={() => fileInputRef.current?.click()}
               >
                 <Paperclip className="mr-1 size-3" />
@@ -479,6 +504,39 @@ function MasterGroupRow({
         </div>
       </TableCell>
     </TableRow>
+    <Dialog open={Boolean(pendingFindingChange)} onOpenChange={open => { if (!open && !savingField) setPendingFindingChange(null); }}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Confirm Audit Findings Change</DialogTitle>
+          <DialogDescription>
+            Changing Audit Findings to &ldquo;{pendingFindingChange?.nextFinding}&rdquo; will clear the current Risk Level ({pendingFindingChange?.previousRiskLevel}) and disable the Risk Level field. Do you want to accept this change?
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={savingField}
+            onClick={() => setPendingFindingChange(null)}
+          >
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            disabled={savingField}
+            onClick={() => {
+              if (!pendingFindingChange) return;
+              const { nextFinding } = pendingFindingChange;
+              setPendingFindingChange(null);
+              void patchInline({ auditFinding: nextFinding, riskLevel: null });
+            }}
+          >
+            Accept
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+    </>
   );
 }
 
