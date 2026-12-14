@@ -720,9 +720,6 @@ export function ScheduleForm({ initial, onClose, parentId, parentRange }: { init
   const create = useCreateAuditSchedule(); const update = useUpdateAuditSchedule();
   const auditTypes = useLov("audit_types");
   const auditCategories = useLov("audit_categories");
-  const processOwners = useListAuditProcessProductOwners();
-  const processOwnerOptions = [...new Map((processOwners.data ?? []).map(user => [user.fullName, user])).values()]
-    .map(user => ({ value: user.fullName, label: auditUserLabel(user.fullName, user.email) }));
   const departments = useLov("departments");
   const projects = useListPlatformProjects({ page: 1, limit: 200 });
   const projectRows = projects.data?.items ?? [];
@@ -743,6 +740,28 @@ export function ScheduleForm({ initial, onClose, parentId, parentRange }: { init
   const selectedProjectId = form.projectIds?.[0]
     ?? projectRows.find(project => project.name === form.departmentProject)?.id
     ?? "";
+  const ownerScopeKey = isProcessAudit
+    ? (form.departmentProject?.trim() ? `department:${form.departmentProject.trim()}` : "")
+    : (selectedProjectId ? `project:${selectedProjectId}` : "");
+  const processOwners = useQuery<Array<{ id: string; fullName: string; email?: string | null; designation?: string | null }>>({
+    queryKey: ["/api/audit/process-product-owners", ownerScopeKey],
+    queryFn: () => {
+      const params = new URLSearchParams();
+      if (isProcessAudit && form.departmentProject?.trim()) params.set("department", form.departmentProject.trim());
+      else if (!isProcessAudit && selectedProjectId) params.set("projectId", selectedProjectId);
+      return customFetch(`/api/audit/process-product-owners?${params.toString()}`, { method: "GET" });
+    },
+    enabled: Boolean(ownerScopeKey),
+  });
+  const processOwnerOptions = [...new Map((processOwners.data ?? []).map(user => [user.fullName, user])).values()]
+    .map(user => ({ value: user.fullName, label: auditUserLabel(user.fullName, user.email) }));
+  useEffect(() => {
+    if (!ownerScopeKey || !processOwners.data || !form.processProductOwner) return;
+    if (initial?.processProductOwner && form.processProductOwner === initial.processProductOwner) return;
+    if (!processOwners.data.some(user => user.fullName === form.processProductOwner)) {
+      setForm(current => ({ ...current, processProductOwner: "" }));
+    }
+  }, [ownerScopeKey, processOwners.data, form.processProductOwner, initial?.processProductOwner]);
   useEffect(() => {
     if (isProcessAudit || !projectRows.length) return;
     const selected = form.projectIds?.[0]
@@ -899,7 +918,7 @@ export function ScheduleForm({ initial, onClose, parentId, parentRange }: { init
     </div>
     <div id="schedule-location"><Label>4. Location</Label><Input value={form.location ?? ""} disabled={ro("location")} onChange={e => field("location", e.target.value)} placeholder="Optional"/></div>
     <div id="schedule-title"><Label>5. Audit Title *</Label><Input aria-invalid={!!errors.title} className={invalid("title")} value={form.title} disabled={ro("title")} onChange={e => field("title", e.target.value)}/>{error("title")}</div>
-    <div id="schedule-processProductOwner"><Label>6. Process / Product Owner *</Label><Select value={form.processProductOwner ?? ""} disabled={processOwners.isLoading || !!processOwners.error || ro("processProductOwner")} onValueChange={v => field("processProductOwner", v)}><SelectTrigger aria-invalid={!!errors.processProductOwner} className={invalid("processProductOwner")}><SelectValue placeholder="Select owner"/></SelectTrigger><SelectContent>{withLegacyOption(processOwnerOptions, initial?.processProductOwner === form.processProductOwner ? form.processProductOwner : "").map(x => <SelectItem key={x.value} value={x.value}>{x.label}</SelectItem>)}</SelectContent></Select>{error("processProductOwner")}{processOwners.error && <p className="mt-1 text-xs text-destructive">Unable to load eligible owners. <button type="button" className="underline" onClick={() => processOwners.refetch()}>Retry</button></p>}{!processOwners.isLoading && !processOwners.error && !processOwnerOptions.length && <p className="mt-1 text-xs text-muted-foreground">Assign an active Audit user the Product / Process Owner authorization to select an owner.</p>}</div>
+    <div id="schedule-processProductOwner"><Label>6. Process / Product Owner *</Label><Select value={form.processProductOwner ?? ""} disabled={!ownerScopeKey || processOwners.isLoading || !!processOwners.error || ro("processProductOwner")} onValueChange={v => field("processProductOwner", v)}><SelectTrigger aria-invalid={!!errors.processProductOwner} className={invalid("processProductOwner")}><SelectValue placeholder={!ownerScopeKey ? (isProcessAudit ? "Select a department first" : "Select a project first") : "Select owner"}/></SelectTrigger><SelectContent>{withLegacyOption(processOwnerOptions, initial?.processProductOwner === form.processProductOwner ? form.processProductOwner : "").map(x => <SelectItem key={x.value} value={x.value}>{x.label}</SelectItem>)}</SelectContent></Select>{error("processProductOwner")}{processOwners.error && <p className="mt-1 text-xs text-destructive">Unable to load eligible owners. <button type="button" className="underline" onClick={() => processOwners.refetch()}>Retry</button></p>}{ownerScopeKey && !processOwners.isLoading && !processOwners.error && !processOwnerOptions.length && <p className="mt-1 text-xs text-muted-foreground">No active Audit user with Product / Process Owner authorization is linked to this {isProcessAudit ? "department" : "project"} or organization-wide.</p>}</div>
      <div className="grid grid-cols-2 gap-3"><div id="schedule-plannedStartDate"><Label>7. From Date *</Label><Input aria-invalid={!!errors.plannedStartDate} className={invalid("plannedStartDate")} type="date" min={parentRange?.fromDate} max={parentRange?.toDate} value={form.plannedStartDate.slice(0,10)} disabled={ro("plannedStartDate")} onChange={e => field("plannedStartDate", e.target.value)}/>{error("plannedStartDate")}</div><div id="schedule-plannedEndDate"><Label>To Date *</Label><Input aria-invalid={!!errors.plannedEndDate} className={invalid("plannedEndDate")} type="date" min={parentRange?.fromDate} max={parentRange?.toDate} value={form.plannedEndDate.slice(0,10)} disabled={ro("plannedEndDate")} onChange={e => field("plannedEndDate", e.target.value)}/>{error("plannedEndDate")}</div></div>
     <div><Label>8. QA/QC Reference *</Label><Input readOnly value={form.qaqcReference ?? ""} placeholder="Assigned when Audit Schedule is submitted"/></div>
     <div><Label>9. Audit Number / Site Visit No. *</Label><Input readOnly value={form.auditNumber ?? ""} placeholder="Assigned when this audit is saved"/></div>

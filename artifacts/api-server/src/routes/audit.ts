@@ -13,7 +13,7 @@ import {
   normalizeAuditTypes,
 } from "../lib/audit-checklist-master-import";
 import { roleDepartments, validateRoleDepartments } from "../lib/role-departments";
-import { auditeeAssignmentMatches, auditPlanAuditeeSelectionError, participantAssignmentMatches, processTeamAssignmentMatches, type ParticipantContext } from "../lib/audit-participant-scope";
+import { auditeeAssignmentMatches, auditPlanAuditeeSelectionError, participantAssignmentMatches, processOwnerAssignmentMatches, processTeamAssignmentMatches, type ParticipantContext } from "../lib/audit-participant-scope";
 import { standardAuditCategories } from "../lib/audit-category-rule";
 import { auditDepartmentId, processDepartmentAllowed, intersectAuditScopes } from "../lib/audit-department-scope";
 import { visibleAdminUsers, searchAdminUsers } from "../lib/admin-user-discovery";
@@ -653,9 +653,22 @@ const isMatchingScheduleCreate = (row: AnyRow, values: ReturnType<typeof schedul
 /** Validate schedule fields against audit-scope master data; blank values are allowed (field controls govern requiredness). */
 async function assertScheduleLovs(organizationId: string, data: AnyRow, legacy?: ScheduleMeta) {
   const ownerName = typeof data.processProductOwner === "string" ? data.processProductOwner.trim() : "";
-  if (ownerName && ownerName !== legacy?.processProductOwner?.trim() &&
-    !(await auditUsersWithMarker(organizationId, "product_process_owner")).some(user => user.fullName === ownerName)) {
-    throw new HttpError(422, "Select an active Audit user with Product / Process Owner authorization");
+  if (ownerName && ownerName !== legacy?.processProductOwner?.trim()) {
+    const ctx = await participantContext(organizationId, data);
+    const hasScopeTarget = ctx.process ? Boolean(ctx.departmentId) : ctx.projectIds.length > 0;
+    const eligibleOwners = await auditUsersWithMarker(
+      organizationId,
+      "product_process_owner",
+      hasScopeTarget ? ctx : undefined,
+    );
+    if (!eligibleOwners.some(user => user.fullName === ownerName)) {
+      throw new HttpError(
+        422,
+        hasScopeTarget
+          ? "Select an active Audit user with Product / Process Owner authorization linked to this project/department or organization-wide"
+          : "Select an active Audit user with Product / Process Owner authorization",
+      );
+    }
   }
   data.processProductOwner = ownerName;
   const checks: Array<[string, unknown, string | null | undefined]> = [];
@@ -1219,7 +1232,8 @@ async function auditUsersWithMarker(organizationId: string, permissionKey: "audi
     ))
     .where(and(eq(users.organizationId, organizationId), eq(users.accessStatus, "active"), isNull(users.deletedAt)))
     .orderBy(asc(users.fullName));
-  return [...new Map(rows.filter(row => !context || participantAssignmentMatches(row, context))
+  const matcher = permissionKey === "product_process_owner" ? processOwnerAssignmentMatches : participantAssignmentMatches;
+  return [...new Map(rows.filter(row => !context || matcher(row, context))
     .map(({ projectIds, businessUnitIds, departmentIds, ...row }) => [row.id, row] as const)).values()];
 }
 
@@ -1260,7 +1274,19 @@ router.get("/team-leads", requirePermission("audit", "schedules", "select"), asy
   res.json(await auditTeamLeadUsers(actor(req).organizationId));
 }));
 router.get("/process-product-owners", requirePermission("audit", "schedules", "select"), asyncHandler(async (req, res) => {
-  res.json(await auditUsersWithMarker(actor(req).organizationId, "product_process_owner"));
+  const organizationId = actor(req).organizationId;
+  const projectId = typeof req.query.projectId === "string" ? req.query.projectId.trim() : "";
+  const department = typeof req.query.department === "string" ? req.query.department.trim() : "";
+  if (projectId) {
+    res.json(await auditUsersWithMarker(organizationId, "product_process_owner", { projectIds: [projectId] }));
+    return;
+  }
+  if (department) {
+    const departmentId = auditDepartmentId(department, await roleDepartments(organizationId));
+    res.json(departmentId ? await auditUsersWithMarker(organizationId, "product_process_owner", { projectIds: [], process: true, departmentId }) : []);
+    return;
+  }
+  res.json(await auditUsersWithMarker(organizationId, "product_process_owner"));
 }));
 router.get("/programmes", asyncHandler(async (req, res) => {
   const { page, limit } = pagination(req);
