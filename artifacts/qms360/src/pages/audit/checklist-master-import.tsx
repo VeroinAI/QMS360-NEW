@@ -252,7 +252,7 @@ function MasterGroupRow({
       <TableCell className="align-top whitespace-nowrap">{item.clause || "—"}</TableCell>
       <TableCell className="align-top">{areaLabel || "—"}</TableCell>
       <TableCell className="align-top">{item.section || "—"}</TableCell>
-      <TableCell className="min-w-64 whitespace-normal align-top">{item.question}</TableCell>
+      <TableCell className="min-w-64 whitespace-pre-wrap align-top">{item.question}</TableCell>
       <TableCell className="align-top">
         <Badge variant={(item.questionStatus || "Active").toLowerCase() === "active" ? "outline" : "secondary"}>
           {item.questionStatus || "Active"}
