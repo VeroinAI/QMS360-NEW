@@ -4,6 +4,7 @@ import {
   applyLiveMasterQuestionStatuses,
   buildImportedChecklistItems,
   filterChecklistGroupsByAuditTypes,
+  syncChecklistFindingDate,
   type MasterChecklistGroupRow,
   type MasterChecklistQuestionRow,
 } from "./audit-checklist-master-import";
@@ -170,5 +171,26 @@ describe("Audit Checklist Master import", () => {
       riskLevel: null,
     });
     expect(noFindingNoRisk.ok).toBe(true);
+  });
+
+  it("automatically sets, updates, preserves, and clears Finding Date based on Audit Findings changes", () => {
+    const initial = { id: "item-1", auditFinding: null, findingDate: null };
+
+    // Set to Minor NC on 2026-12-11 -> Finding Date becomes 2026-12-11
+    const minor = syncChecklistFindingDate(initial, { ...initial, auditFinding: "Minor NC" }, "2026-12-11");
+    expect(minor.findingDate).toBe("2026-12-11");
+
+    // Edit description without changing Audit Finding on 2026-12-12 -> Finding Date preserved
+    const sameFinding = syncChecklistFindingDate(minor, { ...minor, description: "Updated notes" }, "2026-12-12");
+    expect(sameFinding.findingDate).toBe("2026-12-11");
+
+    // Change Audit Finding to Major NC on 2026-12-12 -> Finding Date updates to 2026-12-12
+    const major = syncChecklistFindingDate(minor, { ...minor, auditFinding: "Major NC" }, "2026-12-12");
+    expect(major.findingDate).toBe("2026-12-12");
+
+    // Change to Not applicable / Good Practices / blank -> Finding Date cleared to null
+    expect(syncChecklistFindingDate(major, { ...major, auditFinding: "Not applicable" }, "2026-12-13").findingDate).toBeNull();
+    expect(syncChecklistFindingDate(major, { ...major, auditFinding: "Good Practices" }, "2026-12-13").findingDate).toBeNull();
+    expect(syncChecklistFindingDate(major, { ...major, auditFinding: null }, "2026-12-13").findingDate).toBeNull();
   });
 });

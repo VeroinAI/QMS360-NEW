@@ -38,6 +38,34 @@ export function isRiskExemptAuditFinding(finding?: string | null): boolean {
   return typeof finding === "string" && RISK_EXEMPT_AUDIT_FINDINGS.has(finding.trim());
 }
 
+export function isFindingsTabAuditFinding(finding?: string | null): boolean {
+  return typeof finding === "string" && Boolean(finding.trim()) && !isRiskExemptAuditFinding(finding);
+}
+
+/**
+ * Automatically maintains findingDate when a checklist item's Audit Findings changes:
+ * - Set or changed to a Findings-tab value (e.g. Minor NC, Major NC, Moderate NC, OFI): set to todayIso.
+ * - Changed to a non-Findings value (blank, Not applicable, Good Practices): clear to null.
+ * - Unchanged Findings-tab value: preserve existing findingDate.
+ */
+export function syncChecklistFindingDate(
+  previous: Record<string, any>,
+  next: Record<string, any>,
+  todayIso: string,
+): Record<string, any> {
+  const prevFinding = String(previous.auditFinding ?? previous.result ?? "").trim();
+  const nextFinding = String(next.auditFinding ?? next.result ?? "").trim();
+  if (!isFindingsTabAuditFinding(nextFinding)) {
+    return next.findingDate !== undefined && next.findingDate !== null
+      ? { ...next, findingDate: null }
+      : { ...next, findingDate: null };
+  }
+  if (nextFinding.toLowerCase() !== prevFinding.toLowerCase()) {
+    return { ...next, findingDate: todayIso };
+  }
+  return next;
+}
+
 export function applyChecklistFieldRules(
   previous: Record<string, any>,
   patch: Record<string, any>,

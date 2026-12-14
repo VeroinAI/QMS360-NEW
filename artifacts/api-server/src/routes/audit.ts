@@ -11,6 +11,7 @@ import {
   filterChecklistGroupsByAuditTypes,
   isRiskExemptAuditFinding,
   normalizeAuditTypes,
+  syncChecklistFindingDate,
 } from "../lib/audit-checklist-master-import";
 import { roleDepartments, validateRoleDepartments } from "../lib/role-departments";
 import { auditeeAssignmentMatches, auditPlanAuditeeSelectionError, participantAssignmentMatches, processOwnerAssignmentMatches, processTeamAssignmentMatches, type ParticipantContext } from "../lib/audit-participant-scope";
@@ -4070,6 +4071,45 @@ const extraChecklistFields = (req: Request) => {
   return patch;
 };
 
+async function currentOrganizationDay(database: typeof db, organizationId: string): Promise<string> {
+  const [settings] = await database.select({ timezone: organizationSettings.timezone })
+    .from(organizationSettings)
+    .where(eq(organizationSettings.organizationId, organizationId))
+    .limit(1);
+  return organizationLocalDay(new Date(), settings?.timezone || "Asia/Riyadh");
+}
+
+async function syncLinkedFindingDates(
+  tx: AnyRow,
+  organizationId: string,
+  auditId: string,
+  itemId: string,
+  nextItem: AnyRow,
+) {
+  const linked = await tx.select().from(auditFindings).where(and(
+    active(auditFindings, organizationId),
+    eq(auditFindings.auditId, auditId),
+  ));
+  for (const finding of linked.filter((f: AnyRow) => (f.evidence as AnyRow)?.sourceChecklistItemId === itemId)) {
+    await tx.update(auditFindings).set({
+      evidence: { ...(finding.evidence as AnyRow), findingDate: nextItem.findingDate ?? null },
+      updatedAt: new Date(),
+    }).where(eq(auditFindings.id, finding.id));
+    if (nextItem.findingDate) {
+      const cars = await tx.select().from(correctiveActionReports).where(and(
+        active(correctiveActionReports, organizationId),
+        eq(correctiveActionReports.auditFindingId, finding.id),
+      )).for("update");
+      for (const car of cars) {
+        await tx.update(correctiveActionReports).set({
+          dueDate: carDueDate(nextItem.auditFinding || nextItem.result, nextItem.findingDate, car.dueDate),
+          updatedAt: new Date(),
+        }).where(eq(correctiveActionReports.id, car.id));
+      }
+    }
+  }
+}
+
 router.post("/audits/:id/checklist/items", asyncHandler(async (req, res) => {
   const data = body<AnyRow>(Api.CreateAuditChecklistItemBody, req);
   const organizationId = actor(req).organizationId;
@@ -4081,6 +4121,7 @@ router.post("/audits/:id/checklist/items", asyncHandler(async (req, res) => {
   await assertLovValue(db, organizationId, "Audit Area", data.auditArea.trim());
   const evidenceIds = await checklistEvidenceIds(organizationId, auditId, data.evidenceIds ?? []);
   const extra = extraChecklistFields(req);
+  const todayIso = await currentOrganizationDay(db, organizationId);
   const { before, row } = await db.transaction(async tx => {
     const [before] = await tx.select().from(audits).where(and(
       active(audits, organizationId), eq(audits.id, auditId),
@@ -4090,7 +4131,7 @@ router.post("/audits/:id/checklist/items", asyncHandler(async (req, res) => {
     const checklist = Array.isArray(before.checklistState) ? before.checklistState : [];
     const ruleResult = applyChecklistFieldRules({}, { id: randomUUID(), ...checklistItemValues(data, evidenceIds), ...extra });
     if (!ruleResult.ok) throw new HttpError(422, ruleResult.message);
-    const item = ruleResult.next;
+    const item = syncChecklistFindingDate({}, ruleResult.next, todayIso);
     const [row] = await tx.update(audits).set({
       checklistState: [...checklist, item] as any,
       status: await checklistSignatureStatus(tx as unknown as typeof db, organizationId, before, [...checklist, item], actor(req).id),
@@ -4131,7 +4172,12 @@ router.put("/audits/:id/checklist/items/:itemId", asyncHandler(async (req, res) 
     const extra = extraChecklistFields(req);
     const ruleResult = applyChecklistFieldRules(previous, { ...checklistItemValues(data, evidenceIds), ...extra });
     if (!ruleResult.ok) throw new HttpError(422, ruleResult.message);
-    const updated = checklist.map(item => item.id === itemId ? ruleResult.next : item);
+    const todayIso = await currentOrganizationDay(tx as unknown as typeof db, organizationId);
+    const nextItem = syncChecklistFindingDate(previous, ruleResult.next, todayIso);
+    if ((nextItem.findingDate ?? null) !== (previous.findingDate ?? null)) {
+      await syncLinkedFindingDates(tx, organizationId, auditId, itemId, nextItem);
+    }
+    const updated = checklist.map(item => item.id === itemId ? nextItem : item);
     const [row] = await tx.update(audits).set({ checklistState: updated as any,
       status: await checklistSignatureStatus(tx as unknown as typeof db, organizationId, before, updated, actor(req).id),
       updatedAt: new Date() }).where(eq(audits.id, auditId)).returning();
@@ -4402,7 +4448,12 @@ router.patch("/audits/:id/checklist/items/:itemId/inline", asyncHandler(async (r
 
     const ruleResult = applyChecklistFieldRules(previous, { ...patch, ...evidencePatch });
     if (!ruleResult.ok) throw new HttpError(422, ruleResult.message);
-    const updated = checklist.map(item => item.id === itemId ? ruleResult.next : item);
+    const todayIso = await currentOrganizationDay(tx as unknown as typeof db, organizationId);
+    const nextItem = syncChecklistFindingDate(previous, ruleResult.next, todayIso);
+    if ((nextItem.findingDate ?? null) !== (previous.findingDate ?? null)) {
+      await syncLinkedFindingDates(tx, organizationId, auditId, itemId, nextItem);
+    }
+    const updated = checklist.map(item => item.id === itemId ? nextItem : item);
     const [row] = await tx.update(audits).set({
       checklistState: updated as any,
       status: await checklistSignatureStatus(tx as unknown as typeof db, organizationId, before, updated, actor(req).id),
