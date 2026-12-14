@@ -39,7 +39,7 @@ describe("Audit Plan PDF mappings", () => {
     expect(report.activities.map(row => row.section)).toEqual(["Opening Meeting", "Quality Records"]);
     expect(activities.map(row => row.section)).toEqual(["opening_meeting", "quality_records"]);
     expect(report.activities[0].remarks).toBe(meta.activities[0].remarks);
-    expect(report.activities[0].auditee).toBe("Procurement Lead, Quality Manager");
+    expect(report.activities[0].auditee).toBe("Test Activity Owner");
   });
   it("resolves legacy single-activity keys and preserves historical free-text sections", () => {
     const labels = new Map([["opening_meeting", "Opening Meeting"]]);
@@ -63,31 +63,31 @@ describe("Audit Plan PDF mappings", () => {
     expect(unavailable.activities[0]?.plannedStart).toBe(NO_DATA);
     expect(unavailable.activities[0]?.plannedEnd).toBe(NO_DATA);
   });
-  it("resolves distinct lead, team, plan auditee roles, and activity Auditee Roles", () => {
+  it("resolves distinct lead, team, plan auditee roles, and activity Auditees for the Activity", () => {
     const report = data();
     expect(report.lead).toBe("Test Lead Auditor");
     expect(report.team).toBe("Test Team Member");
     expect(report.auditee).toBe("Project Team");
-    expect(report.activities[0]?.auditee).toBe("Procurement Lead, Quality Manager");
+    expect(report.activities[0]?.auditee).toBe("Test Activity Owner");
     expect(report.sheqReference).toBe("QAM-IA/26-007");
     expect(report.standards).toBe("ISO 9001:2015");
   });
-  it("prints named plan Auditees rather than historical roles for a user-based plan", () => {
+  it("prints named plan Auditees and activity Auditees for the Activity for a user-based plan", () => {
     const report = auditPlanReportData(plan, { ...meta, auditeeUserIds: ["auditee-1", "auditee-2"] }, schedule, project,
       new Map([...people, ["auditee-1", "Named Auditee One"], ["auditee-2", "Named Auditee Two"]]), roles, "UTC");
     expect(report.auditee).toBe("Named Auditee One, Named Auditee Two");
-    expect(report.activities[0]?.auditee).toBe("Procurement Lead, Quality Manager");
+    expect(report.activities[0]?.auditee).toBe("Test Activity Owner");
   });
-  it("uses each row's saved roles, not assigned people or the plan-level Auditee", () => {
+  it("uses each row's saved auditee user IDs (Auditees for the Activity), not roles or plan-level Auditee", () => {
     const report = auditPlanReportData(plan, { ...meta, activities: [
       { ...meta.activities[0], auditeeIds: ["owner", "team"] },
       { ...meta.activities[0], section: "Design", roleIds: ["quality"], auditeeIds: ["owner"] },
     ] }, schedule, project, people, roles, "UTC");
-    expect(report.activities.map(row => row.auditee)).toEqual(["Procurement Lead, Quality Manager", "Quality Manager"]);
+    expect(report.activities.map(row => row.auditee)).toEqual(["Test Activity Owner, Test Team Member", "Test Activity Owner"]);
     expect(report.auditee).toBe("Project Team");
   });
-  it.each([undefined, [], ["missing-role"]])("does not substitute user names when activity roles are unavailable (%s)", roleIds => {
-    const report = auditPlanReportData(plan, { ...meta, activities: [{ ...meta.activities[0], roleIds }] },
+  it.each([undefined, [], ["missing-user"]])("returns '-' when activity auditee user IDs are unavailable (%s)", auditeeIds => {
+    const report = auditPlanReportData(plan, { ...meta, activities: [{ ...meta.activities[0], auditeeId: undefined, auditeeIds }] },
       schedule, project, people, roles, "UTC");
     expect(report.activities[0]?.auditee).toBe(NO_DATA);
   });
@@ -147,7 +147,7 @@ describe("Audit Plan PDF mappings", () => {
     const multiple = auditPlanReportData(plan, { ...meta, activities: [...meta.activities, { section: "Design", remarks: "Design records", auditeeId: "team" }] }, schedule, project, people, roles, "UTC");
     expect(multiple.activities.map(r => r.section)).toEqual(["General Requirement", "Design"]);
     const legacy = auditPlanReportData(plan, { activitySection: "Legacy section", activityRemarks: "Legacy notes", activityAuditeeId: "owner" }, schedule, project, people, roles, "UTC");
-    expect(legacy.activities[0]).toMatchObject({ section: "Legacy section", remarks: "Legacy notes", auditee: NO_DATA });
+    expect(legacy.activities[0]).toMatchObject({ section: "Legacy section", remarks: "Legacy notes", auditee: "Test Activity Owner" });
   });
 });
 

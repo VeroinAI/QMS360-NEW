@@ -104,7 +104,10 @@ export function auditPlanReportData(plan: RecordData, meta: RecordData, schedule
     ],
     activities: datedActivities<RecordData>(activityRows, meta.activityDateTime).map((row: RecordData) => {
       const start = date(row.plannedStartDateTime, true), end = date(row.plannedEndDateTime, true);
-      return { section: mapped(activityLabels.get(row.section) || row.section), remarks: mapped(row.remarks), auditee: names(row.roleIds, roleNames),
+      const activityAuditeeIds = Array.isArray(row.auditeeIds) && row.auditeeIds.length
+        ? [...new Set(row.auditeeIds)]
+        : row.auditeeId ? [row.auditeeId] : [];
+      return { section: mapped(activityLabels.get(row.section) || row.section), remarks: mapped(row.remarks), auditee: names(activityAuditeeIds, userNames),
         plannedStart: start, plannedEnd: end, legacyDateTimeDerived: row.legacyDateTimeDerived,
         dateTime: `Planned Start: ${start}\nPlanned End: ${end}${row.legacyDateTimeDerived ? "\nDerived from saved legacy date/time" : ""}` };
     }),

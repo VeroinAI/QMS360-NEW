@@ -36,18 +36,18 @@ printed keys.
 **How to apply:** Test the database lookup as well as the value-to-label mapper;
 retain organization boundaries and historical inactive labels.
 
-The activity table column is **Auditee Role**, populated from each saved
-activity's selected roles, not its assigned auditee users or the plan-level
-Auditee selection. Use the same label for that activity field in forms,
-read-only displays, field settings and printed output.
+The activity table column is **Auditees for the Activity**, populated from each saved
+activity's auditee user IDs (`auditeeIds`, falling back to legacy `auditeeId`), resolved
+to user full names. Missing or unresolved activity auditees must read “-”, not fall back
+to roles or plan-level Auditees.
 
-**Why:** On 2026-10-09 the user explicitly corrected the PDF showing individual
-names in this column and requested the activity-role label change everywhere.
+**Why:** On 2026-12-14 the user superseded the earlier 2026-10-09 Auditee Role column
+because Auditee Role was removed from the Audit Plan input screen and replaced by
+Auditees for the Activity (user IDs).
 
-**How to apply:** Resolve all saved activity-role IDs for reporting. Retain
-separate activity auditee user selections and plan-level Auditee roles; missing
-activity roles must read “-”, not fall back to people or live master
-defaults.
+**How to apply:** Resolve all saved activity auditee user IDs for reporting in both
+Download PDF and emailed Audit Plan PDFs; keep exported names as user full names without
+email suffixes.
 
 Prepared By remains the selected Lead Auditor. The **Audit Program Manager**
 block names the person who originally created the Audit Plan, not the current
