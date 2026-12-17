@@ -2528,7 +2528,6 @@ async function normalizeAuditPlan(req: Request, data: AnyRow, schedule: AnyRow, 
   const required = [
     "auditTitle", "leadAuditorId", "qaqcScope", "auditLanguage", "qaqcReference",
     "startDateTime", "endDateTime", "openingMeetingDateTime", "closingMeetingDateTime",
-    "auditPlanCirculation",
   ];
   const auditeeUserIds = data.auditeeUserIds === undefined ? saved?.auditeeUserIds : [...new Set<string>(data.auditeeUserIds)];
   const auditeeRoleIds = auditeeUserIds === undefined ? saved?.auditeeRoleIds ?? [] : [];
