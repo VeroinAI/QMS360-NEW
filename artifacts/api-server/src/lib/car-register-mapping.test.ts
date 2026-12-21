@@ -5,6 +5,7 @@ const fixture = vi.hoisted(() => {
   const tables = Object.fromEntries([
     "auditFindings", "auditPlans", "auditSchedules", "audits", "correctiveActionReports", "projects", "users",
     "auditUserWorkspaceRoles", "auditWorkspaceRoles", "auditWorkspaceRolePermissions", "auditPermissions",
+    "masterDataGroups", "masterDataValues",
   ].map(name => [name, new Proxy({ name }, { get: (object, key) => key === "name" ? object.name : String(key) })]));
   return { tables, rows: new Map<object, any[]>() };
 });
@@ -54,6 +55,7 @@ beforeEach(() => {
       actionTakerId: "assignee", description: `Description ${number}`, evidenceIds: [],
     }],
   })));
+  fixture.rows.set(fixture.tables.auditFindings, []);
   fixture.rows.set(fixture.tables.users, [{ id: "assignee", name: "Assigned user" }]);
   fixture.rows.set(fixture.tables.projects, [{ id: "project", name: "Project" }]);
 });
@@ -70,7 +72,7 @@ describe("CAR Register Plan-field mapping", () => {
   });
   it("groups the schedule filter by parent programme instead of individual audit titles", async () => {
     const data = await get();
-    expect(data.schedules).toEqual([{ id: "programme", name: "Audit Schedule - 2026" }]);
+    expect(data.schedules).toEqual([{ id: "programme", name: "Audit Schedule - 2026", email: null }]);
     expect((await get({ scheduleId: "programme" })).total).toBe(2);
     expect((await get({ scheduleId: "programme", auditTitle: "AM-1709-2106" })).items).toHaveLength(1);
     expect((await get({ auditTitle: "AM-1710-2107" })).items[0].itemId).toBe("finding-2");
@@ -96,5 +98,21 @@ describe("CAR Register Plan-field mapping", () => {
     expect(entry.canReview).toBe(false);
     expect(entry.description).toBe("Description 1");
     expect(entry.evidenceIds).toEqual([]);
+  });
+  it("excludes Good Practices from both live checklist and historical CAR Register rows", async () => {
+    rows("audits")[0].checklistState.push({
+      id: "good-practice-item", clause: "9.1", auditArea: "pmo", description: "Well organized records",
+      auditFinding: "Good Practices", actionTakerId: "user-1", evidenceIds: [],
+    });
+    rows("auditFindings").push({
+      id: "legacy-good-practice", auditId: "execution-1", classification: "Good Practices",
+      description: "Historical good practice", status: "active", evidence: {},
+    });
+    const live = await get();
+    expect(live.items.map((item: any) => item.itemId)).not.toContain("good-practice-item");
+    expect(live.auditFindings.map((opt: any) => opt.name)).not.toContain("Good Practices");
+    const withLegacy = await get({ includeLegacy: "true" });
+    expect(withLegacy.items.map((item: any) => item.itemId)).not.toContain("good-practice-item");
+    expect(withLegacy.items.map((item: any) => item.itemId)).not.toContain("legacy-good-practice");
   });
 });

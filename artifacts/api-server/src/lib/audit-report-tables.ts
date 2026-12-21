@@ -2,6 +2,7 @@ import type { AuditReportTable } from "@workspace/api-zod";
 import { auditIsComplete } from "./audit-consolidated-report";
 import { mapAuditFindingRegister, registerJson as json } from "./audit-finding-register-mapping";
 import { carDueDate, findingDateValue } from "./car-dates";
+import { isExcludedCarFinding } from "./car-register";
 import { carPendingWith } from "./car-register-presentation";
 
 type Row = Record<string, any>;
@@ -146,7 +147,8 @@ export function buildAuditReportTable(report: ReportKey, data: ReportData, optio
       ] });
     }
   } else for (const row of scopedFindings) {
-    if (report === "car-status" && !row.cars.length) continue;
+    if (report === "car-status" && (!row.cars.length
+      || isExcludedCarFinding(row.item?.auditFinding ?? row.item?.result ?? row.finding?.classification ?? row.findingType))) continue;
     for (const car of row.cars.length ? row.cars : [null]) {
       const meta = json(car?.effectivenessNotes);
       const due = car ? day(car.extensionStatus === "approved" && car.extensionDueDate

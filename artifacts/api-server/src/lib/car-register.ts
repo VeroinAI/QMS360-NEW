@@ -17,10 +17,13 @@ export const carJson = (value: string | null | undefined): any => {
     return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
   } catch { return {}; }
 };
-export const actionableFinding = (item: any) => {
-  const classification = item.auditFinding || item.result;
-  return typeof classification === "string" && !!classification.trim() && classification.trim().toLowerCase() !== "not applicable";
+export const isExcludedCarFinding = (classification: unknown) => {
+  if (typeof classification !== "string") return true;
+  const normalized = classification.trim().toLowerCase();
+  return !normalized || normalized === "not applicable" || normalized === "not_applicable" || normalized === "n/a"
+    || normalized === "good practices" || normalized === "good_practices";
 };
+export const actionableFinding = (item: any) => !isExcludedCarFinding(item?.auditFinding || item?.result);
 const active = (table: any, organizationId: string) => and(eq(table.organizationId, organizationId), isNull(table.deletedAt));
 const writableProject = (scope: EffectiveProjectScope, projectId: string | null, process: boolean, departmentId: string | null = null) =>
   scope.unrestricted || (projectId ? scope.projectIds.includes(projectId)
@@ -124,7 +127,7 @@ export async function carRegister(req: Request, dto: (row: any) => any) {
     const sourceRows = checklist.map(item => ({ item, legacy: false,
       finding: auditFindingsRows.find(f => (f.evidence as any)?.sourceChecklistItemId === item.id) }));
     if (String(req.query.includeLegacy) === "true") sourceRows.push(...auditFindingsRows
-      .filter(f => f.classification?.trim().toLowerCase() !== "not applicable")
+      .filter(f => !isExcludedCarFinding(f.classification))
       .filter(f => !(f.evidence as any)?.sourceChecklistItemId || !checklist.some(item => item.id === (f.evidence as any)?.sourceChecklistItemId))
       .map(f => ({ item: { id: f.id, description: f.description, auditFinding: f.classification, findingDate: (f.evidence as any)?.findingDate }, legacy: true, finding: f })));
     for (const source of sourceRows) {

@@ -3,7 +3,7 @@ import { formatDate } from "@workspace/spreadsheet-dates";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { auditAuditLogEntries, auditFindings, auditSchedules, audits, db, users } from "@workspace/db";
 import { getAuthorizedFullProjectScope } from "../middlewares/rbac";
-import { actionableFinding, carAuditContext, carContext, carJson } from "./car-register";
+import { actionableFinding, carAuditContext, carContext, carJson, isExcludedCarFinding } from "./car-register";
 import { carDueDate, findingDateValue } from "./car-dates";
 import { HttpError } from "./workspace";
 import { getLovValues } from "./lov";
@@ -53,6 +53,9 @@ export async function carWordReportData(req: Request, input: { auditId: string; 
   let context: Awaited<ReturnType<typeof carAuditContext>>;
   if (input.carId) {
     const linked = await carContext(req, input.carId, true);
+    if (isExcludedCarFinding(linked.item?.auditFinding ?? linked.item?.result ?? linked.finding.classification)) {
+      throw new HttpError(404, "Finding not found");
+    }
     const activeItem = linked.item && actionableFinding(linked.item) ? linked.item : undefined;
     if (linked.audit.id !== input.auditId || (activeItem?.id ?? linked.finding.id) !== input.itemId) {
       throw new HttpError(404, "CAR does not belong to this finding");
