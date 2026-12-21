@@ -26,6 +26,20 @@ export function auditeeAssignmentMatches(row: Assignment, context?: ParticipantC
   return !!context.departmentId && processTeamAssignmentMatches(row, context.departmentId, true);
 }
 
+/** Opening/Closing Meeting attendees must be linked to the audit's selected
+ * project (for Product / project audits) or department (for Process audits),
+ * or hold an organization-wide Audit assignment. */
+export function meetingAttendeeAssignmentMatches(row: Assignment, context?: ParticipantContext): boolean {
+  if (!context) return false;
+  const projects = row.projectIds ?? [];
+  const departments = row.departmentIds ?? [];
+  const organizationWide = !projects.length && !departments.length && !row.businessUnitIds?.length;
+  if (context.process) {
+    return organizationWide || (!!context.departmentId && departments.includes(context.departmentId));
+  }
+  return context.projectIds.length > 0 && (organizationWide || context.projectIds.every(id => projects.includes(id)));
+}
+
 /** Process / Product Owner for an Audit Schedule must be linked to the audit's selected
  * project (for project audits) or department (for process audits), or hold an
  * organization-wide Audit assignment. */

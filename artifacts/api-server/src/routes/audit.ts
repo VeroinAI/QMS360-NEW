@@ -14,7 +14,7 @@ import {
   syncChecklistFindingDate,
 } from "../lib/audit-checklist-master-import";
 import { roleDepartments, validateRoleDepartments } from "../lib/role-departments";
-import { auditeeAssignmentMatches, auditPlanAuditeeSelectionError, participantAssignmentMatches, processOwnerAssignmentMatches, processTeamAssignmentMatches, type ParticipantContext } from "../lib/audit-participant-scope";
+import { auditeeAssignmentMatches, auditPlanAuditeeSelectionError, meetingAttendeeAssignmentMatches, participantAssignmentMatches, processOwnerAssignmentMatches, processTeamAssignmentMatches, type ParticipantContext } from "../lib/audit-participant-scope";
 import { standardAuditCategories } from "../lib/audit-category-rule";
 import { auditDepartmentId, processDepartmentAllowed, intersectAuditScopes } from "../lib/audit-department-scope";
 import { visibleAdminUsers, searchAdminUsers } from "../lib/admin-user-discovery";
@@ -1255,7 +1255,7 @@ async function eligibleMeetingAttendees(organizationId: string, context?: Partic
     ))
     .where(and(eq(users.organizationId, organizationId), eq(users.accessStatus, "active"), isNull(users.deletedAt)))
     .orderBy(asc(users.fullName));
-  return [...new Map(rows.filter(row => !context || participantAssignmentMatches(row, context))
+  return [...new Map(rows.filter(row => !context || meetingAttendeeAssignmentMatches(row, context))
     .map(({ projectIds, businessUnitIds, departmentIds, ...user }) => [user.id, user] as const)).values()];
 }
 
