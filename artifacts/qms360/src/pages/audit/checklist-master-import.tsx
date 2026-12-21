@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   customFetch,
+  getGetAuditQueryKey,
   type Audit,
   type ChecklistItem,
 } from "@workspace/api-client-react";
@@ -9,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
@@ -219,7 +221,58 @@ export function ImportChecklistDialog({
   );
 }
 
+export function ChecklistYesNoNaSelect({
+  auditId,
+  itemId,
+  value,
+  readOnly,
+}: {
+  auditId: string;
+  itemId: string;
+  value?: "Yes" | "No" | "NA" | null;
+  readOnly: boolean;
+}) {
+  const qc = useQueryClient();
+  const { toast } = useToast();
+  const [saving, setSaving] = useState(false);
+
+  const handleChange = async (nextValue: string) => {
+    if (readOnly || saving || nextValue === (value ?? "")) return;
+    setSaving(true);
+    try {
+      const updated = await customFetch<Audit>(
+        `/api/audit/audits/${auditId}/checklist/items/${itemId}/inline`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ yesNoNa: nextValue }),
+        },
+      );
+      qc.setQueryData(getGetAuditQueryKey(auditId), updated);
+      void qc.invalidateQueries({ queryKey: getGetAuditQueryKey(auditId) });
+    } catch (error) {
+      toast({ title: "Unable to save Yes/No/NA", description: errorMessage(error), variant: "destructive" });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Select value={value ?? ""} disabled={readOnly || saving} onValueChange={next => void handleChange(next)}>
+      <SelectTrigger className="h-8 min-w-24 text-xs">
+        <SelectValue placeholder="Select" />
+      </SelectTrigger>
+      <SelectContent>
+        {YES_NO_NA_OPTIONS.map(option => (
+          <SelectItem key={option} value={option}>{option}</SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
 function MasterGroupRow({
+  auditId,
   item,
   srNo,
   areaLabel,
@@ -230,6 +283,7 @@ function MasterGroupRow({
   onOpenEdit,
   onRequestDelete,
 }: {
+  auditId: string;
   item: MasterChecklistItem;
   srNo: number;
   areaLabel: string;
@@ -258,7 +312,9 @@ function MasterGroupRow({
           {item.questionStatus || "Active"}
         </Badge>
       </TableCell>
-      <TableCell className="align-top whitespace-nowrap">{item.yesNoNa || "—"}</TableCell>
+      <TableCell className="min-w-28 align-top">
+        <ChecklistYesNoNaSelect auditId={auditId} itemId={item.id} value={item.yesNoNa} readOnly={readOnly} />
+      </TableCell>
       <TableCell className="min-w-52 whitespace-pre-wrap align-top">{item.description || item.notes || "—"}</TableCell>
       <TableCell className="align-top whitespace-nowrap">{currentFinding || "—"}</TableCell>
       <TableCell className="align-top whitespace-nowrap">{displayedRiskLevel || "—"}</TableCell>
@@ -308,6 +364,7 @@ function MasterGroupRow({
 }
 
 export function ChecklistGroupTabs({
+  auditId,
   items,
   activeGroupTab,
   onActiveGroupTabChange,
@@ -320,7 +377,7 @@ export function ChecklistGroupTabs({
   onRequestDelete,
   renderGeneralTable,
 }: {
-  auditId?: string;
+  auditId: string;
   items: MasterChecklistItem[];
   activeGroupTab: string;
   onActiveGroupTabChange: (tab: string) => void;
@@ -408,6 +465,7 @@ export function ChecklistGroupTabs({
                 {group.rows.map((item, idx) => (
                   <MasterGroupRow
                     key={item.id}
+                    auditId={auditId}
                     item={item}
                     srNo={idx + 1}
                     areaLabel={areaLabelOf(item.auditArea)}

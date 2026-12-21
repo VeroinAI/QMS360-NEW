@@ -152,7 +152,7 @@ import { AuditReportPage } from "./audit-report-view";
 import * as XLSX from "xlsx";
 import { downloadScheduleWorkbook, resolveScheduleProject, scheduleCategoryLinkError, scheduleFieldForHeader } from "./schedule-workbook";
 import { checklistFindings } from "./checklist-workbook";
-import { ChecklistGroupTabs, ImportChecklistDialog, YES_NO_NA_OPTIONS, type MasterChecklistItem } from "./checklist-master-import";
+import { ChecklistGroupTabs, ChecklistYesNoNaSelect, ImportChecklistDialog, YES_NO_NA_OPTIONS, type MasterChecklistItem } from "./checklist-master-import";
 import { AuditPlanDownload } from "./audit-plan-download";
 import { FindingsGrid } from "./finding-items";
 import { useLov, withLegacyOption } from "@/lib/use-lov";
@@ -2530,7 +2530,7 @@ function Checklist({ auditId, initial = [], goodPracticeOnly = false, locked = f
                   <TableCell className="align-top">{item.section || "—"}</TableCell>
                   <TableCell className="min-w-64 whitespace-pre-wrap align-top">{item.question}</TableCell>
                   <TableCell className="align-top"><Badge variant={(item.questionStatus || "Active").toLowerCase() === "active" ? "outline" : "secondary"}>{item.questionStatus || "Active"}</Badge></TableCell>
-                  <TableCell className="align-top whitespace-nowrap">{item.yesNoNa || "—"}</TableCell>
+                  <TableCell className="min-w-28 align-top"><ChecklistYesNoNaSelect auditId={auditId} itemId={item.id} value={item.yesNoNa} readOnly={readOnly} /></TableCell>
                   <TableCell className="min-w-52 whitespace-pre-wrap align-top">{item.description || item.notes || "—"}</TableCell>
                   <TableCell className="align-top whitespace-nowrap">{currentFinding || "—"}</TableCell>
                   <TableCell className="align-top whitespace-nowrap">{displayedRisk || "—"}</TableCell>
