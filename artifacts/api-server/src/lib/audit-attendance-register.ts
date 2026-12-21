@@ -26,7 +26,13 @@ type RegisterInput = {
   title?: string | null; auditTypes?: string[]; auditNumber?: string;
   start?: string | Date | null; end?: string | Date | null; location?: string | null;
   project?: { name: string; customFields: unknown }; department?: { name: string; code: string };
-  attendees: string[]; auditTeamIds: string[]; people: ReadonlyMap<string, Person>;
+  attendees: string[]; auditTeamIds: string[]; leadAuditorId?: string | null;
+  people: ReadonlyMap<string, Person>;
+};
+
+const isProcessAuditType = (auditTypes?: string[]) => {
+  const normalized = (auditTypes ?? []).map(type => value(type).toLowerCase()).filter(Boolean);
+  return normalized.includes("quality internal process audit") && !normalized.includes("quality internal product audit");
 };
 
 function detailRows(input: RegisterInput) {
@@ -96,10 +102,38 @@ export async function renderAuditAttendanceRegister(input: RegisterInput): Promi
     const cells = children(details[rowIndex]!, "tc");
     values.forEach((text, index) => setText(cells[startColumn + index], text));
   }
+  if (isProcessAuditType(input.auditTypes)) {
+    for (const rowIndex of [4, 5]) {
+      const row = details[rowIndex];
+      const cells = row ? children(row, "tc") : [];
+      const contractorCell = cells[1];
+      const locationCell = cells[2];
+      if (row && contractorCell && locationCell) {
+        row.removeChild(contractorCell);
+        const gridSpan = locationCell.getElementsByTagNameNS(W, "gridSpan")[0];
+        if (gridSpan) gridSpan.setAttributeNS(W, "w:val", "4");
+        const tcW = locationCell.getElementsByTagNameNS(W, "tcW")[0];
+        if (tcW) tcW.setAttributeNS(W, "w:w", "8394");
+      }
+    }
+    for (const rowIndex of [7, 6]) {
+      const row = details[rowIndex];
+      if (row) tables[0]!.removeChild(row);
+    }
+  }
   const team = new Set(input.auditTeamIds.map(id => id.toLowerCase()));
-  const [auditors, auditees] = [true, false].map(isAuditor => input.attendees
-    .filter(id => team.has(id.toLowerCase()) === isAuditor)
-    .map(id => uuid.test(id) ? input.people.get(id.toLowerCase()) ?? {} : { name: id }));
+  const normalizeId = (id: string) => uuid.test(id) ? id.toLowerCase() : id;
+  const leadRaw = value(input.leadAuditorId);
+  const leadId = leadRaw ? normalizeId(leadRaw) : "";
+  if (leadId) team.add(leadId.toLowerCase());
+  const auditorIds = [...new Set([
+    ...(leadId ? [leadId] : []),
+    ...input.attendees.filter(id => team.has(id.toLowerCase())).map(normalizeId),
+  ])];
+  const auditeeIds = input.attendees.filter(id => !team.has(id.toLowerCase()));
+  const toPerson = (id: string) => uuid.test(id) ? input.people.get(id.toLowerCase()) ?? {} : { name: id };
+  const auditors = auditorIds.map(toPerson);
+  const auditees = auditeeIds.map(toPerson);
   const signatures = wordSignatureWriter(files, doc.documentElement!, "attendance");
   const fillGroup = async (people: Person[], slots: Element[], nextSection: Element | null) => {
     const blankRow = slots.at(-1)!.cloneNode(true) as Element;

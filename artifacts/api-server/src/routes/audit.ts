@@ -5960,17 +5960,24 @@ export async function auditAttendanceRegisterDocx(org: string, id: string) {
   if (!audit) throw new HttpError(404, "Audit not found");
   const meta = auditMeta(audit);
   const attendees = attendanceIdentities(meta.openingMeeting, meta.closingMeeting);
-  const userIds = attendees.filter(isAttendanceUserId);
-  const [[plan], [project], persons] = await Promise.all([
+  const [[plan], [project]] = await Promise.all([
     audit.auditPlanId ? db.select().from(auditPlans).where(and(active(auditPlans, org), eq(auditPlans.id, audit.auditPlanId))) : [],
     audit.projectId ? db.select({ name: projects.name, customFields: projects.customFields }).from(projects)
       .where(and(active(projects, org), eq(projects.id, audit.projectId))) : [],
+  ]);
+  const planData = plan ? planMeta(plan) : {};
+  const leadAuditorId = typeof planData.leadAuditorId === "string" && planData.leadAuditorId.trim()
+    ? planData.leadAuditorId.trim() : undefined;
+  const userIds = [...new Set([
+    ...attendees.filter(isAttendanceUserId),
+    ...(leadAuditorId && isAttendanceUserId(leadAuditorId) ? [leadAuditorId.toLowerCase()] : []),
+  ])];
+  const [persons, [schedule]] = await Promise.all([
     userIds.length ? db.select({ id: users.id, name: users.fullName, designation: users.designation, signaturePath: users.signaturePath }).from(users)
       .where(and(eq(users.organizationId, org), inArray(users.id, userIds))) : [],
+    plan?.auditScheduleId ? db.select().from(auditSchedules)
+      .where(and(active(auditSchedules, org), eq(auditSchedules.id, plan.auditScheduleId))) : [],
   ]);
-  const [schedule] = plan?.auditScheduleId ? await db.select().from(auditSchedules)
-    .where(and(active(auditSchedules, org), eq(auditSchedules.id, plan.auditScheduleId))) : [];
-  const planData = plan ? planMeta(plan) : {};
   const scheduleData = schedule && !isProgramme(schedule) ? scheduleMeta(schedule) : {};
   const departments = !audit.projectId && scheduleData.departmentProject ? await roleDepartments(org) : [];
   const department = departments.find(item => item.id === auditDepartmentId(scheduleData.departmentProject, departments));
@@ -5990,7 +5997,8 @@ export async function auditAttendanceRegisterDocx(org: string, id: string) {
     start: planData.startDateTime || scheduleData.plannedStartDate || plan?.auditDate,
     end: planData.endDateTime || scheduleData.plannedEndDate || plan?.auditDate,
     location: scheduleData.location, project, department,
-    attendees, auditTeamIds: [planData.leadAuditorId, ...(plan?.teamMemberIds ?? []), ...(scheduleData.teamLeadIds ?? [])]
+    attendees, leadAuditorId,
+    auditTeamIds: [leadAuditorId, ...(plan?.teamMemberIds ?? []), ...(scheduleData.teamLeadIds ?? [])]
       .filter((person): person is string => !!person),
     people,
   });

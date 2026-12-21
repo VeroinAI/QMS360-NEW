@@ -102,4 +102,71 @@ describe("Audit Attendance Register Word export", () => {
     expect(embed(9)).toBeUndefined(); // Legacy name-only attendee cannot be matched safely.
     for (const row of [3, 4, 5, 6, 8, 9]) expect(cell(row).textContent?.trim()).toBe("");
   });
+
+  it("populates the Auditors table from the Audit Plan Lead / Internal Auditor including signature without duplicating attendees", async () => {
+    const sig = await sharp({ create: { width: 120, height: 25, channels: 3, background: "#28225f" } }).png().toBuffer();
+    const bytes = await renderAuditAttendanceRegister({
+      auditTypes: ["Quality Internal Product Audit"],
+      leadAuditorId: ids[0]!,
+      attendees: [ids[0]!.toUpperCase(), ids[1]!],
+      auditTeamIds: [ids[0]!],
+      people: new Map([
+        [ids[0]!, { name: "Lead Auditor", designation: "Lead QA Auditor", signature: sig }],
+        [ids[1]!, { name: "Auditee One", designation: "Project Manager" }],
+      ]),
+    });
+    const files = unzipSync(bytes);
+    const [details, attendance] = readTables(files["word/document.xml"]!);
+    expect(details).toHaveLength(8);
+    expect(attendance?.[3]).toEqual(["1", "Lead Auditor", "Lead QA Auditor", ""]);
+    expect(attendance?.[4]).toEqual(["", "", "", ""]);
+    expect(attendance?.[7]).toEqual(["1", "Auditee One", "Project Manager", ""]);
+    expect(attendance?.flat().filter(v => v === "Lead Auditor")).toHaveLength(1);
+    const doc = new DOMParser().parseFromString(strFromU8(files["word/document.xml"]!), "application/xml");
+    const auditorSigCell = Array.from(doc.getElementsByTagNameNS(W, "tbl")[1]!.getElementsByTagNameNS(W, "tr"))[3]!.getElementsByTagNameNS(W, "tc")[3]!;
+    expect(auditorSigCell.getElementsByTagName("a:blip")[0]?.getAttribute("r:embed")).toBe("attendanceSignature1");
+
+    // Also works when Opening/Closing Meeting attendees are completely empty
+    const leadOnly = await renderAuditAttendanceRegister({
+      auditTypes: ["Quality Internal Product Audit"],
+      leadAuditorId: ids[0]!,
+      attendees: [],
+      auditTeamIds: [ids[0]!],
+      people: new Map([[ids[0]!, { name: "Lead Auditor", designation: "Lead QA Auditor", signature: sig }]]),
+    });
+    const [, leadOnlyAttendance] = readTables(unzipSync(leadOnly)["word/document.xml"]!);
+    expect(leadOnlyAttendance?.[3]).toEqual(["1", "Lead Auditor", "Lead QA Auditor", ""]);
+  });
+
+  it("omits Contractor, Contract Signing, Contract Period, TCC, PAC, and FAC for Quality Internal Process Audit", async () => {
+    const bytes = await renderAuditAttendanceRegister({
+      title: "HR Process Audit",
+      auditTypes: ["Quality Internal Process Audit"],
+      auditNumber: "AUD-PROC-1",
+      department: { name: "Human Resources", code: "HR-01" },
+      location: "Head Office",
+      leadAuditorId: ids[0]!,
+      attendees: [],
+      auditTeamIds: [ids[0]!],
+      people: new Map([[ids[0]!, { name: "Process Lead", designation: "Lead Auditor" }]]),
+    });
+    const files = unzipSync(bytes);
+    const [details, attendance] = readTables(files["word/document.xml"]!);
+    expect(details).toHaveLength(6);
+    expect(details?.[3]?.[1]).toBe("Human Resources");
+    expect(details?.[4]).toEqual(["Contract No.", "Location / Place"]);
+    expect(details?.[5]).toEqual(["HR-01", "Head Office"]);
+    const allDetailsText = details?.flat().join(" ") ?? "";
+    for (const omitted of ["Contractor", "Contract Signing", "Contract Period", "TCC", "PAC", "FAC"]) {
+      expect(allDetailsText).not.toContain(omitted);
+    }
+    const doc = new DOMParser().parseFromString(strFromU8(files["word/document.xml"]!), "application/xml");
+    const detailRowsEl = Array.from(doc.getElementsByTagNameNS(W, "tbl")[0]!.getElementsByTagNameNS(W, "tr"));
+    for (const rowIndex of [4, 5]) {
+      const locCell = Array.from(detailRowsEl[rowIndex]!.getElementsByTagNameNS(W, "tc"))[1]!;
+      expect(locCell.getElementsByTagNameNS(W, "gridSpan")[0]?.getAttribute("w:val")).toBe("4");
+      expect(locCell.getElementsByTagNameNS(W, "tcW")[0]?.getAttribute("w:w")).toBe("8394");
+    }
+    expect(attendance?.[3]).toEqual(["1", "Process Lead", "Lead Auditor", ""]);
+  });
 });
