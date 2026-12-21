@@ -21,16 +21,13 @@ export function emailReportOptions(eventType: string): Array<{ value: EmailRepor
     return [{ value: "audit_schedule_pdf", label: "Event's Audit Programme / Schedule (PDF)" }];
   if (entity === "audit_plan") return [{ value: "audit_plan_pdf", label: "Audit Plan (PDF)" }];
   if (entity === "audit" && ["complete", "approve_report", "approved_final", "send_back_report"].includes(action)) {
-    const options: Array<{ value: EmailReportId; label: string }> = [
+    return [
       { value: "audit_report_pdf", label: "Completed Audit report (PDF)" },
       { value: "audit_report_pptx", label: "Completed Audit report (PowerPoint)" },
       { value: "audit_attendance_register_docx", label: "Attendance Register (Word)" },
-    ];
-    if (["complete", "approve_report", "send_back_report"].includes(action)) options.push(
       { value: "audit_checklist_xlsx", label: "Audit Checklist (Excel)" },
       { value: "audit_additional_documents", label: "Additional Documents Attachment" },
-    );
-    return options;
+    ];
   }
   return [];
 }

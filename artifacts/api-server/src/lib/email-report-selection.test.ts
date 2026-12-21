@@ -45,11 +45,10 @@ describe("Email report event boundaries", () => {
     expect(emailReportOptions("audit.audit.complete").map(x => x.value)).toEqual([
       "audit_report_pdf", "audit_report_pptx", "audit_attendance_register_docx", "audit_checklist_xlsx", "audit_additional_documents",
     ]);
-    for (const action of ["approve_report", "send_back_report"]) {
+    for (const action of ["approve_report", "approved_final", "send_back_report"]) {
       expect(emailReportOptions(`audit.audit.${action}`).map(x => x.value)).toContain("audit_additional_documents");
       expect(emailReportOptions(`audit.audit.${action}`).map(x => x.value)).toContain("audit_checklist_xlsx");
     }
-    expect(emailReportOptions("audit.audit.approved_final").map(x => x.value)).not.toContain("audit_additional_documents");
     expect(emailReportOptions("audit.audit_plan.send_for_audit").map(x => x.value)).toEqual(["audit_plan_pdf"]);
     expect(emailReportOptions("qaqc.qaqc_report.submit").map(x => x.value)).toEqual(["qaqc_report_pdf"]);
     expect(emailReportOptions("lessons.lesson_form.delete")).toEqual([]);
