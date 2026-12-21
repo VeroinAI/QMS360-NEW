@@ -2279,6 +2279,22 @@ function MeetingEditor({ auditId, kind, value, openingAttendees, defaultAttendee
   const fa = useFieldAccess("audit"); const locked = !permissions.can("audits", "create_edit") || fa.readOnly("audit-execution", `${kind}Meeting`);
   const opening = useUpdateAuditOpeningMeeting(); const closing = useUpdateAuditClosingMeeting();
   const attendeeOptions = useListAuditMeetingAttendees(auditId);
+  const activityMaster = useLov("activities");
+  const appliedMinutesDefault = useRef(false);
+  useEffect(() => {
+    if (appliedMinutesDefault.current || value?.minutes?.trim()) return;
+    if (activityMaster.isLoading || activityMaster.error) return;
+    const targetActivityValue = kind === "opening" ? "opening_meeting" : "closing_meeting";
+    const meetingRow = activityMaster.options.find(
+      option => option.value.trim().toLowerCase() === targetActivityValue,
+    );
+    const defaultMinutes = typeof meetingRow?.metadata?.activityDefaultRemarks === "string"
+      ? meetingRow.metadata.activityDefaultRemarks
+      : "";
+    appliedMinutesDefault.current = true;
+    if (!defaultMinutes.trim()) return;
+    setForm(current => (current.minutes.trim() ? current : { ...current, minutes: defaultMinutes }));
+  }, [kind, value?.minutes, activityMaster.isLoading, activityMaster.error, activityMaster.options]);
   const auditContext = useGetAudit(auditId);
   const bounds = auditContext.data?.openingMeetingBounds;
   const dateError = meetingDateError(kind, form.heldAt, bounds?.fromDate, bounds?.toDate);
