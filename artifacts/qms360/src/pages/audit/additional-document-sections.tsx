@@ -259,8 +259,8 @@ function StatusRows({ auditId, section, saved, savedRemarks, onUpdated }: {
   </div>;
 }
 
-export function AdditionalDocumentSections({ auditId, documents, checklist, addGoodPractice }: {
-  auditId: string; documents?: AuditAdditionalDocuments; checklist: ChecklistItem[]; addGoodPractice: ReactNode;
+export function AdditionalDocumentSections({ auditId, documents, checklist, addGoodPractice, isProcessAudit = false }: {
+  auditId: string; documents?: AuditAdditionalDocuments; checklist: ChecklistItem[]; addGoodPractice: ReactNode; isProcessAudit?: boolean;
 }) {
   const qc = useQueryClient();
   const onUpdated = (audit: Audit) => {
@@ -272,18 +272,20 @@ export function AdditionalDocumentSections({ auditId, documents, checklist, addG
       <AccordionTrigger className="py-5 text-base hover:no-underline">Organization chart</AccordionTrigger>
       <AccordionContent className="border-t pt-4"><OrganizationChart auditId={auditId} documents={documents} onUpdated={onUpdated}/></AccordionContent>
     </AccordionItem>
-    <AccordionItem value="design-status" className="rounded-lg border bg-card px-5 shadow-sm">
-      <AccordionTrigger className="py-5 text-base hover:no-underline">Design Status</AccordionTrigger>
-      <AccordionContent className="border-t pt-4"><StatusRows auditId={auditId} section="design-status" saved={documents?.designStatus} savedRemarks={documents?.designRemarks} onUpdated={onUpdated}/></AccordionContent>
-    </AccordionItem>
-    <AccordionItem value="procurement-status" className="rounded-lg border bg-card px-5 shadow-sm">
-      <AccordionTrigger className="py-5 text-base hover:no-underline">Procurement Status</AccordionTrigger>
-      <AccordionContent className="border-t pt-4"><StatusRows auditId={auditId} section="procurement-status" saved={documents?.procurementStatus} savedRemarks={documents?.procurementRemarks} onUpdated={onUpdated}/></AccordionContent>
-    </AccordionItem>
-    <AccordionItem value="overall-project-progress" className="rounded-lg border bg-card px-5 shadow-sm">
-      <AccordionTrigger className="py-5 text-base hover:no-underline">Overall project progress</AccordionTrigger>
-      <AccordionContent className="border-t pt-4"><OverallProjectProgress auditId={auditId} saved={documents?.overallProjectProgress} onUpdated={onUpdated}/></AccordionContent>
-    </AccordionItem>
+    {!isProcessAudit && <>
+      <AccordionItem value="design-status" className="rounded-lg border bg-card px-5 shadow-sm">
+        <AccordionTrigger className="py-5 text-base hover:no-underline">Design Status</AccordionTrigger>
+        <AccordionContent className="border-t pt-4"><StatusRows auditId={auditId} section="design-status" saved={documents?.designStatus} savedRemarks={documents?.designRemarks} onUpdated={onUpdated}/></AccordionContent>
+      </AccordionItem>
+      <AccordionItem value="procurement-status" className="rounded-lg border bg-card px-5 shadow-sm">
+        <AccordionTrigger className="py-5 text-base hover:no-underline">Procurement Status</AccordionTrigger>
+        <AccordionContent className="border-t pt-4"><StatusRows auditId={auditId} section="procurement-status" saved={documents?.procurementStatus} savedRemarks={documents?.procurementRemarks} onUpdated={onUpdated}/></AccordionContent>
+      </AccordionItem>
+      <AccordionItem value="overall-project-progress" className="rounded-lg border bg-card px-5 shadow-sm">
+        <AccordionTrigger className="py-5 text-base hover:no-underline">Overall project progress</AccordionTrigger>
+        <AccordionContent className="border-t pt-4"><OverallProjectProgress auditId={auditId} saved={documents?.overallProjectProgress} onUpdated={onUpdated}/></AccordionContent>
+      </AccordionItem>
+    </>}
     <AccordionItem value="good-practices" className="rounded-lg border bg-card px-5 shadow-sm">
       <AccordionTrigger className="py-5 text-base hover:no-underline">Conforming and Good Practices</AccordionTrigger>
       <AccordionContent className="space-y-3 border-t pt-4">

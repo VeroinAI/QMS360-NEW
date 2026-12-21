@@ -3545,7 +3545,17 @@ router.get("/audits/:id", asyncHandler(async (req, res) => {
   const approvalPeople = approvalUserIds.length ? await db.select({ id: users.id, email: users.email }).from(users)
     .where(and(eq(users.organizationId, actor(req).organizationId), inArray(users.id, approvalUserIds))) : [];
   const approvalEmails = new Map(approvalPeople.map(user => [user.id, user.email]));
+  const [planForLayout] = row.auditPlanId ? await db.select().from(auditPlans)
+    .where(and(active(auditPlans, actor(req).organizationId), eq(auditPlans.id, row.auditPlanId))) : [];
+  const [scheduleForLayout] = planForLayout?.auditScheduleId ? await db.select().from(auditSchedules)
+    .where(and(active(auditSchedules, actor(req).organizationId), eq(auditSchedules.id, planForLayout.auditScheduleId))) : [];
+  const isProcessAudit = auditPptxReportLayout({
+    schedule: scheduleForLayout ? scheduleMeta(scheduleForLayout) : null,
+    plan: planForLayout ? planMeta(planForLayout) : null,
+    projectId: row.projectId,
+  }) === "process";
   res.json({ ...auditDto(row, editScope.unrestricted || (row.projectId ? editScope.projectIds.includes(row.projectId) : await isProcessPlanId(req, row.auditPlanId, editScope))),
+    isProcessAudit,
     // The existing authorized audit detail already exposes its entire checklist.
     // Resolve display context for that same audit, never through the cross-audit list.
     findingRegister: await auditFindingRegisterRows(actor(req).organizationId, actor(req).id, [row], new Set([row.id])),
@@ -5914,8 +5924,14 @@ async function consolidatedReport(orgId: string, id: string, pptxWorkbookMapping
   const roleIds = mappedPlan?.auditeeRoleIds ?? [];
   const roleRows = roleIds.length ? await db.select({ id: auditWorkspaceRoles.id, name: auditWorkspaceRoles.name }).from(auditWorkspaceRoles).where(and(
     active(auditWorkspaceRoles, orgId), inArray(auditWorkspaceRoles.id, roleIds))) : [];
+  const pptxLayout = auditPptxReportLayout({
+    schedule: schedule ? scheduleMeta(schedule) : null,
+    plan: mappedPlan,
+    projectId: audit.projectId,
+  });
   const sections = buildConsolidatedAuditReport({
     pptxWorkbookMappings,
+    isProcessAudit: pptxLayout === "process",
     ...(pptxWorkbookMappings ? {
       pptxActionTakerNames: new Map(nameRows.map(user => [user.id, user.name])),
       pptxAuditAreaLabels: new Map(mappedAudit.checklist.some((row: AnyRow) => row.source !== "finding" && row.auditFinding === "Good Practices")
@@ -5943,9 +5959,7 @@ async function consolidatedReport(orgId: string, id: string, pptxWorkbookMapping
     names: new Map(nameRows.map(u => [u.id, [u.name, u.designation].filter(Boolean).join(" / ")])),
     roleNames: new Map(roleRows.map(r => [r.id, r.name])),
   });
-  return { audit, mappedAudit, plan, findings, cars, sections, evidence,
-    pptxLayout: auditPptxReportLayout({ schedule: schedule ? scheduleMeta(schedule) : null,
-      plan: mappedPlan, projectId: audit.projectId }) };
+  return { audit, mappedAudit, plan, findings, cars, sections, evidence, pptxLayout };
 }
 router.get("/audits/:id/report", asyncHandler(async (req, res) => {
   const { audit, plan, findings, cars, sections } = await consolidatedReport(actor(req).organizationId, String(req.params.id));

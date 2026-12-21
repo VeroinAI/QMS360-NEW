@@ -31,6 +31,7 @@ export function buildConsolidatedAuditReport(input: {
   pptxActionTakerNames?: Map<string, string>;
   pptxAuditAreaLabels?: Map<string, string>;
   generatedAt?: Date;
+  isProcessAudit?: boolean;
 }): ReportSectionData[] {
   const { audit, plan, project, names, roleNames, evidence, legacyFindings, cars } = input;
   // All these report fields have a source mapping. Keep PDF/JSON wording unchanged.
@@ -189,27 +190,29 @@ export function buildConsolidatedAuditReport(input: {
     rows: [...areaRows, ["Total", ...columns.map(grade => String(grade === "Good Practice" ? goodPracticesTotal : counts(grade))),
       String(findings.length + goodPracticesTotal)]] });
   collection(area, "recurringThemes");
-  const progress = section("project-progress", "Overall project progress");
-  const phaseRows = details.rows.progress ?? [];
-  const percent = (v: string | undefined) => v?.trim() ? `${v}%` : missing;
-  const validOverall = phaseRows.length > 0 && phaseRows.every(r => ["weight", "plan", "actual"].every(k => r[k]?.trim() && Number.isFinite(Number(r[k]))))
-    && Math.abs(phaseRows.reduce((n, r) => n + Number(r.weight), 0) - 100) < 0.01;
-  const weighted = (key: string) => phaseRows.reduce((n, r) => n + Number(r.weight) * Number(r[key]) / 100, 0);
-  progress.tables.push({ title: "Project progress", columns: ["Phase", "Weight", "Plan", "Actual", "Variance (pp)", "Prior period"],
-    rows: [...phaseRows.map(r => [value(r.phase), percent(r.weight), percent(r.plan), percent(r.actual),
-      r.plan?.trim() && r.actual?.trim() ? (Number(r.actual) - Number(r.plan)).toFixed(2) : missing, percent(r.priorPeriod)]),
-    ...(validOverall ? [["Overall", "100%", `${weighted("plan").toFixed(2)}%`, `${weighted("actual").toFixed(2)}%`, (weighted("actual") - weighted("plan")).toFixed(2), missing]] : [])] });
-  fields(progress, [["Data as at", recorded("progressDataAsAt")], ["Source", recorded("progressSource")], ["Auditor comment", recorded("progressComment")]]);
-  if (!phaseRows.length) progress.notes.push("Not applicable / no project progress data recorded.");
   const documents = audit.additionalDocuments ?? {};
-  const designProcurement = section("design-procurement", "Design and procurement status");
-  const designRows: Row[] = documents.designStatus ?? [], procurementRows: Row[] = documents.procurementStatus ?? [];
-  const designTotal = designRows.reduce((n, row) => n + Number(row.value ?? 0), 0);
-  designProcurement.tables.push({ title: "Design submittals (DTS)", columns: ["Status", "Count", "%"],
-    rows: [...designRows.map(row => [value(row.label), value(row.value), row.value == null || designRows.some(r => r.value == null) ? missing : designTotal ? `${(Number(row.value) * 100 / designTotal).toFixed(2)}%` : "0%"]),
-      ...(designRows.length ? [["Total submittals", String(designTotal), designTotal ? "100%" : "0%"]] : [])] });
-  designProcurement.tables.push({ title: "Procurement", columns: ["Item", "Count"], rows: procurementRows.map(row => [value(row.label), value(row.value)]) });
-  fields(designProcurement, [["Design comment", documents.designRemarks], ["Procurement comment", documents.procurementRemarks]]);
+  if (!input.isProcessAudit) {
+    const progress = section("project-progress", "Overall project progress");
+    const phaseRows = details.rows.progress ?? [];
+    const percent = (v: string | undefined) => v?.trim() ? `${v}%` : missing;
+    const validOverall = phaseRows.length > 0 && phaseRows.every(r => ["weight", "plan", "actual"].every(k => r[k]?.trim() && Number.isFinite(Number(r[k]))))
+      && Math.abs(phaseRows.reduce((n, r) => n + Number(r.weight), 0) - 100) < 0.01;
+    const weighted = (key: string) => phaseRows.reduce((n, r) => n + Number(r.weight) * Number(r[key]) / 100, 0);
+    progress.tables.push({ title: "Project progress", columns: ["Phase", "Weight", "Plan", "Actual", "Variance (pp)", "Prior period"],
+      rows: [...phaseRows.map(r => [value(r.phase), percent(r.weight), percent(r.plan), percent(r.actual),
+        r.plan?.trim() && r.actual?.trim() ? (Number(r.actual) - Number(r.plan)).toFixed(2) : missing, percent(r.priorPeriod)]),
+      ...(validOverall ? [["Overall", "100%", `${weighted("plan").toFixed(2)}%`, `${weighted("actual").toFixed(2)}%`, (weighted("actual") - weighted("plan")).toFixed(2), missing]] : [])] });
+    fields(progress, [["Data as at", recorded("progressDataAsAt")], ["Source", recorded("progressSource")], ["Auditor comment", recorded("progressComment")]]);
+    if (!phaseRows.length) progress.notes.push("Not applicable / no project progress data recorded.");
+    const designProcurement = section("design-procurement", "Design and procurement status");
+    const designRows: Row[] = documents.designStatus ?? [], procurementRows: Row[] = documents.procurementStatus ?? [];
+    const designTotal = designRows.reduce((n, row) => n + Number(row.value ?? 0), 0);
+    designProcurement.tables.push({ title: "Design submittals (DTS)", columns: ["Status", "Count", "%"],
+      rows: [...designRows.map(row => [value(row.label), value(row.value), row.value == null || designRows.some(r => r.value == null) ? missing : designTotal ? `${(Number(row.value) * 100 / designTotal).toFixed(2)}%` : "0%"]),
+        ...(designRows.length ? [["Total submittals", String(designTotal), designTotal ? "100%" : "0%"]] : [])] });
+    designProcurement.tables.push({ title: "Procurement", columns: ["Item", "Count"], rows: procurementRows.map(row => [value(row.label), value(row.value)]) });
+    fields(designProcurement, [["Design comment", documents.designRemarks], ["Procurement comment", documents.procurementRemarks]]);
+  }
   const conforming = section("conforming", "Areas verified as conforming and good practices");
   if (input.pptxWorkbookMappings) {
     const evidenceNames = new Map(evidence.map(file => [file.id, file.fileName]));
