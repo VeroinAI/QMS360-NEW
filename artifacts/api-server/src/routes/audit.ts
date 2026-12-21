@@ -122,7 +122,7 @@ import {
 } from "@workspace/field-controls";
 import { auditModuleReadMatches, auditModulePermissionMatches } from "@workspace/field-controls";
 import { actionableFinding, carAuditContext, carContext as baseCarContext, carJson, carRegister, carLeadMarker } from "../lib/car-register";
-import { carWordReportData } from "../lib/car-word-report-data";
+import { carWordReportData, carWordReportDataById } from "../lib/car-word-report-data";
 import { carReviewers, submitCarApproval, canReviewCar, reviewCarApproval, eligibleCarReviewers, carApprovalSummary, type CarApprovalState } from "../lib/car-approval";
 import { CAR_WORD_MIME, renderCarWordReport } from "../lib/car-word-report";
 import { ATTENDANCE_REGISTER_MIME, attendanceIdentities, isAttendanceUserId, renderAuditAttendanceRegister } from "../lib/audit-attendance-register";
@@ -6032,6 +6032,10 @@ router.get("/audits/:id/report/pptx", asyncHandler(async (req, res) => {
   res.setHeader("Content-Disposition", `attachment; filename="audit-report-${req.params.id}.pptx"`);
   res.send(bytes);
 }));
+
+export async function auditCarEmailDocx(org: string, carId: string) {
+  return renderCarWordReport(await carWordReportDataById(org, carId));
+}
 
 export async function auditChecklistEmailXlsx(orgId: string, id: string) {
   const [audit] = await db.select().from(audits).where(and(

@@ -50,7 +50,7 @@ describe("Final approval event classification", () => {
     ]);
     for (const entity of ["monthly_report", "daily_report"])
       expect(emailReportOptions(`qaqc.${entity}.approved_final`).map(x => x.value)).toEqual(["qaqc_report_pdf", "qaqc_dashboard_pdf"]);
-    expect(emailReportOptions("audit.corrective_action_report.approved_final")).toEqual([]);
+    expect(emailReportOptions("audit.corrective_action_report.approved_final").map(x => x.value)).toEqual(["audit_car_report_docx"]);
   });
   it("isolates Daily and Monthly event options in their respective workspaces", () => {
     const events = Object.entries(finalApprovalEmailEvents).map(([value, label]) => ({ value, label }));

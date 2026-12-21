@@ -3282,7 +3282,7 @@ components:
           uniqueItems: true
           items:
             type: string
-            enum: [lesson_pdf, qaqc_report_pdf, qaqc_dashboard_pdf, audit_schedule_pdf, audit_plan_pdf, audit_report_pdf, audit_report_pptx, audit_attendance_register_docx, audit_checklist_xlsx, audit_additional_documents]
+            enum: [lesson_pdf, qaqc_report_pdf, qaqc_dashboard_pdf, audit_schedule_pdf, audit_plan_pdf, audit_report_pdf, audit_report_pptx, audit_attendance_register_docx, audit_checklist_xlsx, audit_additional_documents, audit_car_report_docx]
           description: Event-specific generated reports to attach together. An empty array means no attachments and overrides the legacy single selection.
         bodyRichText:
           type: [object, "null"]

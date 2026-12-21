@@ -99,8 +99,9 @@ export async function generateEmailReport(
     return withOrganizationDateFormat(organizationId, () => additionalDocumentAttachments(organizationId, request.entityId));
   }
   const attendance = request.selection === "audit_attendance_register_docx";
+  const carDocx = request.selection === "audit_car_report_docx";
   const kind = request.selection === "audit_checklist_xlsx" ? "xlsx"
-    : attendance ? "docx" : request.selection.endsWith("_pptx") ? "pptx" : "pdf";
+    : (attendance || carDocx) ? "docx" : request.selection.endsWith("_pptx") ? "pptx" : "pdf";
   const format = kind === "pptx" ? "pptx" : "pdf";
   const bytes = await withOrganizationDateFormat(organizationId, async () => {
     if (request.selection === "lesson_pdf") {
@@ -127,11 +128,12 @@ export async function generateEmailReport(
     if (request.selection === "audit_report_pdf" && usesPptxLayoutForAuditEmailPdf(request.eventType)) {
       return audit.auditExecutionEmailPowerPointPdf(organizationId, request.entityId);
     }
+    if (carDocx) return audit.auditCarEmailDocx(organizationId, request.entityId);
     if (attendance) return audit.auditAttendanceRegisterDocx(organizationId, request.entityId);
     if (request.selection === "audit_plan_pdf") return audit.auditPlanEmailPdf(organizationId, request.entityId);
     if (request.selection === "audit_schedule_pdf") return audit.auditScheduleEmailPdf(organizationId, request.entityId);
     return audit.auditExecutionEmailReport(organizationId, request.entityId, format);
   });
-  const name = attendance ? "audit-attendance-register" : request.selection;
+  const name = carDocx ? "Corrective_Action_Report" : attendance ? "audit-attendance-register" : request.selection;
   return storeEmailReportAttachment(organizationId, `${name}-${request.entityId}`, Buffer.from(bytes), kind);
 }

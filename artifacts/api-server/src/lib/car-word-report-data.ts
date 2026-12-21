@@ -1,7 +1,7 @@
 import type { Request } from "express";
 import { formatDate } from "@workspace/spreadsheet-dates";
 import { and, eq, inArray, isNull } from "drizzle-orm";
-import { auditAuditLogEntries, auditFindings, auditSchedules, audits, db, users } from "@workspace/db";
+import { auditAuditLogEntries, auditFindings, auditPlans, auditSchedules, audits, correctiveActionReports, db, users } from "@workspace/db";
 import { getAuthorizedFullProjectScope } from "../middlewares/rbac";
 import { actionableFinding, carAuditContext, carContext, carJson, isExcludedCarFinding } from "./car-register";
 import { carDueDate, findingDateValue } from "./car-dates";
@@ -87,6 +87,64 @@ export async function carWordReportData(req: Request, input: { auditId: string; 
       throw new HttpError(403, "This finding is outside your own-record scope");
     }
   }
+  return buildCarWordReportData(org, {
+    car, finding, item, context,
+    warn: recordId => req.log?.warn({ recordId }, "CAR report signature evidence unavailable"),
+  });
+}
+
+/** Background/email-safe CAR Word report data loader scoped by organizationId and carId. */
+export async function carWordReportDataById(org: string, carId: string): Promise<CarWordReportData> {
+  const [car] = await db.select().from(correctiveActionReports).where(and(
+    eq(correctiveActionReports.organizationId, org), eq(correctiveActionReports.id, carId), isNull(correctiveActionReports.deletedAt),
+  ));
+  if (!car) throw new HttpError(404, "CAR not found");
+  const [finding] = await db.select().from(auditFindings).where(and(
+    eq(auditFindings.organizationId, org), eq(auditFindings.id, car.auditFindingId), isNull(auditFindings.deletedAt),
+  ));
+  const [audit] = finding ? await db.select().from(audits).where(and(
+    eq(audits.organizationId, org), eq(audits.id, finding.auditId), isNull(audits.deletedAt),
+  )) : [];
+  if (!audit || !finding) throw new HttpError(404, "Linked finding or audit is unavailable");
+  const sourceId = carJson(car.effectivenessNotes).sourceChecklistItemId || (finding.evidence as any)?.sourceChecklistItemId;
+  const item = sourceId && Array.isArray(audit.checklistState)
+    ? audit.checklistState.find((row: any) => row.id === sourceId) as Record<string, any> | undefined : undefined;
+  if (isExcludedCarFinding(item?.auditFinding ?? item?.result ?? finding.classification)) {
+    throw new HttpError(404, "Finding not found");
+  }
+  const [plan] = audit.auditPlanId ? await db.select().from(auditPlans).where(and(
+    eq(auditPlans.organizationId, org), eq(auditPlans.id, audit.auditPlanId), isNull(auditPlans.deletedAt),
+  )) : [];
+  const [schedule] = plan?.auditScheduleId ? await db.select().from(auditSchedules).where(and(
+    eq(auditSchedules.organizationId, org), eq(auditSchedules.id, plan.auditScheduleId), isNull(auditSchedules.deletedAt),
+  )) : [];
+  const planMeta = carJson(plan?.status);
+  const scheduleMeta = carJson(schedule?.status);
+  const activeItem = item && actionableFinding(item) ? item : undefined;
+  return buildCarWordReportData(org, {
+    car, finding, item: activeItem,
+    context: { audit, plan, schedule, planMeta, scheduleMeta, leadId: planMeta.leadAuditorId as string | undefined },
+  });
+}
+
+async function buildCarWordReportData(
+  org: string,
+  params: {
+    car?: typeof correctiveActionReports.$inferSelect;
+    finding?: typeof auditFindings.$inferSelect;
+    item?: Record<string, any>;
+    context: {
+      audit: typeof audits.$inferSelect;
+      plan?: typeof auditPlans.$inferSelect;
+      schedule?: typeof auditSchedules.$inferSelect;
+      planMeta: Record<string, any>;
+      scheduleMeta: Record<string, any>;
+      leadId?: string;
+    };
+    warn?: (recordId: string) => void;
+  },
+): Promise<CarWordReportData> {
+  const { car, finding, item, context, warn } = params;
   const meta = carJson(car?.effectivenessNotes);
   const sourceId = meta.sourceChecklistItemId || (finding?.evidence as any)?.sourceChecklistItemId;
   const checklistId = sourceId || (!finding ? item?.id : undefined);
@@ -117,7 +175,7 @@ export async function carWordReportData(req: Request, input: { auditId: string; 
   )) : [];
   const signature = async (evidence: CarSignatureEvidence | undefined, recordId: string) => {
     try { return await readCarSignature(evidence, org, recordId); }
-    catch { req.log?.warn({ recordId }, "CAR report signature evidence unavailable"); return undefined; }
+    catch { warn?.(recordId); return undefined; }
   };
   const [originatorSignature, recipientSignature] = await Promise.all([
     signature(originatorEvidence, originatorRecordId),
