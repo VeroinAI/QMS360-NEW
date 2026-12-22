@@ -95,7 +95,7 @@ import { auditApprovalAttachmentEnabled, auditApprovalEmailEnabled, auditSchedul
 import { renderAuditScheduleApprovalPdf, type AuditScheduleApprovalPdfInput } from "../lib/audit-schedule-approval-pdf";
 import { removeEmailPdfAttachment, storeEmailPdfAttachment } from "../lib/email-attachments";
 import { auditPlanReportData } from "../lib/audit-plan-report-data";
-import { loadResendPlan, resendRoleOptions, resendSharedAuditPlan } from "../lib/audit-plan-resend";
+import { loadResendPlan, resendAuditUserOptions, resendRoleOptions, resendSharedAuditPlan } from "../lib/audit-plan-resend";
 import { auditAreaLabelsQuery, auditPlanActivityLabelsQuery } from "../lib/audit-plan-activity-labels";
 import { renderAuditPlanPdf } from "../lib/audit-plan-pdf";
 import { readAuditPlanSignature } from "../lib/audit-plan-signatures";
@@ -3291,8 +3291,13 @@ async function nestedMeetingValues(database: Pick<typeof db, "select">, req: Req
 router.get("/plans/:id/resend-options", requirePermission("audit", "plans", "full"), asyncHandler(async (req, res) => {
   const plan = await loadResendPlan(actor(req).organizationId, String(req.params.id));
   await assertAuditProject(req, plan.projectId, plan.id);
+  const [roles, auditUsers] = await Promise.all([
+    resendRoleOptions(actor(req).organizationId, plan),
+    resendAuditUserOptions(actor(req).organizationId),
+  ]);
   res.json({
-    roles:await resendRoleOptions(actor(req).organizationId, plan),
+    roles,
+    users: auditUsers,
     subject:`Audit Plan: ${planMeta(plan).auditTitle ?? plan.scope ?? "Audit Plan"}`,
   });
 }));

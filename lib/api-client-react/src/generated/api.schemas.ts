@@ -2495,9 +2495,16 @@ export interface AuditPlanResendRole {
   alreadySelected: boolean;
 }
 
+export interface AuditPlanResendUser {
+  id: string;
+  fullName: string;
+  email: string;
+}
+
 export interface AuditPlanResendOptions {
   roles: AuditPlanResendRole[];
   subject: string;
+  users: AuditPlanResendUser[];
 }
 
 export interface AuditPlanResendInput {

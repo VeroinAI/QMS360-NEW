@@ -57,6 +57,43 @@ export async function resendRoleOptions(organizationId: string, plan: Plan) {
   return roles.map(role => ({...role, alreadySelected:selected.has(role.id)}));
 }
 
+export async function resendAuditUserOptions(organizationId: string) {
+  const rows = await db.select({
+    id: users.id,
+    fullName: users.fullName,
+    email: users.email,
+  }).from(auditUserWorkspaceRoles)
+    .innerJoin(auditWorkspaceRoles, and(
+      eq(auditWorkspaceRoles.id, auditUserWorkspaceRoles.workspaceRoleId),
+      eq(auditWorkspaceRoles.organizationId, organizationId),
+      eq(auditWorkspaceRoles.status, "active"),
+      isNull(auditWorkspaceRoles.deletedAt),
+    ))
+    .innerJoin(users, and(
+      eq(users.id, auditUserWorkspaceRoles.userId),
+      eq(users.organizationId, organizationId),
+    ))
+    .where(and(
+      eq(auditUserWorkspaceRoles.organizationId, organizationId),
+      eq(auditUserWorkspaceRoles.status, "active"),
+      isNull(auditUserWorkspaceRoles.deletedAt),
+      eq(users.status, "active"),
+      eq(users.accessStatus, "active"),
+      isNull(users.deletedAt),
+    ));
+  const byEmail = new Map<string, { id: string; fullName: string; email: string }>();
+  for (const row of rows) {
+    const email = row.email.trim();
+    if (!validResendEmail(email)) continue;
+    const key = email.toLowerCase();
+    if (!byEmail.has(key)) byEmail.set(key, { id: row.id, fullName: row.fullName.trim(), email });
+  }
+  return [...byEmail.values()].sort((a, b) =>
+    a.fullName.localeCompare(b.fullName, undefined, { sensitivity: "base" })
+    || a.email.localeCompare(b.email, undefined, { sensitivity: "base" }),
+  );
+}
+
 export async function resendSharedAuditPlan(input: {
   organizationId: string; actorId: string; planId: string; data: AuditPlanResendInput;
   context: ParticipantContext;

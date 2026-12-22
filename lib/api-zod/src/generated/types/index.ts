@@ -136,6 +136,7 @@ export * from './auditPlanResendInput';
 export * from './auditPlanResendOptions';
 export * from './auditPlanResendResult';
 export * from './auditPlanResendRole';
+export * from './auditPlanResendUser';
 export * from './auditPlanStatus';
 export * from './auditPlanUserOption';
 export * from './auditPostApprovalAddition';

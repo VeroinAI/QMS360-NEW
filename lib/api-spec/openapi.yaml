@@ -4348,14 +4348,24 @@ components:
         id: {type: string}
         name: {type: string}
         alreadySelected: {type: boolean}
+    AuditPlanResendUser:
+      type: object
+      required: [id, fullName, email]
+      properties:
+        id: {type: string}
+        fullName: {type: string}
+        email: {type: string}
     AuditPlanResendOptions:
       type: object
-      required: [roles, subject]
+      required: [roles, subject, users]
       properties:
         roles:
           type: array
           items: {$ref: "#/components/schemas/AuditPlanResendRole"}
         subject: {type: string}
+        users:
+          type: array
+          items: {$ref: "#/components/schemas/AuditPlanResendUser"}
     AuditPlanResendInput:
       type: object
       required: [requestId, toEmails, ccEmails, roleIds, subject, message]

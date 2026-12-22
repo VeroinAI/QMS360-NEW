@@ -9869,7 +9869,12 @@ export const GetAuditPlanResendOptionsResponse = zod.object({
   "name": zod.string(),
   "alreadySelected": zod.boolean()
 })),
-  "subject": zod.string()
+  "subject": zod.string(),
+  "users": zod.array(zod.object({
+  "id": zod.string(),
+  "fullName": zod.string(),
+  "email": zod.string()
+}))
 })
 
 
