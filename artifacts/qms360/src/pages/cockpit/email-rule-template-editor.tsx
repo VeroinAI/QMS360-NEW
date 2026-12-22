@@ -1,6 +1,6 @@
 import { NativeSelection } from '@/components/ui/native-selection';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { EmailPlaceholderDefinition } from '@workspace/api-client-react';
+import { customFetch, type EmailPlaceholderDefinition } from '@workspace/api-client-react';
 import { auditEmailTemplateExamples, emailTemplateFields, renderEmailRuleTemplate, type EmailRuleTemplate, type EmailRuleTemplateMode, type EmailRichDocument } from '@workspace/field-controls';
 import { AlertTriangle, Braces, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -38,11 +38,7 @@ export function EmailRuleTemplateEditor({ template, onChange, eventType = '', de
     let cancelled = false;
     setVisualLoading(true);
     setVisualError(null);
-    fetch(`${import.meta.env.BASE_URL}api/email-rules/lesson-visual-preview?variant=${visualVariant}`, { credentials: 'include' })
-      .then(async (res) => {
-        if (!res.ok) throw new Error('Preview could not be loaded.');
-        return res.json() as Promise<{ subject: string; html: string }>;
-      })
+    customFetch<{ subject: string; html: string }>(`/api/email-rules/lesson-visual-preview?variant=${visualVariant}`, { method: 'GET' })
       .then((data) => { if (!cancelled) setVisualPreview(data); })
       .catch((err: unknown) => { if (!cancelled) setVisualError(err instanceof Error ? err.message : 'Preview could not be loaded.'); })
       .finally(() => { if (!cancelled) setVisualLoading(false); });
