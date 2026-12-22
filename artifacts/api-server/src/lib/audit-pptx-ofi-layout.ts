@@ -11,27 +11,56 @@ const REF_FONT_SIZE = 900; // 9pt
 type OfiRow = { cells: string[]; height: number };
 export type OfiPage = { rows: OfiRow[]; continuation?: { reference: string; lines: string[] }; referenceFontSize?: number };
 
-/** Conservative wrapping, preserving every character (including unbroken identifiers). */
-export function auditTableLines(text: string, width: number): string[] {
-  // Include safety for italic template text and viewers that apply both the
-  // cell margins and body insets. Wide glyphs must not trigger extra wrapping.
-  const capacity = Math.max(1.2, (width - INSET * 4) / (11 * 12700));
-  const units = (char: string) => /[MW@%]|[^\u0000-\u024f]/u.test(char) ? 1.2 : 0.8;
+/** Proportional glyph width in ems with italic/Office safety so cells use full width without overflowing. */
+export function glyphWidthEm(char: string): number {
+  if (/[ \t.,:;!'|()[\]{}]/.test(char)) return 0.30;
+  if (/[ijlIfrt\-\/\\]/.test(char)) return 0.34;
+  if (/[mw]/.test(char)) return 0.78;
+  if (/[a-z]/.test(char)) return 0.52;
+  if (/[0-9]/.test(char)) return 0.56;
+  if (/[MW@%]/.test(char)) return 0.96;
+  if (/[A-Z]/.test(char)) return 0.68;
+  if (/[^\u0000-\u024f]/u.test(char)) return 1.05;
+  return 0.58;
+}
+
+/** Word-aware proportional wrapping that uses available cell width and preserves every character. */
+export function wrapAuditTableText(text: string, width: number, fontSizePt = 11, inset = INSET): string[] {
+  const usable = Math.max(fontSizePt * 12700, (width - inset * 2) * 0.96);
+  const capacity = usable / (fontSizePt * 12700);
   return text.split(/\r?\n/).flatMap(paragraph => {
     const result: string[] = [];
     let line = "", used = 0;
     for (const char of paragraph) {
-      if (used + units(char) > capacity && line) {
+      const w = glyphWidthEm(char);
+      if (line && used + w > capacity) {
+        if (char === " ") {
+          result.push(line + char);
+          line = "";
+          used = 0;
+          continue;
+        }
         const space = line.lastIndexOf(" ");
-        if (space > line.length / 2) {
-          result.push(line.slice(0, space + 1)); line = line.slice(space + 1);
-          used = Array.from(line).reduce((n, c) => n + units(c), 0);
-        } else { result.push(line); line = ""; used = 0; }
+        if (space > 0) {
+          result.push(line.slice(0, space + 1));
+          line = line.slice(space + 1);
+          used = Array.from(line).reduce((n, c) => n + glyphWidthEm(c), 0);
+        } else {
+          result.push(line);
+          line = "";
+          used = 0;
+        }
       }
-      line += char; used += units(char);
+      line += char;
+      used += w;
     }
     return [...result, line];
   });
+}
+
+/** Conservative proportional wrapping, preserving every character (including unbroken identifiers). */
+export function auditTableLines(text: string, width: number): string[] {
+  return wrapAuditTableText(text, width, 11, INSET);
 }
 
 function referenceWidth(text: string): number {
@@ -109,9 +138,16 @@ export function formatAuditTableText(container: Element, fontSize = 1100) {
   for (const body of nodes(container, A, "bodyPr")) {
     for (const tag of ["normAutofit", "spAutoFit", "noAutofit"]) for (const child of nodes(body, A, tag)) body.removeChild(child);
     body.setAttribute("wrap", "none");
-    body.setAttribute("lIns", String(INSET)); body.setAttribute("rIns", String(INSET));
+    // Use a single margin layer on tcPr (for table cells) rather than double-applying bodyPr insets.
+    const isCell = container.localName === "tc";
+    body.setAttribute("lIns", isCell ? "0" : String(INSET));
+    body.setAttribute("rIns", isCell ? "0" : String(INSET));
     body.setAttribute("tIns", "0"); body.setAttribute("bIns", "0");
     body.appendChild(doc.createElementNS(A, "a:noAutofit"));
+  }
+  for (const props of nodes(container, A, "tcPr")) {
+    props.setAttribute("marL", String(INSET));
+    props.setAttribute("marR", String(INSET));
   }
   for (const paragraph of nodes(container, A, "p")) {
     let props = nodes(paragraph, A, "pPr")[0];

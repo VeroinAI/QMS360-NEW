@@ -1,6 +1,6 @@
 import { DOMParser } from "@xmldom/xmldom";
 import { describe, expect, it } from "vitest";
-import { ofiPages } from "./audit-pptx-ofi-layout";
+import { auditTableLines, ofiPages } from "./audit-pptx-ofi-layout";
 
 const A = "http://schemas.openxmlformats.org/drawingml/2006/main";
 const originalWidths = [731520, 4343400, 2606040, 2514600, 896112];
@@ -31,5 +31,23 @@ describe("Audit OFI PowerPoint Ref column", () => {
     expect(updatedWidths[1]).toBeLessThan(originalWidths[1]!);
     expect(updatedWidths.reduce((sum, width) => sum + width, 0))
       .toBe(originalWidths.reduce((sum, width) => sum + width, 0));
+  });
+
+  it("uses available table column width and wraps at word boundaries without leading spaces", () => {
+    // Conforming Areas Audit Area column (2360000 EMU): fits on one line.
+    expect(auditTableLines("Construction and site works", 2360000)).toEqual(["Construction and site works"]);
+    // NCR Pending With column (1572472 EMU): fits on one line instead of "Sara Al-Dos / ari".
+    expect(auditTableLines("Sara Al-Dosari", 1572472)).toEqual(["Sara Al-Dosari"]);
+    // NCR Audit Area column (1450000 EMU): wraps cleanly at word boundary, never "Constructi / on".
+    const ncrArea = auditTableLines("Construction and site works", 1450000);
+    expect(ncrArea.every(line => !line.startsWith(" "))).toBe(true);
+    expect(ncrArea.map(line => line.trim())).toEqual(["Construction and", "site works"]);
+    // Long prose in NCR Finding column (1850000 EMU): no mid-word splits or leading spaces.
+    const finding = auditTableLines(
+      "While testing the Add User from Drona feature in Production, we encountered a backend error because the code is referring to the module column.",
+      1850000,
+    );
+    expect(finding.every(line => !line.startsWith(" "))).toBe(true);
+    expect(finding.length).toBeLessThanOrEqual(8);
   });
 });

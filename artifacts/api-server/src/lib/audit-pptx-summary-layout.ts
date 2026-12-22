@@ -1,4 +1,5 @@
 import type { Element } from "@xmldom/xmldom";
+import { wrapAuditTableText } from "./audit-pptx-ofi-layout";
 
 const A = "http://schemas.openxmlformats.org/drawingml/2006/main";
 const P = "http://schemas.openxmlformats.org/presentationml/2006/main";
@@ -39,23 +40,7 @@ export function prepareSummaryTable(table: Element, setText: (cell: Element, val
 
 /** Wrap without discarding spaces or characters in saved audit-area names. */
 function wrap(text: string, width: number): string[] {
-  const capacity = Math.max(1, (width - INSET * 4) / (12 * 12700));
-  const units = (char: string) => /\s/u.test(char) ? 0.35 : /[MW@%]|[^\u0000-\u024f]/u.test(char) ? 1.2 : 0.65;
-  return text.split(/\r?\n/).flatMap(paragraph => {
-    const lines: string[] = [];
-    let line = "", used = 0;
-    for (const char of paragraph) {
-      if (line && used + units(char) > capacity) {
-        const space = line.lastIndexOf(" ");
-        if (space > line.length / 2) {
-          lines.push(line.slice(0, space + 1)); line = line.slice(space + 1);
-          used = Array.from(line).reduce((sum, c) => sum + units(c), 0);
-        } else { lines.push(line); line = ""; used = 0; }
-      }
-      line += char; used += units(char);
-    }
-    return [...lines, line];
-  });
+  return wrapAuditTableText(text, width, 12, INSET);
 }
 
 /** The builder supplies the grand Total last; never classify an area by its name. */
