@@ -1,5 +1,5 @@
 import { and, eq, isNull } from "drizzle-orm";
-import { db, auditPlans, auditSchedules, audits, users } from "@workspace/db";
+import { db, auditPlans, auditSchedules, audits, projects, users } from "@workspace/db";
 import { formatDate } from "@workspace/spreadsheet-dates";
 
 function formatTemplateDate(value: unknown): string | undefined {
@@ -12,6 +12,13 @@ function formatTemplateDate(value: unknown): string | undefined {
   if (!text) return undefined;
   const isoDay = /^(\d{4}-\d{2}-\d{2})(?:$|T|\s)/.exec(text)?.[1];
   return formatDate(isoDay ?? text);
+}
+
+function formatTemplateDateRange(start: unknown, end: unknown): string | undefined {
+  const from = formatTemplateDate(start);
+  const to = formatTemplateDate(end);
+  if (from && to) return `${from} to ${to}`;
+  return from ?? to;
 }
 
 export async function emailTemplateContext(database: typeof db, input: {
@@ -56,9 +63,31 @@ export async function emailTemplateContext(database: typeof db, input: {
     )).limit(1);
     return user?.name;
   };
-  const [actorName, creatorName] = await Promise.all([
-    nameOf(input.actorId), nameOf(schedule.ownerId ?? metadata.submissionUserId ?? record.createdById),
+  const projectId = record.projectId ?? schedule.projectId;
+  const projectNameOf = async (id?: string | null) => {
+    if (!id) return undefined;
+    const [project] = await database.select({ name: projects.name }).from(projects).where(and(
+      eq(projects.id, id), eq(projects.organizationId, input.organizationId), isNull(projects.deletedAt),
+    )).limit(1);
+    return project?.name;
+  };
+  const [actorName, creatorName, resolvedProjectName] = await Promise.all([
+    nameOf(input.actorId),
+    nameOf(schedule.ownerId ?? metadata.submissionUserId ?? record.createdById),
+    projectNameOf(projectId),
   ]);
+  const projectName = resolvedProjectName ?? (typeof metadata.departmentProject === "string" && metadata.departmentProject.trim() ? metadata.departmentProject.trim() : undefined);
+  const rescheduled = metadata.feasibilityDecision === "reschedule";
+  const originalPlannedDates = formatTemplateDateRange(
+    metadata.originalPlannedStartDate ?? metadata.plannedStartDate ?? metadata.fromDate,
+    metadata.originalPlannedEndDate ?? metadata.plannedEndDate ?? metadata.toDate,
+  );
+  const revisedAuditDates = rescheduled
+    ? formatTemplateDateRange(metadata.plannedStartDate, metadata.plannedEndDate)
+    : undefined;
+  const rescheduleReason = rescheduled && typeof metadata.feasibilityFeedback === "string" && metadata.feasibilityFeedback.trim()
+    ? metadata.feasibilityFeedback.trim()
+    : undefined;
   return {
     system_name: "QMS360", actor_name: actorName, creator_name: creatorName,
     record_reference: record.referenceNumber ?? metadata.submissionReference ?? input.entityId,
@@ -69,6 +98,10 @@ export async function emailTemplateContext(database: typeof db, input: {
     review_comments: metadata.reviewComments ?? record.reviewComments,
     audit_area: record.auditArea ?? record.area,
     audit_description: record.description, audit_finding: record.finding ?? record.description ?? record.title,
+    project_name: projectName,
+    original_planned_audit_dates: originalPlannedDates,
+    revised_audit_dates: revisedAuditDates,
+    reschedule_reason: rescheduleReason,
     ...input.values,
   };
 }

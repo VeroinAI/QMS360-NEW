@@ -1,5 +1,6 @@
 import { and, asc, eq, getTableColumns, isNull } from 'drizzle-orm';
 import type { PgTable } from 'drizzle-orm/pg-core';
+import { formatDate } from '@workspace/spreadsheet-dates';
 import {
   db, lessonLearnedForms, auditSchedules, auditPlans, audits, auditFindings, correctiveActionReports,
   qaqcMetricEntries, materialInspectionEntries, qtbtEntries, customerSatisfactionEntries,
@@ -155,8 +156,65 @@ export async function prepareCustomPlaceholderValues(database: typeof db, organi
   const dailyCreatorName = reportType === 'daily' && record.reportType === 'daily'
     && active.some(d => d.sourceKey === 'daily_report_created_by')
     ? await nameOf(record.createdById) : undefined;
+  let auditProjectName: string | undefined;
+  const auditScheduleMeta = table === auditSchedules && typeof record.status === 'string' && record.status.trim().startsWith('{')
+    ? (() => { try { return JSON.parse(record.status) as Record<string, unknown>; } catch { return {}; } })()
+    : {};
+  if (event.eventType.startsWith('audit.') && active.some(d => d.sourceKey === 'audit_project_name')) {
+    let projectId: unknown = record.projectId;
+    if (!projectId && typeof record.auditId === 'string' && /^[0-9a-f-]{36}$/i.test(record.auditId)) {
+      const [parentAudit] = await database.select({ projectId: audits.projectId }).from(audits).where(and(
+        eq(audits.id, record.auditId), eq(audits.organizationId, organizationId), isNull(audits.deletedAt),
+      )).limit(1);
+      projectId = parentAudit?.projectId;
+    }
+    if (!projectId && typeof record.auditFindingId === 'string' && /^[0-9a-f-]{36}$/i.test(record.auditFindingId)) {
+      const [findingRow] = await database.select({ projectId: audits.projectId }).from(auditFindings)
+        .innerJoin(audits, eq(audits.id, auditFindings.auditId))
+        .where(and(eq(auditFindings.id, record.auditFindingId), eq(auditFindings.organizationId, organizationId), isNull(auditFindings.deletedAt)))
+        .limit(1);
+      projectId = findingRow?.projectId;
+    }
+    if (typeof projectId === 'string' && /^[0-9a-f-]{36}$/i.test(projectId)) {
+      const [project] = await database.select({ name: projects.name }).from(projects).where(and(
+        eq(projects.id, projectId), eq(projects.organizationId, organizationId), isNull(projects.deletedAt),
+      )).limit(1);
+      auditProjectName = project?.name;
+    }
+    if (!auditProjectName && typeof auditScheduleMeta.departmentProject === 'string' && auditScheduleMeta.departmentProject.trim()) {
+      auditProjectName = auditScheduleMeta.departmentProject.trim();
+    }
+  }
+  const formatAuditDateRange = (start: unknown, end: unknown) => {
+    const clean = (v: unknown) => {
+      if (typeof v !== 'string' || !v.trim()) return undefined;
+      const iso = /^(\d{4}-\d{2}-\d{2})(?:$|T|\s)/.exec(v.trim())?.[1];
+      return formatDate(iso ?? v.trim());
+    };
+    const from = clean(start), to = clean(end);
+    return from && to ? `${from} to ${to}` : (from ?? to);
+  };
   return (recipient: { name?: string | null; email: string }) => renderCustomPlaceholderValues(definitions, event.eventType, d => {
     const source = findSource(d.workspace, d.sourceKey)!;
+    if (source.key === 'audit_project_name') return event.eventType.startsWith('audit.') ? auditProjectName : undefined;
+    if (source.key === 'audit_schedule_original_planned_dates') {
+      return table === auditSchedules
+        ? formatAuditDateRange(
+            auditScheduleMeta.originalPlannedStartDate ?? auditScheduleMeta.plannedStartDate ?? auditScheduleMeta.fromDate,
+            auditScheduleMeta.originalPlannedEndDate ?? auditScheduleMeta.plannedEndDate ?? auditScheduleMeta.toDate,
+          )
+        : undefined;
+    }
+    if (source.key === 'audit_schedule_revised_dates') {
+      return table === auditSchedules && auditScheduleMeta.feasibilityDecision === 'reschedule'
+        ? formatAuditDateRange(auditScheduleMeta.plannedStartDate, auditScheduleMeta.plannedEndDate)
+        : undefined;
+    }
+    if (source.key === 'audit_schedule_reschedule_reason') {
+      return table === auditSchedules && auditScheduleMeta.feasibilityDecision === 'reschedule'
+        ? (typeof auditScheduleMeta.feasibilityFeedback === 'string' ? auditScheduleMeta.feasibilityFeedback.trim() || undefined : undefined)
+        : undefined;
+    }
     if (source.key.startsWith('daily_report_')) {
       if (reportType !== 'daily' || record.reportType !== 'daily') return undefined;
       if (source.key === 'daily_report_project_name') return reportProjectName;

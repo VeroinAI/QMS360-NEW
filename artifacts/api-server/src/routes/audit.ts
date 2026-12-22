@@ -383,6 +383,8 @@ type ScheduleMeta = {
   l2Name?: string; l2ReviewStatus?: string; l2ReviewComments?: string | null; l2Attachments?: string[];
   memoDescription?: string; memoCirculation?: string;
   memoDirectorSnapshots?: AuditDirectorSnapshot[];
+  originalPlannedStartDate?: string | null;
+  originalPlannedEndDate?: string | null;
   feasibilityDecision?: "cancelled" | "reschedule" | null;
   feasibilityFeedback?: string | null;
   feasibilityRecordedAt?: string | null;
@@ -2801,7 +2803,12 @@ router.post("/schedules/:id/feasibility", asyncHandler(async (req, res) => {
     const [row] = await tx.update(auditSchedules).set({
       status: JSON.stringify({
         ...meta,
-        ...(data.decision === "reschedule" ? { plannedStartDate: fromDate, plannedEndDate: toDate } : {}),
+        ...(data.decision === "reschedule" ? {
+          originalPlannedStartDate: meta.originalPlannedStartDate ?? meta.plannedStartDate ?? meta.fromDate ?? null,
+          originalPlannedEndDate: meta.originalPlannedEndDate ?? meta.plannedEndDate ?? meta.toDate ?? null,
+          plannedStartDate: fromDate,
+          plannedEndDate: toDate,
+        } : {}),
         feasibilityDecision: data.decision,
         feasibilityFeedback: feedback,
         feasibilityRecordedAt: new Date().toISOString(),

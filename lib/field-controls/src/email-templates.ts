@@ -9,6 +9,7 @@ export const emailTemplateFields = [
   "record_reference", "record_name", "audit_name", "audit_schedule_name",
   "audit_start_date", "audit_end_date", "approval_level", "next_approval_level",
   "review_comments", "audit_area", "audit_description", "audit_finding",
+  "project_name", "original_planned_audit_dates", "revised_audit_dates", "reschedule_reason",
 ] as const;
 const aliases: Record<string, string> = {
   audit_program_manager_name: "creator_name", program_manager_name: "creator_name",

@@ -83,9 +83,33 @@ export const SOURCE_CATALOG: SourceDef[] = [
     description: 'Comments saved by the reviewer when sending this lesson learned form back for rework. Empty remarks, pending reviews and approval decisions use the configured fallback.',
   },
   ...systemSources('audit'),
+  {
+    key: 'audit_project_name', workspace: 'audit', origin: 'record', entityLabel: 'QMS Audit',
+    fieldLabel: 'Project name', schemaRef: 'shared.projects.name', type: 'text',
+    eventEntities: ['audit_programme', 'audit_schedule', 'audit_plan', 'audit', 'audit_finding', 'corrective_action_report'],
+    description: 'Name of the project (or department for process audits) linked to this QMS Audit record.',
+  },
   ...recordSources('audit', 'audit_schedule', 'Audit programme / schedule', 'app3_audit.audit_schedules', ['audit_programme', 'audit_schedule'], [
     ['title', 'Title'], ['year', 'Year', 'integer'], ['workflow_state', 'Workflow state'],
   ]),
+  {
+    key: 'audit_schedule_original_planned_dates', workspace: 'audit', origin: 'record', entityLabel: 'Audit programme / schedule',
+    fieldLabel: 'Original planned audit dates', schemaRef: 'app3_audit.audit_schedules.status', type: 'text',
+    eventEntities: ['audit_programme', 'audit_schedule'],
+    description: 'Original planned From–To audit dates in the organization date format.',
+  },
+  {
+    key: 'audit_schedule_revised_dates', workspace: 'audit', origin: 'record', entityLabel: 'Audit programme / schedule',
+    fieldLabel: 'Revised audit dates', schemaRef: 'app3_audit.audit_schedules.status', type: 'text',
+    eventEntities: ['audit_schedule'], eventActions: ['reschedule_audit'],
+    description: 'Revised From–To audit dates saved when an audit is rescheduled.',
+  },
+  {
+    key: 'audit_schedule_reschedule_reason', workspace: 'audit', origin: 'record', entityLabel: 'Audit programme / schedule',
+    fieldLabel: 'Reason for rescheduling', schemaRef: 'app3_audit.audit_schedules.status', type: 'text',
+    eventEntities: ['audit_schedule'], eventActions: ['reschedule_audit'],
+    description: 'Remarks / feedback entered when an audit is rescheduled.',
+  },
   ...recordSources('audit', 'audit_plan', 'Audit plan', 'app3_audit.audit_plans', ['audit_plan'], [
     ['scope', 'Scope'], ['criteria', 'Criteria'], ['audit_date', 'Audit date', 'date'], ['location', 'Location'],
   ]),

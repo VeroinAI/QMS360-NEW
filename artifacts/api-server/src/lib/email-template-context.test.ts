@@ -76,4 +76,33 @@ describe("Audit email template names", () => {
       setDateFormatResolver(() => previous);
     }
   });
+
+  it("populates project_name, original_planned_audit_dates, revised_audit_dates and reschedule_reason", async () => {
+    const record = {
+      title: "Site Controls Audit",
+      projectId: "proj-1",
+      status: JSON.stringify({
+        originalPlannedStartDate: "2026-04-10",
+        originalPlannedEndDate: "2026-04-12",
+        plannedStartDate: "2026-05-01",
+        plannedEndDate: "2026-05-03",
+        feasibilityDecision: "reschedule",
+        feasibilityFeedback: "Auditee team on site shutdown",
+      }),
+    };
+    const previous = getDateFormat();
+    try {
+      setDateFormatResolver(() => "DD-MM-YYYY");
+      const ctx = await emailTemplateContext(
+        databaseWithRows({ name: "Project A" }),
+        { organizationId: "org-id", record },
+      );
+      expect(ctx.project_name).toBe("Project A");
+      expect(ctx.original_planned_audit_dates).toBe("10-04-2026 to 12-04-2026");
+      expect(ctx.revised_audit_dates).toBe("01-05-2026 to 03-05-2026");
+      expect(ctx.reschedule_reason).toBe("Auditee team on site shutdown");
+    } finally {
+      setDateFormatResolver(() => previous);
+    }
+  });
 });
