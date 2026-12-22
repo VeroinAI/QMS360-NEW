@@ -2557,13 +2557,26 @@ paths:
     get: {operationId: listAuditDelegations, tags: [audit-admin], summary: List delegations, parameters: [{$ref: "#/components/parameters/Page"}, {$ref: "#/components/parameters/Limit"}], responses: {"200": {$ref: "#/components/responses/DelegationPage"}}}
     post: {operationId: createAuditDelegation, tags: [audit-admin], summary: Create scoped pending task delegation, requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/AuditTaskDelegationInput"}}}}, responses: {"201": {description: Created}}}
   /audit/admin/delegation-options:
-    get: {operationId: getAuditDelegationOptions, tags: [audit-admin], summary: List scoped projects and active Audit users, responses: {"200": {description: Delegation options, content: {application/json: {schema: {$ref: "#/components/schemas/LessonDelegationOptions"}}}}}}
+    get:
+      operationId: getAuditDelegationOptions
+      tags: [audit-admin]
+      summary: List Audit types, scoped projects, departments and eligible Audit users
+      parameters:
+        - {name: projectId, in: query, required: false, schema: {type: string}}
+        - {name: departmentId, in: query, required: false, schema: {type: string}}
+      responses:
+        "200":
+          description: Delegation options
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AuditDelegationOptions"}
   /audit/admin/delegation-pending-tasks:
     get:
       operationId: listAuditDelegationPendingTasks
       tags: [audit-admin]
       parameters:
-        - {name: projectId, in: query, required: true, schema: {type: string}}
+        - {name: projectId, in: query, required: false, schema: {type: string}}
+        - {name: departmentId, in: query, required: false, schema: {type: string}}
         - {name: delegatorId, in: query, required: true, schema: {type: string}}
         - {name: delegateId, in: query, required: true, schema: {type: string}}
       responses:
@@ -5724,11 +5737,28 @@ components:
     AuditSchedulePage: {allOf: [{$ref: "#/components/schemas/PageMeta"}, {type: object, required: [items], properties: {items: {type: array, items: {$ref: "#/components/schemas/AuditSchedule"}}}}]}
     AuditProgrammePage: {allOf: [{$ref: "#/components/schemas/PageMeta"}, {type: object, required: [items], properties: {items: {type: array, items: {$ref: "#/components/schemas/AuditProgramme"}}}}]}
     AuditPlanPage: {allOf: [{$ref: "#/components/schemas/PageMeta"}, {type: object, required: [items], properties: {items: {type: array, items: {$ref: "#/components/schemas/AuditPlan"}}}}]}
+    AuditDelegationTypeOption:
+      type: object
+      required: [value, label, isProcessAudit]
+      properties:
+        value: {type: string}
+        label: {type: string}
+        isProcessAudit: {type: boolean}
+    AuditDelegationOptions:
+      type: object
+      required: [auditTypes, projects, departments, users]
+      properties:
+        auditTypes: {type: array, items: {$ref: "#/components/schemas/AuditDelegationTypeOption"}}
+        projects: {type: array, items: {$ref: "#/components/schemas/LessonDelegationOption"}}
+        departments: {type: array, items: {$ref: "#/components/schemas/LessonDelegationOption"}}
+        users: {type: array, items: {$ref: "#/components/schemas/LessonDelegationOption"}}
     AuditTaskDelegationInput:
       type: object
-      required: [projectId, delegatorId, delegateId, taskKeys, startDate, endDate]
+      required: [delegatorId, delegateId, taskKeys, startDate, endDate]
       properties:
+        auditType: {type: string}
         projectId: {type: string}
+        departmentId: {type: string}
         delegatorId: {type: string}
         delegateId: {type: string}
         taskKeys: {type: array, minItems: 1, maxItems: 200, items: {type: string}}

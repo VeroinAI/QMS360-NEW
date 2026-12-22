@@ -7,7 +7,8 @@
  */
 
 export type ListAuditDelegationPendingTasksParams = {
-projectId: string;
+projectId?: string;
+departmentId?: string;
 delegatorId: string;
 delegateId: string;
 };

@@ -44,6 +44,7 @@ import type {
   AuditChecklistItemInput,
   AuditConclusionSummary,
   AuditConclusionSummaryInput,
+  AuditDelegationOptions,
   AuditDelegationTaskOption,
   AuditDirectorAssignment,
   AuditDirectorAssignmentBulkInput,
@@ -194,6 +195,7 @@ import type {
   GeneratedAuditReport,
   GetAuditCapabilities200,
   GetAuditDashboardParams,
+  GetAuditDelegationOptionsParams,
   GetAuditEscalationsParams,
   GetAuditFindingsLogReportParams,
   GetAuditOpenVsClosedReportParams,
@@ -30475,20 +30477,27 @@ export const useCreateAuditDelegation = <TError = ErrorType<unknown>,
       return useMutation(getCreateAuditDelegationMutationOptions(options));
     }
 
-export const getGetAuditDelegationOptionsUrl = () => {
+export const getGetAuditDelegationOptionsUrl = (params?: GetAuditDelegationOptionsParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/audit/admin/delegation-options`
+  return stringifiedParams.length > 0 ? `/api/audit/admin/delegation-options?${stringifiedParams}` : `/api/audit/admin/delegation-options`
 }
 
 /**
- * @summary List scoped projects and active Audit users
+ * @summary List Audit types, scoped projects, departments and eligible Audit users
  */
-export const getAuditDelegationOptions = async ( options?: Parameters<typeof customFetch>[1]): Promise<LessonDelegationOptions> => {
+export const getAuditDelegationOptions = async (params?: GetAuditDelegationOptionsParams, options?: Parameters<typeof customFetch>[1]): Promise<AuditDelegationOptions> => {
 
-  return customFetch<LessonDelegationOptions>(getGetAuditDelegationOptionsUrl(),
+  return customFetch<AuditDelegationOptions>(getGetAuditDelegationOptionsUrl(params),
   {
     ...options,
     method: 'GET'
@@ -30501,23 +30510,23 @@ export const getAuditDelegationOptions = async ( options?: Parameters<typeof cus
 
 
 
-export const getGetAuditDelegationOptionsQueryKey = () => {
+export const getGetAuditDelegationOptionsQueryKey = (params?: GetAuditDelegationOptionsParams,) => {
     return [
-    `/api/audit/admin/delegation-options`
+    `/api/audit/admin/delegation-options`, ...(params ? [params] : [])
     ] as const;
     }
 
 
-export const getGetAuditDelegationOptionsQueryOptions = <TData = Awaited<ReturnType<typeof getAuditDelegationOptions>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAuditDelegationOptions>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+export const getGetAuditDelegationOptionsQueryOptions = <TData = Awaited<ReturnType<typeof getAuditDelegationOptions>>, TError = ErrorType<unknown>>(params?: GetAuditDelegationOptionsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAuditDelegationOptions>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getGetAuditDelegationOptionsQueryKey();
+  const queryKey =  queryOptions?.queryKey ?? getGetAuditDelegationOptionsQueryKey(params);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAuditDelegationOptions>>> = ({ signal }) => getAuditDelegationOptions({ signal, ...requestOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAuditDelegationOptions>>> = ({ signal }) => getAuditDelegationOptions(params, { signal, ...requestOptions });
 
 
 
@@ -30531,15 +30540,15 @@ export type GetAuditDelegationOptionsQueryError = ErrorType<unknown>
 
 
 /**
- * @summary List scoped projects and active Audit users
+ * @summary List Audit types, scoped projects, departments and eligible Audit users
  */
 
 export function useGetAuditDelegationOptions<TData = Awaited<ReturnType<typeof getAuditDelegationOptions>>, TError = ErrorType<unknown>>(
-  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAuditDelegationOptions>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+ params?: GetAuditDelegationOptionsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAuditDelegationOptions>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
-  const queryOptions = getGetAuditDelegationOptionsQueryOptions(options)
+  const queryOptions = getGetAuditDelegationOptionsQueryOptions(params,options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

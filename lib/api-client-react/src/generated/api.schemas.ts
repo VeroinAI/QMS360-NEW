@@ -5310,8 +5310,23 @@ export type AuditPlanPage = PageMeta & {
   items: AuditPlan[];
 };
 
+export interface AuditDelegationTypeOption {
+  value: string;
+  label: string;
+  isProcessAudit: boolean;
+}
+
+export interface AuditDelegationOptions {
+  auditTypes: AuditDelegationTypeOption[];
+  projects: LessonDelegationOption[];
+  departments: LessonDelegationOption[];
+  users: LessonDelegationOption[];
+}
+
 export interface AuditTaskDelegationInput {
-  projectId: string;
+  auditType?: string;
+  projectId?: string;
+  departmentId?: string;
   delegatorId: string;
   delegateId: string;
   /**
@@ -7129,8 +7144,14 @@ page?: PageParameter;
 limit?: LimitParameter;
 };
 
+export type GetAuditDelegationOptionsParams = {
+projectId?: string;
+departmentId?: string;
+};
+
 export type ListAuditDelegationPendingTasksParams = {
-projectId: string;
+projectId?: string;
+departmentId?: string;
 delegatorId: string;
 delegateId: string;
 };

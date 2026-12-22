@@ -16358,7 +16358,9 @@ export const createAuditDelegationBodyTaskKeysMax = 200;
 
 
 export const CreateAuditDelegationBody = zod.object({
-  "projectId": zod.string(),
+  "auditType": zod.string().optional(),
+  "projectId": zod.string().optional(),
+  "departmentId": zod.string().optional(),
   "delegatorId": zod.string(),
   "delegateId": zod.string(),
   "taskKeys": zod.array(zod.string()).min(1).max(createAuditDelegationBodyTaskKeysMax),
@@ -16370,10 +16372,25 @@ export const CreateAuditDelegationResponse = zod.void()
 
 
 /**
- * @summary List scoped projects and active Audit users
+ * @summary List Audit types, scoped projects, departments and eligible Audit users
  */
+export const GetAuditDelegationOptionsQueryParams = zod.object({
+  "projectId": zod.coerce.string().optional(),
+  "departmentId": zod.coerce.string().optional()
+})
+
 export const GetAuditDelegationOptionsResponse = zod.object({
+  "auditTypes": zod.array(zod.object({
+  "value": zod.string(),
+  "label": zod.string(),
+  "isProcessAudit": zod.boolean()
+})),
   "projects": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "email": zod.string().nullish()
+})),
+  "departments": zod.array(zod.object({
   "id": zod.string(),
   "name": zod.string(),
   "email": zod.string().nullish()
@@ -16387,7 +16404,8 @@ export const GetAuditDelegationOptionsResponse = zod.object({
 
 
 export const ListAuditDelegationPendingTasksQueryParams = zod.object({
-  "projectId": zod.coerce.string(),
+  "projectId": zod.coerce.string().optional(),
+  "departmentId": zod.coerce.string().optional(),
   "delegatorId": zod.coerce.string(),
   "delegateId": zod.coerce.string()
 })

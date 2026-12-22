@@ -7,7 +7,9 @@
  */
 
 export interface AuditTaskDelegationInput {
-  projectId: string;
+  auditType?: string;
+  projectId?: string;
+  departmentId?: string;
   delegatorId: string;
   delegateId: string;
   /**
