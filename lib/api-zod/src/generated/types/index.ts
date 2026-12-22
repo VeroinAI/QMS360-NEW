@@ -302,6 +302,7 @@ export * from './emailRecipientConfigBodyRichText';
 export * from './emailRecipientConfigReportAttachment';
 export * from './emailRecipientConfigReportAttachmentsItem';
 export * from './emailRecipientConfigSenderMode';
+export * from './emailRecipientConfigTemplateMode';
 export * from './emailRuleEventOption';
 export * from './emailRuleOrderInput';
 export * from './emailRuleRoleOption';

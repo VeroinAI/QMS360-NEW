@@ -1,0 +1,21 @@
+{
+  "record": {
+    "reference": "AGH-QAM-4400022815-ELE-LLR-002",
+    "project": "Integration of Hajer-2 380KV IPP BSP (OHTL Portion)",
+    "impact": "Negative",
+    "discipline": "Electrical",
+    "categorization": "Quality",
+    "hasPhotos": true,
+    "description": "During site surveillance at Tower No. 95 (Line-02), tower structural members were found stored directly on sandy ground without adequate wooden supports or proper ground clearance. Additionally, the materials were scattered and improperly arranged, exposing them to potential physical damage, contamination and deterioration of the galvanized coating.",
+    "root_cause": "Inadequate implementation of approved material storage and handling practices, coupled with insufficient site supervision and housekeeping.",
+    "correction": "The tower structural members were rearranged and placed on suitable wooden supports, ensuring adequate clearance from the ground.",
+    "corrective_action": "Ensure that all tower structural members are stored on suitable supports, maintaining adequate ground clearance."
+  },
+  "ai": {
+    "headline": "Is your tower steel stored right?",
+    "what_happened": "Tower steel left scattered on bare sand at Tower 95",
+    "root_cause": "Weak supervision and housekeeping on storage rules",
+    "correction": "Steel rearranged on wooden supports, off the ground",
+    "corrective_action": "Keep steel raised, sorted, protected and inspected"
+  }
+}

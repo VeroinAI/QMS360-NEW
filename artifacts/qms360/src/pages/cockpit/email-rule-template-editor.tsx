@@ -1,8 +1,8 @@
 import { NativeSelection } from '@/components/ui/native-selection';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { EmailPlaceholderDefinition } from '@workspace/api-client-react';
-import { auditEmailTemplateExamples, emailTemplateFields, renderEmailRuleTemplate, type EmailRuleTemplate, type EmailRichDocument } from '@workspace/field-controls';
-import { AlertTriangle, Braces } from 'lucide-react';
+import { auditEmailTemplateExamples, emailTemplateFields, renderEmailRuleTemplate, type EmailRuleTemplate, type EmailRuleTemplateMode, type EmailRichDocument } from '@workspace/field-controls';
+import { AlertTriangle, Braces, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -25,6 +25,29 @@ export function EmailRuleTemplateEditor({ template, onChange, eventType = '', de
   eventType?: string; definitions?: EmailPlaceholderDefinition[]; definitionsLoading?: boolean; definitionsError?: boolean;
 }) {
   const [example, setExample] = useState<keyof typeof auditEmailTemplateExamples>('request');
+  const isLessonApproveEvent = eventType === 'lessons.lesson_form.approve';
+  const templateMode: EmailRuleTemplateMode = isLessonApproveEvent && template.templateMode === 'lesson_learned_visual'
+    ? 'lesson_learned_visual' : 'standard';
+  const [visualVariant, setVisualVariant] = useState<'negative' | 'positive' | 'no_photos'>('negative');
+  const [visualPreview, setVisualPreview] = useState<{ subject: string; html: string } | null>(null);
+  const [visualLoading, setVisualLoading] = useState(false);
+  const [visualError, setVisualError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (templateMode !== 'lesson_learned_visual') return;
+    let cancelled = false;
+    setVisualLoading(true);
+    setVisualError(null);
+    fetch(`${import.meta.env.BASE_URL}api/email-rules/lesson-visual-preview?variant=${visualVariant}`, { credentials: 'include' })
+      .then(async (res) => {
+        if (!res.ok) throw new Error('Preview could not be loaded.');
+        return res.json() as Promise<{ subject: string; html: string }>;
+      })
+      .then((data) => { if (!cancelled) setVisualPreview(data); })
+      .catch((err: unknown) => { if (!cancelled) setVisualError(err instanceof Error ? err.message : 'Preview could not be loaded.'); })
+      .finally(() => { if (!cancelled) setVisualLoading(false); });
+    return () => { cancelled = true; };
+  }, [templateMode, visualVariant]);
   type TemplateField = 'subjectTemplate' | 'bodyTemplate';
   const subjectRef = useRef<HTMLInputElement>(null);
   const bodyRef = useRef<EmailRichBodyEditorHandle>(null);
@@ -83,6 +106,66 @@ export function EmailRuleTemplateEditor({ template, onChange, eventType = '', de
       <h4 className="text-sm font-semibold">Email template</h4>
       <p className="mt-1 text-xs text-muted-foreground">Saved separately for this rule and used when its event sends email. Leave either field blank to keep the default subject or body. Templates do not change recipients, approval routing or attachments.</p>
     </div>
+    {isLessonApproveEvent && <div className="space-y-2 rounded-md border bg-background p-3">
+      <Label htmlFor="rule-template-mode">Template style</Label>
+      <NativeSelection
+        id="rule-template-mode"
+        aria-label="Template style"
+        data-testid="select-email-template-mode"
+        className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+        value={templateMode}
+        onChange={event => onChange({ templateMode: event.target.value as EmailRuleTemplateMode })}
+      >
+        <option value="standard">Standard (Subject &amp; body editor)</option>
+        <option value="lesson_learned_visual">Lesson Learned Visual Summary (Approved Template)</option>
+      </NativeSelection>
+      {templateMode === 'lesson_learned_visual' && <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
+        <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
+        <span>Automatically renders the business-approved Outlook HTML layout on final approval with AI one-line summaries (falling back to the report text if AI is unavailable), inline logo and cropped Before/After photos, plus the attached Lesson Learned PDF.</span>
+      </p>}
+    </div>}
+    {templateMode === 'lesson_learned_visual' ? <>
+      <details open className="rounded-md border bg-background p-3 text-sm" data-testid="lesson-visual-email-preview">
+        <summary className="cursor-pointer font-medium">Preview with sample values</summary>
+        <p className="my-2 text-xs text-muted-foreground">Live preview of the business-approved Lesson Learned HTML email body. Actual emails use the approved lesson’s saved fields, AI one-line summaries, inline logo and centre-cropped Before/After photos.</p>
+        <div className="mb-3 flex flex-wrap gap-1.5">
+          <Button type="button" size="sm" variant={visualVariant === 'negative' ? 'default' : 'outline'} onClick={() => setVisualVariant('negative')}>Negative (Red)</Button>
+          <Button type="button" size="sm" variant={visualVariant === 'positive' ? 'default' : 'outline'} onClick={() => setVisualVariant('positive')}>Positive (Green)</Button>
+          <Button type="button" size="sm" variant={visualVariant === 'no_photos' ? 'default' : 'outline'} onClick={() => setVisualVariant('no_photos')}>No Photos</Button>
+        </div>
+        {visualLoading && <p className="text-xs text-muted-foreground">Loading visual preview…</p>}
+        {visualError && <p role="alert" className="text-xs text-destructive">{visualError}</p>}
+        {visualPreview && !visualLoading && <>
+          <p className="mb-2 break-words text-xs text-muted-foreground"><strong>Subject:</strong> {visualPreview.subject}</p>
+          <div className="overflow-hidden rounded-md border bg-white">
+            <iframe
+              title="Lesson Learned Visual Summary Email Preview"
+              sandbox=""
+              srcDoc={visualPreview.html}
+              className="h-[720px] w-full border-0"
+            />
+          </div>
+        </>}
+      </details>
+      <details className="rounded-md border bg-background/60 p-3 text-sm">
+        <summary className="cursor-pointer font-medium">Fallback plain email template (used only if a required record field is missing)</summary>
+        <div className="mt-3 space-y-3">
+          <div className="space-y-1.5">
+            <Label htmlFor="rule-email-subject">Fallback subject</Label>
+            <Input ref={subjectRef} id="rule-email-subject" maxLength={250} value={template.subjectTemplate ?? ''}
+              onFocus={() => { lastFocusedField.current = 'subjectTemplate'; }}
+              onChange={event => { setInsertionError(null); onChange({ subjectTemplate: event.target.value }); }} placeholder="Lesson Learned Approved – {record_reference}" />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="rule-email-body" onClick={() => bodyRef.current?.focus()}>Fallback body</Label>
+            <EmailRichBodyEditor ref={bodyRef} value={template.bodyRichText as EmailRichDocument | null | undefined} plain={template.bodyTemplate ?? ''}
+              onFocus={() => { lastFocusedField.current = 'bodyTemplate'; }}
+              onError={setInsertionError}
+              onChange={next => onChange(next)} placeholder={'Dear {recipient_name},\n\nOptional plain-text fallback…'} />
+          </div>
+        </div>
+      </details>
+    </> : <>
     <div className="flex flex-wrap items-center gap-2">
       <NativeSelection aria-label="Audit email example" className="h-9 min-w-0 flex-1 rounded-md border border-input bg-background px-3 text-sm"
         value={example} onChange={event => setExample(event.target.value as typeof example)}>
@@ -141,5 +224,6 @@ export function EmailRuleTemplateEditor({ template, onChange, eventType = '', de
         ? <div className="email-rich-preview mt-3 break-words" data-testid="text-preview-body" dangerouslySetInnerHTML={{ __html: preview.html }} />
         : <p className="mt-3 whitespace-pre-wrap break-words" data-testid="text-preview-body">{preview.text}</p>}
     </details>
+    </>}
   </section>;
 }

@@ -678,6 +678,17 @@ export const EmailRecipientConfigReportAttachmentsItem = {
 } as const;
 
 /**
+ * Optional email layout mode. lesson_learned_visual is available only on lessons.lesson_form.approve and renders the business-approved HTML Lesson Learned summary with inline logo/photos and AI one-liners.
+ */
+export type EmailRecipientConfigTemplateMode = typeof EmailRecipientConfigTemplateMode[keyof typeof EmailRecipientConfigTemplateMode];
+
+
+export const EmailRecipientConfigTemplateMode = {
+  standard: 'standard',
+  lesson_learned_visual: 'lesson_learned_visual',
+} as const;
+
+/**
  * Validated rich email body document, supporting paragraphs, bold, italic, underline and hex text colors. Plain bodyTemplate is derived from this document.
  * @nullable
  */
@@ -720,6 +731,8 @@ export interface EmailRecipientConfig {
      * @nullable
      */
   bodyRichText?: EmailRecipientConfigBodyRichText;
+  /** Optional email layout mode. lesson_learned_visual is available only on lessons.lesson_form.approve and renders the business-approved HTML Lesson Learned summary with inline logo/photos and AI one-liners. */
+  templateMode?: EmailRecipientConfigTemplateMode;
 }
 
 export interface EmailEventRule {

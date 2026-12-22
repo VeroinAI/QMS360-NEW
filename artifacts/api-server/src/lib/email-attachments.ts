@@ -14,6 +14,8 @@ export type EmailReportAttachment = {
   contentType: string;
   objectPath: string;
   sizeBytes?: number;
+  cid?: string;
+  contentDisposition?: "inline" | "attachment";
 };
 export type EmailPdfAttachment = EmailReportAttachment & { contentType: "application/pdf" };
 
@@ -93,6 +95,38 @@ export async function storeEmailEvidenceAttachment(
   return { filename: safeFilename(filename), contentType, objectPath, sizeBytes: bytes.length };
 }
 
+/**
+ * Stores a private inline image (e.g. CID logo or cropped photo) for HTML email
+ * delivery alongside regular file attachments.
+ */
+export async function storeEmailInlineImage(
+  organizationId: string,
+  recordId: string,
+  filename: string,
+  contentType: "image/png" | "image/jpeg",
+  bytes: Buffer,
+  cid: string,
+): Promise<EmailReportAttachment> {
+  if (!Buffer.isBuffer(bytes) || bytes.length === 0 || bytes.length > MAX_EMAIL_REPORT_BYTES) {
+    throw new Error("Inline email image is empty or exceeds the 10 MB limit");
+  }
+  const organizationPart = sanitizeObjectPathPart(organizationId);
+  const recordPart = sanitizeObjectPathPart(recordId);
+  const objectPath = await storeObject(
+    `email-attachments/${organizationPart}/${recordPart}/${randomUUID()}.file`,
+    bytes,
+    contentType,
+  );
+  return {
+    filename: safeFilename(filename),
+    contentType,
+    objectPath,
+    sizeBytes: bytes.length,
+    cid,
+    contentDisposition: "inline",
+  };
+}
+
 function validateEmailReportPath(organizationId: string, objectPath: string) {
   const prefix = `${privateObjectPath(`email-attachments/${sanitizeObjectPathPart(organizationId)}`)}/`;
   if (!prefix || !objectPath.startsWith(prefix) || objectPath.includes("\\") || /[?#]/.test(objectPath)) {
@@ -169,6 +203,8 @@ export async function loadEmailPdfAttachments(organizationId: string, attachment
         : filename.toLowerCase().endsWith(`.${kind}`) ? filename : `${filename}.${kind}`,
       contentType: attachment.contentType,
       content,
+      ...(attachment.cid ? { cid: attachment.cid } : {}),
+      ...(attachment.contentDisposition ? { contentDisposition: attachment.contentDisposition } : {}),
     };
   }));
 }

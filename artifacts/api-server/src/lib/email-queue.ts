@@ -99,6 +99,12 @@ export async function enqueueEmail(database: Database, input: EmailDeliveryInput
   const eventType = typeof context.eventType === "string" ? context.eventType : null;
   const ruleId = context.kind === "email_event_rule" && typeof context.ruleId === "string" ? context.ruleId : null;
   const entityId = typeof context.entityId === "string" ? context.entityId : null;
+  if (eventType === "lessons.lesson_form.approve" && input.ruleTemplate?.templateMode === "lesson_learned_visual" && entityId) {
+    context.lessonVisualEmail = {
+      lessonId: entityId,
+      actorId: typeof context.actorId === "string" ? context.actorId : null,
+    };
+  }
   const customValues = input.ruleTemplate && eventType
     ? await prepareCustomPlaceholderValues(database, input.organizationId, input.placeholderEvent ?? {
       eventType, entityId, actorId: typeof context.actorId === "string" ? context.actorId : null,
@@ -197,6 +203,50 @@ export async function processClaimedEmail(database: Database, row: typeof outbou
         throw error;
       }
       row.context = context;
+    }
+    if (row.context.lessonVisualEmail && !row.context.lessonVisualEmailPrepared) {
+      const visualReq = row.context.lessonVisualEmail as { lessonId?: string; actorId?: string | null };
+      if (typeof visualReq.lessonId === "string") {
+        const { prepareLessonLearnedVisualEmail } = await import("./lesson-learned-email");
+        const prepared = await prepareLessonLearnedVisualEmail(
+          database,
+          row.organizationId,
+          visualReq.lessonId,
+          visualReq.actorId ?? null,
+        );
+        if (prepared) {
+          const existingAttachments = (row.context.emailAttachments as EmailReportAttachment[] | undefined) ?? [];
+          const mergedAttachments = [...prepared.inlineAttachments, ...existingAttachments];
+          const context = {
+            ...row.context,
+            emailAttachments: mergedAttachments,
+            lessonVisualEmailPrepared: true,
+            lessonVisualEmailFallbacks: prepared.fallbacks,
+          };
+          try {
+            await database.update(outboundEmails).set({
+              subject: prepared.subject,
+              bodyHtml: prepared.html,
+              bodyText: prepared.text,
+              context,
+              updatedAt: new Date(),
+            }).where(and(eq(outboundEmails.id, row.id), eq(outboundEmails.organizationId, row.organizationId)));
+          } catch (error) {
+            await Promise.allSettled(prepared.inlineAttachments.map((att) => removeEmailPdfAttachment(row.organizationId, att.objectPath)));
+            throw error;
+          }
+          row.subject = prepared.subject;
+          row.bodyHtml = prepared.html;
+          row.bodyText = prepared.text;
+          row.context = context;
+        } else {
+          // Render failed due to missing required record field: fall back to the rule's plain email + PDF.
+          const context = { ...row.context, lessonVisualEmailPrepared: true, lessonVisualEmailFallbackToPlain: true };
+          await database.update(outboundEmails).set({ context, updatedAt: new Date() })
+            .where(and(eq(outboundEmails.id, row.id), eq(outboundEmails.organizationId, row.organizationId)));
+          row.context = context;
+        }
+      }
     }
     result = await deliverEmail(database, {
     organizationId: row.organizationId,

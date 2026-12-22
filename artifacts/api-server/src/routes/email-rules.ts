@@ -56,6 +56,12 @@ const knownEvents = [
 function bodyValue(value: unknown): string | null { return typeof value === "string" ? value.trim() || null : null; }
 async function validate(input: any, organizationId: string) {
   const template = input.recipientConfig ?? {};
+  if (template.templateMode !== undefined && template.templateMode !== "standard" && template.templateMode !== "lesson_learned_visual") {
+    throw new HttpError(422, "Invalid email template mode");
+  }
+  if (template.templateMode === "lesson_learned_visual" && input.eventType !== "lessons.lesson_form.approve") {
+    throw new HttpError(422, "Lesson Learned Visual Summary template is only available for Lesson Learned final approval");
+  }
   if (!validEmailReportSelection(input.eventType, template.reportAttachment)
     || !validEmailReportSelections(input.eventType, template.reportAttachments))
     throw new HttpError(422, "Select reports belonging to this email event, or choose No attachment");
@@ -130,6 +136,13 @@ async function ensureWorkspaceRoles(org: string, app: string, names: string[]) {
   ));
   if (rows.length !== wanted.length) throw new HttpError(422, "Selected workspace roles must belong to this organization and application");
 }
+
+router.get("/email-rules/lesson-visual-preview", requireAuth, requireAdmin, asyncHandler(async (req, res) => {
+  const raw = typeof req.query.variant === "string" ? req.query.variant : "negative";
+  const variant = raw === "positive" || raw === "no_photos" ? raw : "negative";
+  const { renderLessonEmailPreview } = await import("../lib/lesson-learned-email");
+  res.json(renderLessonEmailPreview(variant));
+}));
 
 router.get("/email-rules", requireAuth, requireAdmin, asyncHandler(async (req, res) => {
   const rows = await db.select().from(emailEventRules).where(and(eq(emailEventRules.organizationId, req.currentUser!.organizationId), isNull(emailEventRules.deletedAt))).orderBy(asc(emailEventRules.priority), asc(emailEventRules.createdAt));

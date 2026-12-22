@@ -3301,6 +3301,10 @@ components:
           type: [object, "null"]
           additionalProperties: true
           description: Validated rich email body document, supporting paragraphs, bold, italic, underline and hex text colors. Plain bodyTemplate is derived from this document.
+        templateMode:
+          type: string
+          enum: [standard, lesson_learned_visual]
+          description: Optional email layout mode. lesson_learned_visual is available only on lessons.lesson_form.approve and renders the business-approved HTML Lesson Learned summary with inline logo/photos and AI one-liners.
     EmailCcRecipient:
       type: object
       required: [mode]

@@ -329,6 +329,8 @@ function RuleEditor({ rule, onClose }: { rule: EmailEventRule | null, onClose: (
     bodyTemplate: rule?.recipientConfig?.bodyTemplate ?? '',
     reportAttachments: selectedEmailReports(rule?.recipientConfig),
     bodyRichText: (rule?.recipientConfig?.bodyRichText ?? null) as EmailRichDocument | null,
+    templateMode: (rule?.recipientConfig?.templateMode === 'lesson_learned_visual' && rule?.eventType === 'lessons.lesson_form.approve'
+      ? 'lesson_learned_visual' : 'standard') as 'standard' | 'lesson_learned_visual',
   });
 
   const set = (patch: Partial<typeof draft>) => setDraft(d => ({ ...d, ...patch }));
@@ -379,6 +381,7 @@ function RuleEditor({ rule, onClose }: { rule: EmailEventRule | null, onClose: (
         reportAttachment: null,
         reportAttachments: emailReportOptions(draft.eventType).filter(option => draft.reportAttachments.includes(option.value)).map(option => option.value),
         bodyRichText: draft.bodyRichText,
+        templateMode: draft.eventType === 'lessons.lesson_form.approve' ? draft.templateMode : 'standard',
         ...(draft.receiverMode === 'linked_approver' ? { senderMode: 'form_creator' as const } : {}),
         ...(draft.receiverMode === 'linked_creator' ? { senderMode: 'approving_user' as const } : {}),
         ...(draft.receiverMode === 'role' ? { roleNames: [...new Set(draft.roleNames)] } : {}),
