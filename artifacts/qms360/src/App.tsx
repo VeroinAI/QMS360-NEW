@@ -1,3 +1,4 @@
+import algihazLogo from '@/assets/algihaz-logo.png';
 import { useEffect, useState, type FormEvent } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { LockKeyhole } from 'lucide-react';
@@ -64,7 +65,7 @@ function LoginPage() {
   };
   return <div className="grid min-h-dvh lg:grid-cols-[1.05fr_.95fr]">
     <section className="hidden flex-col justify-between bg-sidebar p-12 text-sidebar-foreground lg:flex">
-      <div className="flex items-center gap-3 text-xl font-bold"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-sidebar-primary text-sidebar-primary-foreground">Q</span>QMS360</div>
+      <div className="flex items-center gap-3 text-xl font-bold"><span className="rounded-xl bg-white p-2"><img src={algihazLogo} alt="Algihaz Holding" className="h-12 w-auto" /></span>QMS360</div>
       <div><p className="text-xs font-bold uppercase tracking-[.2em] text-sidebar-primary">Algihaz Holding</p><h1 className="mt-5 max-w-xl text-5xl font-bold leading-tight">One quality system.<br />Three specialist applications.</h1><p className="mt-6 max-w-lg text-sm leading-6 text-sidebar-foreground/70">Connected quality governance, organizational learning, and audit assurance.</p></div>
       <p className="flex items-center gap-2 text-xs text-sidebar-foreground/60"><LockKeyhole className="h-4 w-4 text-sidebar-primary" />Secure enterprise access</p>
     </section>

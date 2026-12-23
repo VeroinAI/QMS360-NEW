@@ -1,3 +1,5 @@
+import algihazLogo from '@/assets/algihaz-logo.png';
+import algihazEmblem from '@/assets/algihaz-emblem.png';
 import { useEffect, useMemo, useState, type ChangeEvent, type ReactNode } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useQueryClient } from '@tanstack/react-query';
@@ -145,8 +147,12 @@ export function AppShell({ children, user }: { children: ReactNode; user: Curren
       {mobileOpen && <button aria-label="Close navigation" className="fixed inset-0 z-30 bg-foreground/30 md:hidden" onClick={() => setMobileOpen(false)} />}
       <aside className={`fixed inset-y-0 left-0 z-40 flex flex-col bg-sidebar text-sidebar-foreground transition-all md:sticky md:top-0 md:h-dvh ${collapsed ? 'w-20' : 'w-64'} ${mobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}`}>
         <div className="flex h-16 items-center justify-between border-b border-sidebar-border px-4">
-          <Link href="/" className="flex items-center gap-3 font-bold">
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">Q</span>
+          <Link href="/" className="flex items-center gap-2 font-bold">
+            <span className="flex shrink-0 items-center rounded-lg bg-white p-1">
+              {collapsed
+                ? <img src={algihazEmblem} alt="Algihaz Holding" className="h-9 w-9 object-contain" />
+                : <img src={algihazLogo} alt="Algihaz Holding" className="h-10 w-auto" />}
+            </span>
             {!collapsed && <span>QMS360</span>}
           </Link>
           <button className="md:hidden" onClick={() => setMobileOpen(false)}><X className="h-5 w-5" /></button>
