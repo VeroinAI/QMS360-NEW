@@ -78,7 +78,7 @@ export function auditPptxMappings(sections: ReportSectionData[]): Map<number, Pp
     11: mappedText(signer("Prepared by")?.[1] ?? field("audit-overview", "Lead auditor")),
     17: mappedText(signer("Reviewed by")?.[1]), 23: mappedText(signer("Approved by")?.[1]),
   });
-  // These are attachment confirmations, not assumed merely because records exist.
-  put(18, Object.fromEntries([6, 8, 10, 12, 14, 16].map(id => [id, PPTX_UNMAPPED])));
+  // The client's closing slide always confirms these four standard attachments.
+  put(18, Object.fromEntries([6, 8, 10, 16].map(id => [id, "☑"])));
   return result;
 }

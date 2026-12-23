@@ -455,6 +455,11 @@ export async function renderConsolidatedAuditPptx(input: {
         for (const id of [5, 6, 7, 8, 9]) removeShape(doc, id);
         setShape(doc, 3, "Areas verified as conforming");
       }
+      if (slideNumber === 18) {
+        // Drop the photographic evidence and NC/CAPA rows, then close the gap.
+        for (const id of [12, 13, 14, 15]) removeShape(doc, id);
+        for (const id of [16, 17]) elements(shape(doc, id)!, A, "off")[0]!.setAttribute("y", "3566160");
+      }
       const target = page ? nextSlide++ : slideNumber;
       const targetPath = `ppt/slides/slide${target}.xml`;
       let slideRels = parse(sourceRels);
