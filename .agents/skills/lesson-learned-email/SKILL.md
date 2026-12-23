@@ -28,33 +28,33 @@ Every lesson must look identical to the approved design. Only the record text, A
 
 | Text | Size | Weight |
 |---|---|---|
-| "LESSON LEARNED" band | 22px | 800 |
-| Category badge (top right) | 20px | 800 |
-| Headline (28px on phones) | 44px | 800 |
-| Box label / value | 11px / 17px | 800 |
-| Project and reference | 16px | bold |
+| Top strip | 11px | 600 |
+| "LESSON LEARNED" box | 15px | 800 |
+| "Quality" badge | 14px | 800 |
+| Headline (22px on phones) | 28px | 800 |
+| Project name, impact line | 13px | 600 / 800 |
+| Row label / row text | 11px / 14px | 800 / 600 |
 | Photo labels | 16px | 800 |
-| Row label / row text | 13px / 16px | 800 / 600 |
-| Footer | 17px | 700 |
+| Footer and app button | 15px | 700 / 800 |
 
 Font everywhere: `'Segoe UI', Arial, sans-serif`. Devices without Segoe UI show Arial.
 
 ## Make an email from a lesson report
-1. Read the report and copy reference, project, impact, discipline and categorization exactly into JSON shaped like `assets/sample-input.json`.
+1. Read the report and copy project, impact and discipline exactly into JSON shaped like `assets/sample-input.json`.
 2. Write the headline and four lines following `references/ai-prompt.md`.
 3. Take the first before photo and first after photo, crop as below.
 4. Run `node scripts/render.mjs input.json --preview before.jpg after.jpg > output.html` (embeds the images so the file opens on its own). Omit the photo arguments when `hasPhotos` is false.
 5. Run the check, then give the user `output.html`.
 
-## Design, top to bottom
-1. Purple header: logo left, category badge right (the record's categorization, e.g. Quality), "LESSON LEARNED" band, headline
-2. Three boxes: Impact, Discipline, Categorization
-3. Project name and Reference No.
-4. Two photos: before and after
-5. One line each: What happened, Root cause, Correction, Corrective action
-6. Dark purple footer, bold white text: "Review the attached PDF and apply the relevant actions to your project."
+## Design, top to bottom (600px wide)
+1. Thin strip: "AI-generated email · Provided by QMS 360 Digital" ("Provided by QMS 360 Digital" when no AI line was used)
+2. Purple header: logo, "LESSON LEARNED" box, "Quality" badge on one line; then headline and project name. "Quality" is fixed, like the logo, whatever the lesson's category
+3. One line: impact and discipline
+4. Text rows: What happened, Root cause, Correction, Corrective action
+5. Large photos: before and after (stacked full width on phones)
+6. Dark purple footer: "Review the attached PDF and apply the relevant actions to your project." and the button "Click here to view in app" linking to https://digital.algihaz.com/webapp/index3
 
-No "Open the attached PDF" band, no "60-second lesson" label, no long paragraphs.
+No reference number and no categorization in the body. Negative red is the deep maroon #6B1F24.
 
 ## Integration
 1. Inspect the existing Email Rules module, AI rephrase/summary service and mail sender. Reuse them. Show the user a plan before editing code.
@@ -68,10 +68,10 @@ No "Open the attached PDF" band, no "60-second lesson" label, no long paragraphs
 8. Send automatically on final approval. No approver preview or test-send button unless the user asks.
 
 ## Photos
-Outlook ignores CSS cropping. Before attaching, centre-crop each photo to 608x600 px JPEG (shown at 304x300), under 150 KB. Use the first before photo and first after photo. If either is missing or cannot be processed, pass `hasPhotos: false` and the photo block is removed.
+Outlook ignores CSS cropping. Before attaching, centre-crop each photo to 594x792 px JPEG (shown at 297x396), under 150 KB. Use the first before photo and first after photo. If either is missing or cannot be processed, pass `hasPhotos: false` and the photo block is removed.
 
 ## Positive impact
-Impact, the What happened row and both photo label bands show in green. Photo labels become "Before" and "After". Rows with no text in the record are removed.
+The impact line, the What happened row and both photo label bands show in green. Photo labels become "Before" and "After". Rows with no text in the record are removed.
 
 ## Phones
 Below 520px the headline is smaller and each row label sits above its text. Keep the `<style>` block in the head when sending; some mail apps ignore it, so test on the phones staff use.

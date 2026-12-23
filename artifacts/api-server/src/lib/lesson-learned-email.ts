@@ -109,7 +109,7 @@ export function renderLessonLearnedEmail(
   record: LessonEmailRecord,
   ai: LessonEmailAiOutput = {},
 ): LessonEmailRenderResult {
-  for (const k of ["reference", "project", "impact", "discipline", "categorization", "description"] as const) {
+  for (const k of ["project", "impact", "discipline", "description"] as const) {
     if (!String(record?.[k] ?? "").trim()) {
       throw new Error(`Record field missing: ${k}`);
     }
@@ -145,26 +145,20 @@ export function renderLessonLearnedEmail(
   ROWS.filter((k) => !text[k]).forEach(drop);
   if (!record.hasPhotos) drop("photos");
 
-  const gaps = [...text.headline.matchAll(/ /g)].map((m) => m.index ?? 0);
-  const mid = text.headline.length / 2;
-  const cut = text.headline.length > 24
-    ? gaps.sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid))[0]
-    : undefined;
-  const headline_lines = cut === undefined
-    ? esc(text.headline)
-    : `${esc(text.headline.slice(0, cut))} <br>${esc(text.headline.slice(cut + 1))}`;
-
   const values: Record<string, unknown> = {
     ...record,
     ...text,
-    headline_lines,
-    impact_color: positive ? "#1B6E3C" : "#B3261E",
-    event_color: positive ? "#1B6E3C" : "#B3261E",
-    event_tint: positive ? "#E8F6EC" : "#FDEDEB",
+    // The AI label is shown only when at least one line really came from the AI.
+    origin: fallbacks.length < Object.values(text).filter(Boolean).length
+      ? "AI-generated email &nbsp;&middot;&nbsp; Provided by"
+      : "Provided by",
+    impact_color: positive ? "#1E5C38" : "#6B1F24",
+    event_color: positive ? "#1E5C38" : "#6B1F24",
+    event_tint: positive ? "#ECF5EF" : "#F4ECEC",
     before_label: positive ? "Before" : "&#10005; Found like this",
     after_label: positive ? "After" : "&#10003; Fixed like this",
   };
-  const raw = new Set(["before_label", "after_label", "headline_lines"]);
+  const raw = new Set(["before_label", "after_label", "origin"]);
   html = html.replace(/\{\{(\w+)\}\}/g, (_, k: string) => (raw.has(k) ? String(values[k] ?? "") : esc(values[k] ?? "")));
 
   return {
@@ -176,7 +170,7 @@ export function renderLessonLearnedEmail(
 }
 
 /**
- * Centre-crops a lesson photo to 608x600 JPEG under 150 KB for Outlook compatibility.
+ * Centre-crops a lesson photo to 594x792 JPEG under 150 KB for Outlook compatibility.
  */
 export async function cropLessonPhotoForEmail(bytes: Buffer): Promise<Buffer> {
   const qualities = [82, 72, 62, 50, 38];
@@ -184,7 +178,7 @@ export async function cropLessonPhotoForEmail(bytes: Buffer): Promise<Buffer> {
   for (const quality of qualities) {
     const output = await sharp(bytes)
       .rotate()
-      .resize(608, 600, { fit: "cover", position: "centre" })
+      .resize(594, 792, { fit: "cover", position: "centre" })
       .jpeg({ quality, mozjpeg: true })
       .toBuffer();
     last = output;
@@ -477,11 +471,11 @@ export async function prepareLessonLearnedVisualEmail(
 }
 
 function sampleSvgDataUri(title: string, subtitle: string, bg: string, accent: string): string {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="608" height="600" viewBox="0 0 608 600">
-    <rect width="608" height="600" fill="${bg}"/>
-    <rect x="28" y="28" width="552" height="544" rx="16" fill="none" stroke="${accent}" stroke-width="6" stroke-dasharray="14 10"/>
-    <text x="304" y="280" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="34" font-weight="800" fill="${accent}">${title}</text>
-    <text x="304" y="330" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="600" fill="#4B5563">${subtitle}</text>
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="594" height="792" viewBox="0 0 594 792">
+    <rect width="594" height="792" fill="${bg}"/>
+    <rect x="28" y="28" width="538" height="736" rx="16" fill="none" stroke="${accent}" stroke-width="6" stroke-dasharray="14 10"/>
+    <text x="297" y="376" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="32" font-weight="800" fill="${accent}">${title}</text>
+    <text x="297" y="426" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="600" fill="#4B5563">${subtitle}</text>
   </svg>`;
   return `data:image/svg+xml;base64,${Buffer.from(svg, "utf8").toString("base64")}`;
 }
@@ -527,15 +521,15 @@ export function renderLessonEmailPreview(variant: LessonEmailPreviewVariant = "n
   const isPositive = variant === "positive";
   const beforeUri = sampleSvgDataUri(
     isPositive ? "SAMPLE BEFORE PHOTO" : "SAMPLE FOUND PHOTO",
-    "608 x 600 px centre-cropped",
-    isPositive ? "#ECFDF5" : "#FEF2F2",
-    isPositive ? "#1B6E3C" : "#B3261E",
+    "594 x 792 px centre-cropped",
+    isPositive ? "#ECF5EF" : "#F4ECEC",
+    isPositive ? "#1E5C38" : "#6B1F24",
   );
   const afterUri = sampleSvgDataUri(
     isPositive ? "SAMPLE AFTER PHOTO" : "SAMPLE FIXED PHOTO",
-    "608 x 600 px centre-cropped",
-    "#ECFDF5",
-    "#1B6E3C",
+    "594 x 792 px centre-cropped",
+    "#ECF5EF",
+    "#1E5C38",
   );
 
   const html = rendered.html

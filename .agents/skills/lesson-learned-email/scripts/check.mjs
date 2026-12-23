@@ -9,12 +9,12 @@ const output = read(process.argv[2]);
 
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const VALUES = {
-  impact_color: '#(?:1B6E3C|B3261E)',
-  event_color: '#(?:1B6E3C|B3261E)',
-  event_tint: '#(?:E8F6EC|FDEDEB)',
+  impact_color: '#(?:1E5C38|6B1F24)',
+  event_color: '#(?:1E5C38|6B1F24)',
+  event_tint: '#(?:ECF5EF|F4ECEC)',
   before_label: '(?:Before|&#10005; Found like this)',
   after_label: '(?:After|&#10003; Fixed like this)',
-  headline_lines: '[^<]+(?:<br>[^<]+)?',
+  origin: '(?:AI-generated email &nbsp;&middot;&nbsp; Provided by|Provided by)',
 };
 const OPTIONAL = ['photos', 'root_cause', 'correction', 'corrective_action'];
 const fill = (part) => part.split(/\{\{(\w+)\}\}/)

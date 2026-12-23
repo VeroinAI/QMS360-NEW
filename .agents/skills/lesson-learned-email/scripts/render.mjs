@@ -10,7 +10,7 @@ const ROWS = ['what_happened', 'root_cause', 'correction', 'corrective_action'];
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 export function render(record, ai) {
-  for (const k of ['reference', 'project', 'impact', 'discipline', 'categorization', 'description']) {
+  for (const k of ['project', 'impact', 'discipline', 'description']) {
     if (!String(record?.[k] ?? '').trim()) throw new Error(`Record field missing: ${k}`);
   }
   const positive = /^positive$/i.test(String(record.impact).trim());
@@ -36,24 +36,18 @@ export function render(record, ai) {
   ROWS.filter((k) => !text[k]).forEach(drop);
   if (!record.hasPhotos) drop('photos');
 
-  // Break a long headline into two even lines, as in the approved design.
-  const gaps = [...text.headline.matchAll(/ /g)].map((m) => m.index);
-  const mid = text.headline.length / 2;
-  const cut = text.headline.length > 24 ? gaps.sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid))[0] : undefined;
-  const headline_lines = cut === undefined ? esc(text.headline)
-    : `${esc(text.headline.slice(0, cut))} <br>${esc(text.headline.slice(cut + 1))}`;
-
   const values = {
     ...record,
     ...text,
-    headline_lines,
-    impact_color: positive ? '#1B6E3C' : '#B3261E',
-    event_color: positive ? '#1B6E3C' : '#B3261E',
-    event_tint: positive ? '#E8F6EC' : '#FDEDEB',
+    // The AI label is shown only when at least one line really came from the AI.
+    origin: fallbacks.length < Object.values(text).filter(Boolean).length ? 'AI-generated email &nbsp;&middot;&nbsp; Provided by' : 'Provided by',
+    impact_color: positive ? '#1E5C38' : '#6B1F24',
+    event_color: positive ? '#1E5C38' : '#6B1F24',
+    event_tint: positive ? '#ECF5EF' : '#F4ECEC',
     before_label: positive ? 'Before' : '&#10005; Found like this',
     after_label: positive ? 'After' : '&#10003; Fixed like this',
   };
-  const raw = new Set(['before_label', 'after_label', 'headline_lines']);
+  const raw = new Set(['before_label', 'after_label', 'origin']);
   html = html.replace(/\{\{(\w+)\}\}/g, (_, k) => (raw.has(k) ? values[k] : esc(values[k] ?? '')));
 
   return {

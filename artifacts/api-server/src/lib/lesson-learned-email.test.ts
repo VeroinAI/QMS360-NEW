@@ -52,14 +52,20 @@ describe("Lesson Learned Final Approval visual email", () => {
     expect(rendered.subject).toBe("Lesson Learned: Is your tower steel stored right?");
     expect(rendered.fallbacks).toEqual([]);
     expect(rendered.inline).toEqual(["logo", "before", "after"]);
+    expect(rendered.html).toContain("AI-generated email &nbsp;&middot;&nbsp; Provided by");
+    expect(rendered.html).toContain("QMS 360 Digital");
     expect(rendered.html).toContain("cid:logo");
     expect(rendered.html).toContain("cid:before");
     expect(rendered.html).toContain("cid:after");
     expect(rendered.html).toContain("<!--[if mso]>");
     expect(rendered.html).toContain("<style");
-    expect(rendered.html).toContain("#B3261E");
+    expect(rendered.html).toContain("#6B1F24");
+    expect(rendered.html).toContain("#F4ECEC");
     expect(rendered.html).toContain("&#10005; Found like this");
     expect(rendered.html).toContain("&#10003; Fixed like this");
+    expect(rendered.html).toContain("https://digital.algihaz.com/webapp/index3");
+    // Text rows appear above the Before/After photo block.
+    expect(rendered.html.indexOf("WHAT HAPPENED")).toBeLessThan(rendered.html.indexOf("cid:before"));
 
     const checkOutput = runSkillCheck(rendered.html);
     expect(checkOutput).toContain("PASS: matches the approved design");
@@ -78,8 +84,8 @@ describe("Lesson Learned Final Approval visual email", () => {
       corrective_action: "Adopt pre-staged skid checks across every tower yard",
     });
     expect(rendered.fallbacks).toEqual([]);
-    expect(rendered.html).toContain("#1B6E3C");
-    expect(rendered.html).toContain("#E8F6EC");
+    expect(rendered.html).toContain("#1E5C38");
+    expect(rendered.html).toContain("#ECF5EF");
     expect(rendered.html).toContain(">Before<");
     expect(rendered.html).toContain(">After<");
     expect(rendered.html).not.toContain("ROOT CAUSE");
@@ -115,6 +121,8 @@ describe("Lesson Learned Final Approval visual email", () => {
       "corrective_action",
     ]);
     expect(rendered.subject).toBe("Lesson Learned: Could this happen on your site?");
+    expect(rendered.html).not.toContain("AI-generated email");
+    expect(rendered.html).toContain("Provided by <b style=\"color:#FFD466;\">QMS 360 Digital</b>");
     expect(rendered.html).toContain("Tower structural members were found stored directly on sandy ground");
     expect(rendered.html).toContain("Inadequate implementation of approved material storage");
     expect(rendered.html).toContain("Tower structural members were rearranged and placed on wooden supports");
@@ -122,7 +130,7 @@ describe("Lesson Learned Final Approval visual email", () => {
     expect(runSkillCheck(rendered.html)).toContain("PASS: matches the approved design");
   });
 
-  it("(f) crops photos to 608x600 JPEG under 150 KB and builds valid MIME with inline CIDs + PDF attachment", async () => {
+  it("(f) crops photos to 594x792 JPEG under 150 KB and builds valid MIME with inline CIDs + PDF attachment", async () => {
     const syntheticPng = await sharp({
       create: { width: 1200, height: 800, channels: 3, background: { r: 64, g: 120, b: 180 } },
     }).png().toBuffer();
@@ -130,8 +138,8 @@ describe("Lesson Learned Final Approval visual email", () => {
     const cropped = await cropLessonPhotoForEmail(syntheticPng);
     const meta = await sharp(cropped).metadata();
     expect(meta.format).toBe("jpeg");
-    expect(meta.width).toBe(608);
-    expect(meta.height).toBe(600);
+    expect(meta.width).toBe(594);
+    expect(meta.height).toBe(792);
     expect(cropped.length).toBeLessThanOrEqual(150 * 1024);
 
     const rendered = renderLessonLearnedEmail(baseRecord, baseAi);
@@ -162,10 +170,10 @@ describe("Lesson Learned Final Approval visual email", () => {
     const neg = renderLessonEmailPreview("negative");
     expect(neg.html).toContain("data:image/png;base64,");
     expect(neg.html).toContain("data:image/svg+xml;base64,");
-    expect(neg.html).toContain("#B3261E");
+    expect(neg.html).toContain("#6B1F24");
 
     const pos = renderLessonEmailPreview("positive");
-    expect(pos.html).toContain("#1B6E3C");
+    expect(pos.html).toContain("#1E5C38");
     expect(pos.html).toContain(">Before<");
 
     const noPhotos = renderLessonEmailPreview("no_photos");
