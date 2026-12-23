@@ -221,6 +221,11 @@ export interface AuditMemoDefaults {
      * @maxLength 500
      */
   to: string;
+  /**
+     * Default multi-line memo text; omit on update to keep the saved value
+     * @maxLength 10000
+     */
+  memo?: string;
 }
 
 export type PlatformDateFormatDateFormat = typeof PlatformDateFormatDateFormat[keyof typeof PlatformDateFormatDateFormat];

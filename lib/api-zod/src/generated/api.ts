@@ -1744,11 +1744,14 @@ export const getPlatformAuditMemoDefaultsResponseFromMax = 500;
 
 export const getPlatformAuditMemoDefaultsResponseToMax = 500;
 
+export const getPlatformAuditMemoDefaultsResponseMemoMax = 10000;
+
 
 
 export const GetPlatformAuditMemoDefaultsResponse = zod.object({
   "from": zod.string().max(getPlatformAuditMemoDefaultsResponseFromMax).describe('Default free-text From heading, not an email address'),
-  "to": zod.string().max(getPlatformAuditMemoDefaultsResponseToMax).describe('Default free-text To heading, not email recipients')
+  "to": zod.string().max(getPlatformAuditMemoDefaultsResponseToMax).describe('Default free-text To heading, not email recipients'),
+  "memo": zod.string().max(getPlatformAuditMemoDefaultsResponseMemoMax).optional().describe('Default multi-line memo text; omit on update to keep the saved value')
 })
 
 
@@ -1759,22 +1762,28 @@ export const updatePlatformAuditMemoDefaultsBodyFromMax = 500;
 
 export const updatePlatformAuditMemoDefaultsBodyToMax = 500;
 
+export const updatePlatformAuditMemoDefaultsBodyMemoMax = 10000;
+
 
 
 export const UpdatePlatformAuditMemoDefaultsBody = zod.object({
   "from": zod.string().max(updatePlatformAuditMemoDefaultsBodyFromMax).describe('Default free-text From heading, not an email address'),
-  "to": zod.string().max(updatePlatformAuditMemoDefaultsBodyToMax).describe('Default free-text To heading, not email recipients')
+  "to": zod.string().max(updatePlatformAuditMemoDefaultsBodyToMax).describe('Default free-text To heading, not email recipients'),
+  "memo": zod.string().max(updatePlatformAuditMemoDefaultsBodyMemoMax).optional().describe('Default multi-line memo text; omit on update to keep the saved value')
 })
 
 export const updatePlatformAuditMemoDefaultsResponseFromMax = 500;
 
 export const updatePlatformAuditMemoDefaultsResponseToMax = 500;
 
+export const updatePlatformAuditMemoDefaultsResponseMemoMax = 10000;
+
 
 
 export const UpdatePlatformAuditMemoDefaultsResponse = zod.object({
   "from": zod.string().max(updatePlatformAuditMemoDefaultsResponseFromMax).describe('Default free-text From heading, not an email address'),
-  "to": zod.string().max(updatePlatformAuditMemoDefaultsResponseToMax).describe('Default free-text To heading, not email recipients')
+  "to": zod.string().max(updatePlatformAuditMemoDefaultsResponseToMax).describe('Default free-text To heading, not email recipients'),
+  "memo": zod.string().max(updatePlatformAuditMemoDefaultsResponseMemoMax).optional().describe('Default multi-line memo text; omit on update to keep the saved value')
 })
 
 

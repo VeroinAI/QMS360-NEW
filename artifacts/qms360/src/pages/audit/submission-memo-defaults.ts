@@ -17,9 +17,14 @@ export function submissionMemoContent(previous: ProgrammeSubmission) {
 /** Fresh organization defaults win; empty defaults retain existing memo headings. */
 export function submissionMemoDefaults(defaults: AuditMemoDefaults, previous: {
   submissionFrom?: string | null; submissionTo?: string | null;
-}): AuditMemoDefaults {
+}): Pick<AuditMemoDefaults, "from" | "to"> {
   return {
     from: defaults.from.trim() || previous.submissionFrom?.trim() || "",
     to: defaults.to.trim() || previous.submissionTo?.trim() || "",
   };
+}
+
+/** The configured memo prefills each popup; without one, keep the schedule's last memo. */
+export function submissionDefaultMemo(defaults: AuditMemoDefaults): string {
+  return defaults.memo?.trim() ?? "";
 }

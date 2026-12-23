@@ -110,7 +110,7 @@ import { eligiblePlanAudits, loadPlanOptionPages } from "./plan-schedule-options
 import { refreshAuditScheduleQueries } from "./schedule-query-refresh";
 import { ScheduleRegisterFilters, ScheduleRegisterTable, useScheduleRegister } from "./schedule-register-view";
 import { EMPTY_FILTERS, filterSchedules, paginate, type RegisterFilters } from "./schedule-register";
-import { submissionMemoContent, submissionMemoDefaults, type ProgrammeSubmission } from "./submission-memo-defaults";
+import { submissionDefaultMemo, submissionMemoContent, submissionMemoDefaults, type ProgrammeSubmission } from "./submission-memo-defaults";
 import { auditTeamWithoutLead, withoutAuditTeam } from "./audit-plan-team";
 import { useParticipantConnectivity } from "./use-participant-connectivity";
 import { eligibleParticipantOptions } from "./participant-options";
@@ -1117,10 +1117,13 @@ function ProgrammeSubmitDialog({ item, onClose, onSubmitted }: {
     const headings = submissionMemoDefaults(memoDefaults.data, item);
     setFrom(headings.from);
     setTo(headings.to);
+    const defaultMemo = submissionDefaultMemo(memoDefaults.data);
+    if (defaultMemo) setMailBody(defaultMemo);
     setDefaultsLoaded(true);
   }, [memoDefaults.data, defaultsLoaded, item]);
   const [subject, setSubject] = useState(initialContent.subject);
   const [mailBody, setMailBody] = useState(initialContent.mailBody);
+  const defaultMemo = memoDefaults.data ? submissionDefaultMemo(memoDefaults.data) : "";
   const submitMutation = useSubmitAuditProgramme();
   const submit = confirmedWorkflowMutation(submitMutation, () => ({
     action: item.workflowState === "Sent Back" ? "resubmit" : "submit",
@@ -1152,7 +1155,14 @@ function ProgrammeSubmitDialog({ item, onClose, onSubmitted }: {
         <div className="grid gap-2"><Label htmlFor="schedule-submission-from">From</Label><Input id="schedule-submission-from" value={from} readOnly placeholder="Memo From heading" maxLength={500} disabled={!defaultsLoaded} className="bg-muted/40"/></div>
         <div className="grid gap-2"><Label htmlFor="schedule-submission-to">To</Label><Input id="schedule-submission-to" value={to} readOnly placeholder="Memo To heading" maxLength={500} disabled={!defaultsLoaded} className="bg-muted/40"/></div>
         <div className="grid gap-2"><Label htmlFor="schedule-submission-subject">Subject</Label><Input id="schedule-submission-subject" value={subject} onChange={event => setSubject(event.target.value)} maxLength={200}/></div>
-        <div className="grid gap-2"><Label htmlFor="schedule-submission-body">Memo</Label><Textarea id="schedule-submission-body" value={mailBody} onChange={event => setMailBody(event.target.value)} rows={6} maxLength={10000}/></div>
+        <div className="grid gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Label htmlFor="schedule-submission-body">Memo</Label>
+            <Button type="button" variant="outline" size="sm" onClick={() => setMailBody(defaultMemo)} disabled={!defaultsLoaded || !defaultMemo || mailBody === defaultMemo}>Use default memo</Button>
+          </div>
+          <Textarea id="schedule-submission-body" value={mailBody} onChange={event => setMailBody(event.target.value)} rows={6} maxLength={10000} disabled={!defaultsLoaded}/>
+          {defaultsLoaded && !defaultMemo && <p className="text-xs text-muted-foreground">No default memo is set. An administrator can add one in Quality Audit Settings → Audit memo.</p>}
+        </div>
       </div>
       <DialogFooter><Button variant="outline" onClick={onClose}>Cancel</Button><Button onClick={submitProgramme} disabled={!defaultsLoaded || submit.isPending || !subject.trim() || !mailBody.trim()}>{confirmation.confirmLabel}</Button></DialogFooter>
     </DialogContent>

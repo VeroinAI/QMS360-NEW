@@ -478,18 +478,22 @@ router.post("/platform/escalations/sweep", requireAuth, requireAdmin, async (req
 router.get("/platform/audit-memo-defaults", requireAuth, asyncHandler(async (req, res) => {
   const [settings] = await db.select({ branding: organizationSettings.branding }).from(organizationSettings)
     .where(and(eq(organizationSettings.organizationId, req.currentUser!.organizationId), isNull(organizationSettings.deletedAt))).limit(1);
-  res.json(GetPlatformAuditMemoDefaultsResponse.parse(settings?.branding?.auditMemoDefaults ?? { from: "", to: "" }));
+  res.json(GetPlatformAuditMemoDefaultsResponse.parse({ from: "", to: "", memo: "", ...(settings?.branding?.auditMemoDefaults as object | undefined) }));
 }));
 
 router.put("/platform/audit-memo-defaults", requireAuth, requireAdmin, asyncHandler(async (req, res) => {
   const parsed = UpdatePlatformAuditMemoDefaultsBody.safeParse(req.body);
-  if (!parsed.success) { res.status(422).json({ error: "Provide From and To text, each at most 500 characters" }); return; }
-  const defaults = { from: parsed.data.from.trim(), to: parsed.data.to.trim() };
+  if (!parsed.success) { res.status(422).json({ error: "Provide From and To text of at most 500 characters and a memo of at most 10,000 characters" }); return; }
+  const headings = { from: parsed.data.from.trim(), to: parsed.data.to.trim() };
+  let defaults = { ...headings, memo: "" };
   const organizationId = req.currentUser!.organizationId;
   await db.transaction(async tx => {
     await tx.execute(sql`SELECT id FROM shared.organizations WHERE id = ${organizationId}::uuid FOR UPDATE`);
-    const [existing] = await tx.select({ id: organizationSettings.id }).from(organizationSettings)
+    const [existing] = await tx.select({ id: organizationSettings.id, branding: organizationSettings.branding }).from(organizationSettings)
       .where(and(eq(organizationSettings.organizationId, organizationId), isNull(organizationSettings.deletedAt))).limit(1);
+    // Clients that predate the memo field omit it; keep what is already saved.
+    const saved = existing?.branding?.auditMemoDefaults as { memo?: string } | undefined;
+    defaults = { ...headings, memo: parsed.data.memo?.trim() ?? saved?.memo ?? "" };
     if (existing) await tx.update(organizationSettings).set({
       branding: sql`${organizationSettings.branding} || jsonb_build_object('auditMemoDefaults', ${JSON.stringify(defaults)}::jsonb)`,
       updatedAt: new Date(),

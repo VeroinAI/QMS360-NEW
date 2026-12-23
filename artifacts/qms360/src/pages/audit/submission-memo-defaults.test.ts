@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { submissionMemoContent, submissionMemoDefaults } from "./submission-memo-defaults";
+import { submissionDefaultMemo, submissionMemoContent, submissionMemoDefaults } from "./submission-memo-defaults";
 
 describe("Audit Schedule saved submission content", () => {
   const schedule = { id: "schedule-a", title: "Annual Schedule" };
@@ -63,5 +63,13 @@ describe("Audit Schedule submission memo defaults", () => {
     expect(submissionMemoDefaults(defaults, previous)).toEqual({ from: "Quality", to: "Department heads" });
     expect(defaults.from).toBe("  Quality  ");
     expect(previous.submissionFrom).toBe("Previous");
+  });
+});
+
+describe("Audit Schedule default memo", () => {
+  it("keeps paragraphs and treats a missing or blank default as unset", () => {
+    expect(submissionDefaultMemo({ from: "", to: "", memo: " First\n\nSecond " })).toBe("First\n\nSecond");
+    expect(submissionDefaultMemo({ from: "", to: "", memo: "  " })).toBe("");
+    expect(submissionDefaultMemo({ from: "", to: "" })).toBe("");
   });
 });

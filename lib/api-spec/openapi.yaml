@@ -3014,6 +3014,7 @@ components:
       properties:
         from: {type: string, maxLength: 500, description: "Default free-text From heading, not an email address"}
         to: {type: string, maxLength: 500, description: "Default free-text To heading, not email recipients"}
+        memo: {type: string, maxLength: 10000, description: "Default multi-line memo text; omit on update to keep the saved value"}
     PlatformDateFormat:
       type: object
       required: [dateFormat]
