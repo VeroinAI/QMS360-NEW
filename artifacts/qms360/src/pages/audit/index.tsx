@@ -151,7 +151,7 @@ import { AuditReportDetailsEditor } from "./audit-report-details";
 import { AuditReportPage } from "./audit-report-view";
 import * as XLSX from "xlsx";
 import { downloadScheduleWorkbook, resolveScheduleProject, scheduleCategoryLinkError, scheduleFieldForHeader } from "./schedule-workbook";
-import { checklistFindings } from "./checklist-workbook";
+import { checklistFindings, findingConflictsWithAnswer, findingsForAnswer } from "./checklist-workbook";
 import { ChecklistGroupTabs, ChecklistYesNoNaSelect, ImportChecklistDialog, YES_NO_NA_OPTIONS, type MasterChecklistItem } from "./checklist-master-import";
 import { AuditPlanDownload } from "./audit-plan-download";
 import { FindingsGrid } from "./finding-items";
@@ -2380,7 +2380,7 @@ function Checklist({ auditId, initial = [], goodPracticeOnly = false, locked = f
   const editingIsNaLocked = draft.yesNoNa === "NA";
   const isDraftRiskExempt = draft.auditFinding === "Not applicable" || draft.auditFinding === "Good Practices";
   const hasRiskRequiringFinding = Boolean(draft.auditFinding && !isDraftRiskExempt);
-  const requiresRiskLevel = Boolean(!editingIsNaLocked && (hasRiskRequiringFinding || (editing && !isDraftRiskExempt)));
+  const requiresRiskLevel = Boolean(!editingIsNaLocked && (hasRiskRequiringFinding || (editing && !isDraftRiskExempt && !(draft.yesNoNa === "Yes" && !draft.auditFinding))));
   const evidenceInput = useRef<HTMLInputElement>(null);
   const completedUploads = useRef(new Map<string, string>());
   const qc = useQueryClient();
@@ -2497,7 +2497,17 @@ function Checklist({ auditId, initial = [], goodPracticeOnly = false, locked = f
       setSaving(false);
     }
   };
-  const findings = checklistFindings;
+  // A historical mismatch stays visible until the answer or finding is changed.
+  const savedFinding = editing ? editing.auditFinding ?? editing.result ?? "" : "";
+  const keepsSavedPair = Boolean(editing) && draft.auditFinding === savedFinding
+    && draft.yesNoNa === ((editing as MasterChecklistItem | null)?.yesNoNa ?? "");
+  const findings: string[] = [...findingsForAnswer(draft.yesNoNa)];
+  if (keepsSavedPair && draft.auditFinding && !findings.includes(draft.auditFinding)) findings.push(draft.auditFinding);
+  const changeAnswer = (value: string) => {
+    const conflicts = findingConflictsWithAnswer(value, draft.auditFinding);
+    setDraft(current => ({ ...current, yesNoNa: value, ...(conflicts ? { auditFinding: "", riskLevel: "" } : {}) }));
+    if (conflicts) toast({ title: "Audit Findings cleared", description: `Select a finding that applies to "${value}".` });
+  };
   const filesById = new Map((evidence.data?.items ?? []).map(file => [file.id, file]));
   const confirmDelete = () => {
     if (!deleteTarget || checklistDeletionBlockReason(deleteTarget)) return;
@@ -2557,7 +2567,7 @@ function Checklist({ auditId, initial = [], goodPracticeOnly = false, locked = f
                   <TableCell className="align-top">{item.section || "—"}</TableCell>
                   <TableCell className="min-w-64 whitespace-pre-wrap align-top">{item.question}</TableCell>
                   <TableCell className="align-top"><Badge variant={(item.questionStatus || "Active").toLowerCase() === "active" ? "outline" : "secondary"}>{item.questionStatus || "Active"}</Badge></TableCell>
-                  <TableCell className="min-w-28 align-top"><ChecklistYesNoNaSelect auditId={auditId} itemId={item.id} value={item.yesNoNa} readOnly={readOnly} /></TableCell>
+                  <TableCell className="min-w-28 align-top"><ChecklistYesNoNaSelect auditId={auditId} itemId={item.id} value={item.yesNoNa} finding={item.auditFinding || item.result} readOnly={readOnly} /></TableCell>
                   <TableCell className="min-w-52 whitespace-pre-wrap align-top">{item.description || item.notes || "—"}</TableCell>
                   <TableCell className="align-top whitespace-nowrap">{currentFinding || "—"}</TableCell>
                   <TableCell className="align-top whitespace-nowrap">{displayedRisk || "—"}</TableCell>
@@ -2614,7 +2624,7 @@ function Checklist({ auditId, initial = [], goodPracticeOnly = false, locked = f
           {!goodPracticeOnly && <div><Label htmlFor="checklist-section">Section</Label><Input id="checklist-section" value={draft.section} onChange={event => update("section", event.target.value)} placeholder="Enter section"/></div>}
           {!goodPracticeOnly && <div><Label htmlFor="checklist-question">Audit Question *</Label><Textarea id="checklist-question" rows={4} value={draft.question} onChange={event => update("question", event.target.value)} placeholder="Enter the audit question"/></div>}
           {!goodPracticeOnly && <div><Label>Status</Label><div className="mt-1"><Badge variant={(draft.questionStatus || "Active").toLowerCase() === "active" ? "outline" : "secondary"}>{draft.questionStatus || "Active"}</Badge></div></div>}
-          {!goodPracticeOnly && <div><Label htmlFor="checklist-yes-no-na">Yes/No/NA</Label><Select value={draft.yesNoNa || ""} onValueChange={value => update("yesNoNa", value)}><SelectTrigger id="checklist-yes-no-na"><SelectValue placeholder="Select"/></SelectTrigger><SelectContent>{YES_NO_NA_OPTIONS.map(option => <SelectItem key={option} value={option}>{option}</SelectItem>)}</SelectContent></Select></div>}
+          {!goodPracticeOnly && <div><Label htmlFor="checklist-yes-no-na">Yes/No/NA</Label><Select value={draft.yesNoNa || ""} onValueChange={changeAnswer}><SelectTrigger id="checklist-yes-no-na"><SelectValue placeholder="Select"/></SelectTrigger><SelectContent>{YES_NO_NA_OPTIONS.map(option => <SelectItem key={option} value={option}>{option}</SelectItem>)}</SelectContent></Select></div>}
           <div><Label htmlFor="checklist-description">Description</Label><Textarea id="checklist-description" rows={4} value={draft.description} disabled={editingIsNaLocked} onChange={event => update("description", event.target.value)} placeholder="Description or findings"/></div>
           <div><Label>Audit Findings</Label>{goodPracticeOnly ? <p className="mt-1 text-sm">Good Practices</p> : <><Select value={draft.auditFinding} disabled={editingIsNaLocked} onValueChange={value => {
             if (value === "Not applicable" || value === "Good Practices") {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   applyChecklistFieldRules,
+  isAuditFindingAllowed,
   applyLiveMasterQuestionStatuses,
   buildImportedChecklistItems,
   filterChecklistGroupsByAuditTypes,
@@ -112,10 +113,10 @@ describe("Audit Checklist Master import", () => {
     const blockedEvidence = applyChecklistFieldRules(existing, { evidenceIds: ["ev-1", "ev-2"] });
     expect(blockedEvidence.ok).toBe(false);
 
-    const unlocked = applyChecklistFieldRules(existing, { yesNoNa: "Yes" });
+    const unlocked = applyChecklistFieldRules(existing, { yesNoNa: "No" });
     expect(unlocked.ok).toBe(true);
     if (unlocked.ok) {
-      expect(unlocked.next.yesNoNa).toBe("Yes");
+      expect(unlocked.next.yesNoNa).toBe("No");
       expect(unlocked.next.description).toBe("Prior notes");
       expect(unlocked.next.riskLevel).toBe("Medium");
     }
@@ -192,5 +193,29 @@ describe("Audit Checklist Master import", () => {
     expect(syncChecklistFindingDate(major, { ...major, auditFinding: "Not applicable" }, "2026-12-13").findingDate).toBeNull();
     expect(syncChecklistFindingDate(major, { ...major, auditFinding: "Good Practices" }, "2026-12-13").findingDate).toBeNull();
     expect(syncChecklistFindingDate(major, { ...major, auditFinding: null }, "2026-12-13").findingDate).toBeNull();
+  });
+});
+
+describe("Audit Findings options by Yes/No/NA", () => {
+  it("allows only the matching findings for Yes and No", () => {
+    for (const finding of ["Good Practices", "Not applicable"]) {
+      expect(isAuditFindingAllowed("Yes", finding)).toBe(true);
+      expect(isAuditFindingAllowed("No", finding)).toBe(false);
+    }
+    for (const finding of ["Minor NC", "Moderate NC", "Major NC", "OFI"]) {
+      expect(isAuditFindingAllowed("No", finding)).toBe(true);
+      expect(isAuditFindingAllowed("Yes", finding)).toBe(false);
+    }
+    expect(isAuditFindingAllowed(null, "OFI")).toBe(true);
+    expect(isAuditFindingAllowed("Yes", null)).toBe(true);
+  });
+
+  it("rejects new mismatches but keeps unchanged historical rows editable", () => {
+    const old = { yesNoNa: "Yes", auditFinding: "Major NC", riskLevel: "High" };
+    expect(applyChecklistFieldRules(old, { description: "Edited" }).ok).toBe(true);
+    expect(applyChecklistFieldRules(old, { auditFinding: "OFI" }).ok).toBe(false);
+    expect(applyChecklistFieldRules({ ...old, yesNoNa: "No" }, { yesNoNa: "Yes" }).ok).toBe(false);
+    const cleared = applyChecklistFieldRules({ yesNoNa: "No", result: "OFI" }, { yesNoNa: "Yes", auditFinding: null });
+    expect(cleared.ok && cleared.next.result).toBe(null);
   });
 });

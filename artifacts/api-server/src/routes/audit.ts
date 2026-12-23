@@ -5,6 +5,7 @@ import { auditPlanProjectManager } from "../lib/audit-plan-project-manager";
 import { auditFindingRegisterRows } from "../lib/audit-finding-register";
 import {
   applyChecklistFieldRules,
+  auditFindingAnswerError,
   applyLiveMasterQuestionStatuses,
   buildImportedChecklistItems,
   CHECKLIST_YES_NO_NA_VALUES,
@@ -4293,7 +4294,9 @@ router.post("/audits/:id/checklist/import", asyncHandler(async (req, res) => {
       throw error;
     }
     const checkedAreas = new Set<string>();
-    for (const { item, previous } of merged.matches) {
+    for (const { item, previous, index } of merged.matches) {
+      const answerError = previous && auditFindingAnswerError(previous, { ...previous, auditFinding: item.auditFinding || null });
+      if (answerError) throw new HttpError(422, `Row ${index + 2}: ${answerError}`);
       const area = item.auditArea.trim();
       const checkKey = `${area}\0${previous?.auditArea === area ? "legacy" : "active"}`;
       if (!checkedAreas.has(checkKey)) {

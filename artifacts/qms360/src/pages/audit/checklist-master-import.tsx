@@ -15,7 +15,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { Pencil, Trash2 } from "lucide-react";
-import { checklistFindings } from "./checklist-workbook";
+import { checklistFindings, findingConflictsWithAnswer } from "./checklist-workbook";
 
 type EvidenceFileRef = { id: string; fileName: string; storageUrl?: string | null };
 
@@ -225,19 +225,27 @@ export function ChecklistYesNoNaSelect({
   auditId,
   itemId,
   value,
+  finding,
   readOnly,
 }: {
   auditId: string;
   itemId: string;
   value?: "Yes" | "No" | "NA" | null;
+  finding?: string | null;
   readOnly: boolean;
 }) {
   const qc = useQueryClient();
   const { toast } = useToast();
   const [saving, setSaving] = useState(false);
 
-  const handleChange = async (nextValue: string) => {
+  const [pendingAnswer, setPendingAnswer] = useState("");
+
+  const handleChange = async (nextValue: string, clearFinding = false) => {
     if (readOnly || saving || nextValue === (value ?? "")) return;
+    if (!clearFinding && findingConflictsWithAnswer(nextValue, finding)) {
+      setPendingAnswer(nextValue);
+      return;
+    }
     setSaving(true);
     try {
       const updated = await customFetch<Audit>(
@@ -245,7 +253,7 @@ export function ChecklistYesNoNaSelect({
         {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ yesNoNa: nextValue }),
+          body: JSON.stringify({ yesNoNa: nextValue, ...(clearFinding ? { auditFinding: null, riskLevel: null } : {}) }),
         },
       );
       qc.setQueryData(getGetAuditQueryKey(auditId), updated);
@@ -257,7 +265,21 @@ export function ChecklistYesNoNaSelect({
     }
   };
 
-  return (
+  return (<>
+    <Dialog open={Boolean(pendingAnswer)} onOpenChange={open => { if (!open) setPendingAnswer(""); }}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Clear Audit Findings?</DialogTitle>
+          <DialogDescription>
+            “{finding}” does not apply when Yes/No/NA is “{pendingAnswer}”. Changing the answer will clear Audit Findings and Risk Level.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={() => setPendingAnswer("")}>Cancel</Button>
+          <Button type="button" onClick={() => { const next = pendingAnswer; setPendingAnswer(""); void handleChange(next, true); }}>Change answer</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
     <Select value={value ?? ""} disabled={readOnly || saving} onValueChange={next => void handleChange(next)}>
       <SelectTrigger className="h-8 min-w-24 text-xs">
         <SelectValue placeholder="Select" />
@@ -268,7 +290,7 @@ export function ChecklistYesNoNaSelect({
         ))}
       </SelectContent>
     </Select>
-  );
+  </>);
 }
 
 function MasterGroupRow({
@@ -313,7 +335,7 @@ function MasterGroupRow({
         </Badge>
       </TableCell>
       <TableCell className="min-w-28 align-top">
-        <ChecklistYesNoNaSelect auditId={auditId} itemId={item.id} value={item.yesNoNa} readOnly={readOnly} />
+        <ChecklistYesNoNaSelect auditId={auditId} itemId={item.id} value={item.yesNoNa} finding={currentFinding} readOnly={readOnly} />
       </TableCell>
       <TableCell className="min-w-52 whitespace-pre-wrap align-top">{item.description || item.notes || "—"}</TableCell>
       <TableCell className="align-top whitespace-nowrap">{currentFinding || "—"}</TableCell>

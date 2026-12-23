@@ -38,6 +38,29 @@ export function isRiskExemptAuditFinding(finding?: string | null): boolean {
   return typeof finding === "string" && RISK_EXEMPT_AUDIT_FINDINGS.has(finding.trim());
 }
 
+const AUDIT_FINDINGS_BY_ANSWER: Record<string, ReadonlySet<string>> = {
+  Yes: RISK_EXEMPT_AUDIT_FINDINGS,
+  No: new Set(["Minor NC", "Moderate NC", "Major NC", "OFI"]),
+};
+
+/** A blank finding, or an unanswered / NA question, is not restricted. */
+export function isAuditFindingAllowed(yesNoNa: unknown, finding: unknown): boolean {
+  const value = String(finding ?? "").trim();
+  const allowed = AUDIT_FINDINGS_BY_ANSWER[String(yesNoNa ?? "")];
+  return !value || !allowed || allowed.has(value);
+}
+
+/** Null when valid. Unchanged historical combinations remain editable. */
+export function auditFindingAnswerError(previous: Record<string, any>, next: Record<string, any>): string | null {
+  const before = String(previous.auditFinding ?? previous.result ?? "").trim();
+  const after = String((next.auditFinding !== undefined ? next.auditFinding : next.result) ?? "").trim();
+  const unchanged = before === after && (previous.yesNoNa ?? null) === (next.yesNoNa ?? null);
+  if (unchanged || isAuditFindingAllowed(next.yesNoNa, after)) return null;
+  return next.yesNoNa === "Yes"
+    ? "When Yes/No/NA is Yes, Audit Findings must be Good Practices or Not applicable"
+    : "When Yes/No/NA is No, Audit Findings must be Minor NC, Moderate NC, Major NC or OFI";
+}
+
 export function isFindingsTabAuditFinding(finding?: string | null): boolean {
   return typeof finding === "string" && Boolean(finding.trim()) && !isRiskExemptAuditFinding(finding);
 }
@@ -95,6 +118,10 @@ export function applyChecklistFieldRules(
   }
 
   const next: Record<string, any> = { ...previous, ...patch };
+  // Clearing a finding because the answer changed must also drop its legacy copy.
+  if (patch.auditFinding === null && nextYesNoNa !== prevYesNoNa && next.result) next.result = null;
+  const answerError = auditFindingAnswerError(previous, next);
+  if (answerError) return { ok: false, message: answerError };
   if (nextYesNoNa !== "NA") {
     if (isRiskExemptAuditFinding(next.auditFinding)) {
       next.riskLevel = null;

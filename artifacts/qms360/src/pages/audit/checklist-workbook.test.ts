@@ -1,3 +1,4 @@
+import { findingsForAnswer } from "./checklist-workbook";
 import { describe, expect, it } from "vitest";
 import * as XLSX from "xlsx";
 import type { ChecklistItem } from "@workspace/api-client-react";
@@ -129,4 +130,11 @@ describe("Audit Checklist Excel template", () => {
     expect(() => parseChecklistWorkbook(XLSX.write(workbook, { type: "array", bookType: "xlsx" }) as ArrayBuffer, areas)).toThrow(/Row 2.*Item ID/);
   });
 
+});
+describe("findingsForAnswer", () => {
+  it("limits findings by the Yes/No/NA answer", () => {
+    expect(findingsForAnswer("Yes")).toEqual(["Good Practices", "Not applicable"]);
+    expect(findingsForAnswer("No")).toEqual(["Minor NC", "Moderate NC", "Major NC", "OFI"]);
+    expect(findingsForAnswer("")).toHaveLength(6);
+  });
 });

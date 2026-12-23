@@ -7,3 +7,9 @@ Risk Level is disabled and blank whenever Audit Findings is "Not applicable" or 
 **Why:** The product owner requires Risk Level to be mandatory whenever a non-exempt Audit Finding is recorded, even on New Checklist Item creation.
 
 **How to apply:** Enforce both client validation (required indicator + save check) and server validation in `applyChecklistFieldRules`.
+
+Audit Findings options follow Yes/No/NA: Yes allows only Good Practices or Not
+applicable; No allows only the NC grades and OFI; unanswered is unrestricted.
+Enforce only when the answer or finding changes, so historical mismatched rows
+stay editable. Changing an answer that conflicts clears the finding (the table
+dropdown asks first).
