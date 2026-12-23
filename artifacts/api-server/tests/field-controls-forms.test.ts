@@ -124,7 +124,7 @@ const planBody = (scheduleId: string, overrides: Record<string, unknown> = {}) =
   auditeeId: member.id,
   qaqcScope: "Document control and site processes",
   auditTypes: ["Internal"],
-  auditLanguage: "Verbal: English\nWriting: English",
+  auditObjective: "Verify conformity", auditLanguage: "Verbal: English\nWriting: English",
   qaqcReference: "QA/QC reference",
   description: "Verify clause 8.5 controls",
   startDateTime: "2026-05-10T08:00:00.000Z",

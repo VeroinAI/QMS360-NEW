@@ -9130,6 +9130,8 @@ export const listAuditPlansResponseOneTotalMin = 0;
 
 
 
+export const listAuditPlansResponseTwoItemsItemAuditObjectiveMax = 4000;
+
 export const listAuditPlansResponseTwoItemsItemStartDateTimeRemarkMax = 4000;
 
 export const listAuditPlansResponseTwoItemsItemEndDateTimeRemarkMax = 4000;
@@ -9167,6 +9169,7 @@ export const ListAuditPlansResponse = zod.object({
   "qaqcScope": zod.string(),
   "auditTypes": zod.array(zod.string()).min(1),
   "auditLanguage": zod.string(),
+  "auditObjective": zod.string().max(listAuditPlansResponseTwoItemsItemAuditObjectiveMax).optional().describe('Audit objective; mandatory on every new save. Empty only on historical plans.'),
   "auditMethods": zod.array(zod.enum(['Interviews', 'Observation of activities', 'Sample-based review of records', 'Site / store walk-down', 'Supplier or third-party verification'])).optional(),
   "auditCriteria": zod.array(zod.enum(['ISO 9001:2015', 'ISO 45001:2018', 'ISO/IEC 17025:2017', 'Client specifications (e.g. PTS, SOW)', 'Project Quality Plan', 'Company procedures: [list]', 'Approved drawings and specifications'])).optional().describe('Dedicated criteria selections, independent of legacy criteria and Audit Type'),
   "qaqcReference": zod.string(),
@@ -9212,6 +9215,8 @@ export const ListAuditPlansResponse = zod.object({
  */
 
 
+export const createAuditPlanBodyAuditObjectiveMax = 4000;
+
 export const createAuditPlanBodyStartDateTimeRemarkMax = 4000;
 
 export const createAuditPlanBodyEndDateTimeRemarkMax = 4000;
@@ -9243,6 +9248,7 @@ export const CreateAuditPlanBody = zod.object({
   "qaqcScope": zod.string(),
   "auditTypes": zod.array(zod.string()).min(1),
   "auditLanguage": zod.string(),
+  "auditObjective": zod.string().max(createAuditPlanBodyAuditObjectiveMax).optional().describe('Audit objective; mandatory on every new save. Empty only on historical plans.'),
   "auditMethods": zod.array(zod.enum(['Interviews', 'Observation of activities', 'Sample-based review of records', 'Site / store walk-down', 'Supplier or third-party verification'])).optional(),
   "auditCriteria": zod.array(zod.enum(['ISO 9001:2015', 'ISO 45001:2018', 'ISO/IEC 17025:2017', 'Client specifications (e.g. PTS, SOW)', 'Project Quality Plan', 'Company procedures: [list]', 'Approved drawings and specifications'])).optional().describe('Dedicated criteria selections, independent of legacy criteria and Audit Type'),
   "qaqcReference": zod.string(),
@@ -9392,6 +9398,8 @@ export const GetAuditPlanParams = zod.object({
 
 
 
+export const getAuditPlanResponseAuditObjectiveMax = 4000;
+
 export const getAuditPlanResponseStartDateTimeRemarkMax = 4000;
 
 export const getAuditPlanResponseEndDateTimeRemarkMax = 4000;
@@ -9424,6 +9432,7 @@ export const GetAuditPlanResponse = zod.object({
   "qaqcScope": zod.string(),
   "auditTypes": zod.array(zod.string()).min(1),
   "auditLanguage": zod.string(),
+  "auditObjective": zod.string().max(getAuditPlanResponseAuditObjectiveMax).optional().describe('Audit objective; mandatory on every new save. Empty only on historical plans.'),
   "auditMethods": zod.array(zod.enum(['Interviews', 'Observation of activities', 'Sample-based review of records', 'Site / store walk-down', 'Supplier or third-party verification'])).optional(),
   "auditCriteria": zod.array(zod.enum(['ISO 9001:2015', 'ISO 45001:2018', 'ISO/IEC 17025:2017', 'Client specifications (e.g. PTS, SOW)', 'Project Quality Plan', 'Company procedures: [list]', 'Approved drawings and specifications'])).optional().describe('Dedicated criteria selections, independent of legacy criteria and Audit Type'),
   "qaqcReference": zod.string(),
@@ -9472,6 +9481,8 @@ export const UpdateAuditPlanParams = zod.object({
 
 
 
+export const updateAuditPlanBodyAuditObjectiveMax = 4000;
+
 export const updateAuditPlanBodyStartDateTimeRemarkMax = 4000;
 
 export const updateAuditPlanBodyEndDateTimeRemarkMax = 4000;
@@ -9503,6 +9514,7 @@ export const UpdateAuditPlanBody = zod.object({
   "qaqcScope": zod.string(),
   "auditTypes": zod.array(zod.string()).min(1),
   "auditLanguage": zod.string(),
+  "auditObjective": zod.string().max(updateAuditPlanBodyAuditObjectiveMax).optional().describe('Audit objective; mandatory on every new save. Empty only on historical plans.'),
   "auditMethods": zod.array(zod.enum(['Interviews', 'Observation of activities', 'Sample-based review of records', 'Site / store walk-down', 'Supplier or third-party verification'])).optional(),
   "auditCriteria": zod.array(zod.enum(['ISO 9001:2015', 'ISO 45001:2018', 'ISO/IEC 17025:2017', 'Client specifications (e.g. PTS, SOW)', 'Project Quality Plan', 'Company procedures: [list]', 'Approved drawings and specifications'])).optional().describe('Dedicated criteria selections, independent of legacy criteria and Audit Type'),
   "qaqcReference": zod.string(),
@@ -9543,6 +9555,8 @@ export const UpdateAuditPlanBody = zod.object({
 
 
 
+export const updateAuditPlanResponseAuditObjectiveMax = 4000;
+
 export const updateAuditPlanResponseStartDateTimeRemarkMax = 4000;
 
 export const updateAuditPlanResponseEndDateTimeRemarkMax = 4000;
@@ -9575,6 +9589,7 @@ export const UpdateAuditPlanResponse = zod.object({
   "qaqcScope": zod.string(),
   "auditTypes": zod.array(zod.string()).min(1),
   "auditLanguage": zod.string(),
+  "auditObjective": zod.string().max(updateAuditPlanResponseAuditObjectiveMax).optional().describe('Audit objective; mandatory on every new save. Empty only on historical plans.'),
   "auditMethods": zod.array(zod.enum(['Interviews', 'Observation of activities', 'Sample-based review of records', 'Site / store walk-down', 'Supplier or third-party verification'])).optional(),
   "auditCriteria": zod.array(zod.enum(['ISO 9001:2015', 'ISO 45001:2018', 'ISO/IEC 17025:2017', 'Client specifications (e.g. PTS, SOW)', 'Project Quality Plan', 'Company procedures: [list]', 'Approved drawings and specifications'])).optional().describe('Dedicated criteria selections, independent of legacy criteria and Audit Type'),
   "qaqcReference": zod.string(),

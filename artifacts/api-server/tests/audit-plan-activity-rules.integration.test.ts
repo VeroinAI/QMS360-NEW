@@ -53,7 +53,7 @@ function planPayload(overrides: Record<string, unknown> = {}) {
     auditPlanCirculation: "Participant",
     qaqcScope: "Scope",
     auditTypes: ["Quality Internal Product Audit"],
-    auditLanguage: "English",
+    auditObjective: "Verify conformity", auditLanguage: "English",
     qaqcReference: "REF-1",
     startDateTime: "2026-10-01T09:00",
     endDateTime: "2026-10-02T17:00",
@@ -166,7 +166,7 @@ beforeAll(async () => {
       auditPlanCirculation: "Participant",
       qaqcScope: "Scope",
       auditTypes: ["Quality Internal Product Audit"],
-      auditLanguage: "English",
+      auditObjective: "Verify conformity", auditLanguage: "English",
       qaqcReference: "REF-2",
       startDateTime: "2026-10-01T09:00",
       endDateTime: "2026-10-02T17:00",
@@ -208,6 +208,14 @@ afterAll(async () => {
 });
 
 describe("Audit Plan Activity Details rules", () => {
+  it("requires a non-blank Objective on create", async () => {
+    for (const auditObjective of [undefined, "   "]) {
+      const response = await api("/plans", "POST", planPayload({ auditObjective }));
+      expect(response.status, JSON.stringify(response.data)).toBe(422);
+      expect(response.data.error).toContain("mandatory");
+    }
+  });
+
   it("rejects activities that are not linked to the selected Audit Type on create", async () => {
     const otherType = await api("/plans", "POST", planPayload({
       activities: [{
@@ -300,7 +308,7 @@ describe("Audit Plan Activity Details rules", () => {
       auditPlanCirculation: "Participant",
       qaqcScope: "Updated Scope",
       auditTypes: ["Quality Internal Product Audit"],
-      auditLanguage: "English",
+      auditObjective: "Verify conformity", auditLanguage: "English",
       qaqcReference: "REF-2",
       startDateTime: "2026-10-01T09:00",
       endDateTime: "2026-10-02T17:00",

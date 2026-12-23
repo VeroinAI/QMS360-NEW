@@ -61,7 +61,8 @@ export function fillAuditPptxWorkbookFields(sections: ReportSectionData[], input
   const coverContract = field("cover", "Contract / project number");
   if (coverContract) coverContract.value = typeof additional.contractProjectNumber === "string"
     ? additional.contractProjectNumber.trim() || PPTX_EMPTY : PPTX_EMPTY;
-  fill("scope", "Objective", plan?.description);
+  // Plans saved before the Objective field existed keep their previous source.
+  fill("scope", "Objective", plan?.auditObjective?.trim() || plan?.description);
   fill("scope", "In scope", list((plan?.activities ?? []).map((row: Row) => row.section)));
   fill("scope", "Period and sample covered", list(evidence.map(file => file.fileName)));
   fill("scope", "Project phases covered", list((audit.checklist ?? []).map((row: Row) => row.auditArea)));

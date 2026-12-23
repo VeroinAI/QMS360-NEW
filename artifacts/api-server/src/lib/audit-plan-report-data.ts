@@ -9,7 +9,7 @@ export type AuditPlanReportData = {
   programManager: string;
   preparedBySignature?: Uint8Array;
   programManagerSignature?: Uint8Array;
-  standards: string; language: string; sheqReference: string;
+  standards: string; language: string; objective: string; sheqReference: string;
   start: string; end: string; opening: string; closing: string;
   startRemark: string; endRemark: string; openingRemark: string; closingRemark: string;
   revision: string;
@@ -82,7 +82,7 @@ export function auditPlanReportData(plan: RecordData, meta: RecordData, schedule
     auditee: meta.auditeeUserIds !== undefined ? names(meta.auditeeUserIds, userNames)
       : meta.auditeeRoleIds?.length ? names(meta.auditeeRoleIds, roleNames) : name(meta.auditeeId ?? meta.processOwnerIds?.[0]),
     scope: mapped(meta.qaqcScope ?? plan.scope), types: Array.isArray(types) && types.length ? types.join(", ") : mapped(plan.criteria),
-    standards: mapped(schedule.qaqcClauses), language: mapped(meta.auditLanguage),
+    standards: mapped(schedule.qaqcClauses), language: mapped(meta.auditLanguage), objective: mapped(meta.auditObjective),
     sheqReference: mapped(meta.qaqcReference || schedule.qaqcReference),
     start: date(meta.startDateTime ?? plan.auditDate ?? schedule.plannedStartDate),
     end: date(meta.endDateTime ?? schedule.plannedEndDate),

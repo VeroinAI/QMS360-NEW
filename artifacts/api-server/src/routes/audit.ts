@@ -2404,7 +2404,7 @@ type PlanMeta = {
   planNumber?: string; planNumberScope?: string; planNumberYear?: number; planNumberSequence?: number;
   objectives?: string | null; leadAuditorId?: string; processOwnerIds?: string[]; feasibilityNotes?: string | null;
   auditFeasible?: boolean; auditTitle?: string; auditeeId?: string; auditeeRoleIds?: string[]; auditeeUserIds?: string[]; qaqcScope?: string; auditTypes?: string[];
-  auditLanguage?: string; qaqcReference?: string; description?: string | null; startDateTime?: string;
+  auditObjective?: string; auditLanguage?: string; qaqcReference?: string; description?: string | null; startDateTime?: string;
   endDateTime?: string; openingMeetingDateTime?: string; closingMeetingDateTime?: string; activitySection?: string;
   activityRemarks?: string; activityAuditeeId?: string; activityDateTime?: string; auditPlanCirculation?: string;
   activities?: PlanActivity[];
@@ -2445,6 +2445,7 @@ const planDto = (row: AnyRow) => {
     circulationRoleIds: meta.circulationRoleIds,
     auditMethods: meta.auditMethods ?? [], auditCriteria: meta.auditCriteria ?? [],
     qaqcScope: meta.qaqcScope ?? row.scope ?? "", auditTypes, auditLanguage: meta.auditLanguage ?? PLAN_LANGUAGE,
+    auditObjective: meta.auditObjective ?? "",
     qaqcReference: meta.qaqcReference ?? "", description: meta.description ?? meta.objectives ?? null,
     startDateTime: meta.startDateTime ?? fallbackDateTime, endDateTime: meta.endDateTime ?? fallbackDateTime,
     openingMeetingDateTime: meta.openingMeetingDateTime ?? fallbackDateTime, closingMeetingDateTime: meta.closingMeetingDateTime ?? fallbackDateTime,
@@ -2477,6 +2478,7 @@ const planValues = (data: AnyRow) => ({
     feasibilityNotes: data.feasibilityNotes ?? null, auditFeasible: data.auditFeasible, auditTitle: data.auditTitle,
     auditeeId: data.auditeeId, auditeeRoleIds: data.auditeeRoleIds ?? [], auditeeUserIds: data.auditeeUserIds,
     qaqcScope: data.qaqcScope, auditTypes: data.auditTypes, auditLanguage: data.auditLanguage,
+    auditObjective: data.auditObjective,
     qaqcReference: data.qaqcReference, description: data.description ?? null, startDateTime: data.startDateTime,
     endDateTime: data.endDateTime, openingMeetingDateTime: data.openingMeetingDateTime,
     closingMeetingDateTime: data.closingMeetingDateTime, activitySection: data.activitySection,
@@ -2562,7 +2564,7 @@ async function normalizeAuditPlan(req: Request, data: AnyRow, schedule: AnyRow, 
     throw new HttpError(422, "Select active QMS Audit roles for each activity");
   }
   const required = [
-    "auditTitle", "leadAuditorId", "qaqcScope", "auditLanguage", "qaqcReference",
+    "auditTitle", "leadAuditorId", "qaqcScope", "auditObjective", "auditLanguage", "qaqcReference",
     "startDateTime", "endDateTime", "openingMeetingDateTime", "closingMeetingDateTime",
   ];
   const auditeeUserIds = data.auditeeUserIds === undefined ? saved?.auditeeUserIds : [...new Set<string>(data.auditeeUserIds)];
@@ -2677,6 +2679,7 @@ async function normalizeAuditPlan(req: Request, data: AnyRow, schedule: AnyRow, 
     activityRemarks: activities[0].remarks,
     activityAuditeeId: activities[0].auditeeId,
     auditTitle: scheduleData.title,
+    auditObjective: String(data.auditObjective).trim(),
     // Schedule scope is an initial default; retain this Plan's prepared scope.
     qaqcScope: data.qaqcScope,
     auditTypes: scheduleData.auditTypes,
@@ -3161,6 +3164,8 @@ router.put("/plans/:id", asyncHandler(async (req, res) => {
   for (const key of ["auditMethods", "auditCriteria"] as const) {
     if (data[key] === undefined) data = { ...data, [key]: savedPlanMeta[key] ?? [] };
   }
+  // Older clients omit the Objective; keep the saved one. It is still mandatory.
+  if (data.auditObjective === undefined) data = { ...data, auditObjective: savedPlanMeta.auditObjective ?? "" };
   for (const key of ["startDateTimeRemark", "endDateTimeRemark", "openingMeetingDateTimeRemark", "closingMeetingDateTimeRemark"] as const) {
     if (data[key] === undefined) data = { ...data, [key]: savedPlanMeta[key] ?? "" };
   }
@@ -3879,7 +3884,7 @@ router.post("/audits/:id/report-details/ai-summary", asyncHandler(async (req, re
           endDate: text(scheduleData.plannedEndDate ?? planData.endDateTime, 100),
         },
         plan: {
-          objective: text(planData.objectives, 2000),
+          objective: text(planData.auditObjective || planData.objectives, 4000),
           description: text(planData.description, 2000),
           scope: text(plan?.scope ?? planData.qaqcScope, 2000),
           criteria: list(planData.auditCriteria?.length ? planData.auditCriteria : plan?.criteria),

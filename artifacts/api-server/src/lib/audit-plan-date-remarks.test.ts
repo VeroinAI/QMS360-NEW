@@ -8,7 +8,7 @@ const sample = {
   scheduleId: "00000000-0000-4000-8000-000000000002",
   auditFeasible: true, auditTitle: "Audit", leadAuditorId: "lead",
   teamMemberIds: ["team"], auditeeId: "auditee", qaqcScope: "Scope",
-  auditTypes: ["Internal"], auditLanguage: "English", qaqcReference: "Reference",
+  auditTypes: ["Internal"], auditObjective: "Verify conformity", auditLanguage: "English", qaqcReference: "Reference",
   startDateTime: "2026-10-12T09:00", endDateTime: "2026-10-12T17:00",
   openingMeetingDateTime: "2026-10-12T09:00", closingMeetingDateTime: "2026-10-12T17:00",
   activitySection: "General", activityRemarks: "Activity", activityAuditeeId: "auditee",

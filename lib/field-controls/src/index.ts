@@ -198,6 +198,7 @@ export const fieldControlRegistry: Record<FieldControlAppKey, FormDefinition[]> 
         { key: "criteria", label: "Criteria" },
         { key: "auditMethods", label: "Audit Method" },
         { key: "auditCriteria", label: "Audit Criteria" },
+        { key: "auditObjective", label: "Objective" },
         { key: "auditDate", label: "Audit date" },
         { key: "location", label: "Location" },
         { key: "leadAuditorId", label: "Lead auditor" },

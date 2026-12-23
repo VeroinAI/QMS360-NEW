@@ -15,7 +15,7 @@ const people = new Map([["lead", "Test Lead Auditor"], ["team", "Test Team Membe
 const roles = new Map([["role", "Project Team"], ["procurement", "Procurement Lead"], ["quality", "Quality Manager"]]);
 const meta = {
   leadAuditorId: "lead", auditeeRoleIds: ["role"], qaqcScope: "Project management and construction", auditTypes: ["Internal"],
-  auditLanguage: "Verbal: English\nWriting: English", qaqcReference: "QAM-IA/26-007",
+  auditObjective: "Verify conformity", auditLanguage: "Verbal: English\nWriting: English", qaqcReference: "QAM-IA/26-007",
   startDateTime: "2026-01-26T03:30:00Z", endDateTime: "2026-01-27T11:00:00Z",
   openingMeetingDateTime: "2026-01-26T03:30:00Z", closingMeetingDateTime: "2026-01-27T11:00:00Z",
   activityDateTime: "2026-01-26T04:00:00Z",

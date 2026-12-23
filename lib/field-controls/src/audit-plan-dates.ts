@@ -104,6 +104,7 @@ export function auditPlanReplayMatches(incoming: Record<string, unknown>, saved:
     id: plan.id,
     scheduleId: plan.scheduleId,
     qaqcScope: plan.qaqcScope ?? "",
+    auditObjective: String(plan.auditObjective ?? "").trim(),
     auditees: Array.isArray(plan.auditeeUserIds) ? [...new Set(plan.auditeeUserIds)].sort() : undefined,
     selections: ["auditMethods", "auditCriteria"].map(key =>
       [...(Array.isArray(plan[key]) ? plan[key] as string[] : [])].sort()),

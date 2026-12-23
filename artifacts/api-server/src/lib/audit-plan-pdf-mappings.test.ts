@@ -199,7 +199,7 @@ describe("Extracted Audit Plan PDF output", () => {
   it("prints a populated record's cover, dates, project details, activities and signer names", async () => {
     const data = auditPlanReportData({ teamMemberIds: ["team"], createdAt: "2026-01-01T00:00Z" },
       { ...remarks, leadAuditorId: "lead", auditeeRoleIds: ["role"], planNumber: "PLAN-2026-01", qaqcScope: "Saved scope",
-        auditTypes: ["Internal"], auditLanguage: "English", qaqcReference: "SHEQ-01",
+        auditTypes: ["Internal"], auditObjective: "Verify conformity", auditLanguage: "English", qaqcReference: "SHEQ-01",
         startDateTime: "2026-01-02T08:00", endDateTime: "2026-01-03T17:00",
         openingMeetingDateTime: "2026-01-02T08:15+14:00", closingMeetingDateTime: "2026-01-03T16:45-12:00",
         activities: [{ section: "Saved Activity", remarks: "Saved activity notes", roleIds: ["role"],

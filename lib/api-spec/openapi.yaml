@@ -5083,6 +5083,7 @@ components:
         qaqcScope: {type: string}
         auditTypes: {type: array, minItems: 1, items: {type: string}}
         auditLanguage: {type: string}
+        auditObjective: {type: string, maxLength: 4000, description: "Audit objective; mandatory on every new save. Empty only on historical plans."}
         auditMethods:
           type: array
           items:

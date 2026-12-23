@@ -107,7 +107,7 @@ export function buildConsolidatedAuditReport(input: {
   ]);
   const scope = section("scope", "Objective, scope, criteria and method");
   fields(scope, [
-    ["Objective", recorded("objective", plan?.objectives)], ["In scope", recorded("inScope", plan?.qaqcScope ?? plan?.scope)],
+    ["Objective", recorded("objective", plan?.auditObjective?.trim() || plan?.objectives)], ["In scope", recorded("inScope", plan?.qaqcScope ?? plan?.scope)],
     ["Not in scope / not audited, and why", recorded("notInScope")], ["Period and sample covered", recorded("samplePeriod")],
     ["Project phases covered", recorded("projectPhases")], ["Audit criteria", recorded("criteria", plan?.criteria?.join("\n") || input.schedule?.qaqcClauses)],
     ["Method", recorded("method")], ["Sampling basis", recorded("samplingBasis")],

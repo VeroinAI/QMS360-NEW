@@ -93,6 +93,7 @@ export const FIELD_CATALOG: Record<AppKey, CatalogForm[]> = {
         f("auditTypes", "Audit type", []),
         f("auditMethods", "Audit Method", []),
         f("auditCriteria", "Audit Criteria", []),
+        f("auditObjective", "Objective", ""),
         f("auditLanguage", "Audit language", "Verbal: English\nWriting: English"),
         f("qaqcReference", "QA/QC references", ""),
         f("description", "Description of audit", ""),

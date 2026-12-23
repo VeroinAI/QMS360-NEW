@@ -73,6 +73,14 @@ export async function renderAuditPlanPdf(data: AuditPlanReportData): Promise<Uin
     text(cover, value, x === 41 ? 127 : 390, top, x === 41 ? 140 : 164, 29, 9, false, black, false, label);
   }
 
+  // Extra full-width row under Audit Language, matching the template's table.
+  // It grows with the text; anything past the footer limit moves to a continuation.
+  const objectiveHeight = Math.min(140, Math.max(36, wrap(data.objective, 427, 10, normal).length * 12.5 + 12));
+  lineBox(cover, 35.5, 625, 87, objectiveHeight, rgb(0.9, 0.9, 0.9));
+  lineBox(cover, 122.5, 625, 437, objectiveHeight, white);
+  text(cover, "Objective", 41, 630, 75, objectiveHeight - 8, 10, true);
+  text(cover, data.objective, 127, 630, 427, objectiveHeight - 8, 10, false, black, false, "Objective");
+
   const header = (page: PDFPage) => {
     text(page, "PROJECT AUDIT PLAN", 154, 53, 283, 24, 17, true, black, true);
     text(page, data.title.toUpperCase(), 38, 94, 516, 15, 9, true, black, true, "Audit title");
