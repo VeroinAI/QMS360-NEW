@@ -374,7 +374,7 @@ function MasterGroupRow({
             className="text-destructive"
             aria-label={`Delete checklist item ${item.clause ?? ""}: ${item.question}`}
             title={deleteBlockReason ?? "Delete this checklist item"}
-            disabled={Boolean(deleteBlockReason)}
+            disabled={readOnly || Boolean(deleteBlockReason)}
             onClick={() => onRequestDelete(item)}
           >
             <Trash2 className="mr-1.5 size-3" />Delete
