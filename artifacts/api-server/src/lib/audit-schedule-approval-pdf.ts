@@ -2,6 +2,12 @@ import { formatDateInTimeZone } from "@workspace/spreadsheet-dates";
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import { readMemoLetterheadLogo } from "../assets/memo-letterhead-logo";
 
+export type MemoDirectorSignatory = {
+  name: string;
+  designation?: string | null;
+  signatureDataUrl?: string | null;
+};
+
 export type AuditScheduleApprovalPdfInput = {
   title: string;
   approvalDate?: string | null;
@@ -10,6 +16,7 @@ export type AuditScheduleApprovalPdfInput = {
   to?: string | null;
   subject: string;
   memo: string;
+  memoDirectors?: MemoDirectorSignatory[];
   signatories?: {
     preparedBy?: ApprovalSignatory | null;
     reviewedBy?: ApprovalSignatory[];
@@ -209,8 +216,8 @@ export async function renderAuditScheduleApprovalPdf(input: AuditScheduleApprova
   document.setSubject(printable(input.subject));
   const regular = await document.embedFont(StandardFonts.Helvetica);
   const bold = await document.embedFont(StandardFonts.HelveticaBold);
-  const logo = await document.embedJpg(Buffer.from(PROGRAMME_LOGO_JPEG, "base64"));
-  const memoLogo = await document.embedPng(await readMemoLetterheadLogo());
+  const logo = await document.embedJpg(new Uint8Array(Buffer.from(PROGRAMME_LOGO_JPEG, "base64")));
+  const memoLogo = await document.embedPng(new Uint8Array(await readMemoLetterheadLogo()));
   const timeline = programmeTimeline(yearForRows(input.rows));
   const fixedWidths = [105, 135, 100, 120, 105, 180, 130];
   const remarksWidth = 130;
@@ -308,6 +315,69 @@ export async function renderAuditScheduleApprovalPdf(input: AuditScheduleApprova
       memoTop -= memoLineHeight;
     }
     memoIndex += count;
+  }
+
+  const memoDirectors = (input.memoDirectors ?? []).filter(director => director.name.trim());
+  if (memoDirectors.length > 0) {
+    const contentWidth = MEMO_WIDTH - MEMO_LEFT - MEMO_RIGHT - 4;
+    const columns = memoDirectors.length === 1 ? 1 : 2;
+    const colGap = 20;
+    const colWidth = columns === 1 ? contentWidth : (contentWidth - colGap) / 2;
+    const signatureMaxWidth = Math.min(140, colWidth - 8);
+    const signatureBoxHeight = 44;
+    memoTop -= 6;
+
+    for (let start = 0; start < memoDirectors.length; start += columns) {
+      const rowDirectors = memoDirectors.slice(start, start + columns);
+      const prepared = await Promise.all(rowDirectors.map(async director => {
+        let image: Awaited<ReturnType<typeof document.embedPng>> | null = null;
+        const match = /^data:image\/(png|jpe?g);base64,([A-Za-z0-9+/]+=*)$/i.exec(director.signatureDataUrl ?? "");
+        if (match) {
+          try {
+            const bytes = new Uint8Array(Buffer.from(match[2]!, "base64"));
+            image = match[1]!.toLowerCase() === "png"
+              ? await document.embedPng(bytes)
+              : await document.embedJpg(bytes);
+          } catch {
+            image = null;
+          }
+        }
+        const nameLines = wrapText(printable(director.name.trim()), bold, 10.5, colWidth).slice(0, 2);
+        const designationLines = director.designation?.trim()
+          ? wrapText(printable(director.designation.trim()), regular, 9.5, colWidth).slice(0, 2)
+          : [];
+        const height = signatureBoxHeight + 12 + nameLines.length * 13 + designationLines.length * 12 + 12;
+        return { image, nameLines, designationLines, height };
+      }));
+      const rowHeight = Math.max(...prepared.map(entry => entry.height));
+      if (memoTop - rowHeight < MEMO_BOTTOM) {
+        page = addMemoPage(true);
+        memoTop = MEMO_HEIGHT - 104;
+      }
+      prepared.forEach((entry, index) => {
+        const x = MEMO_LEFT + 4 + index * (colWidth + colGap);
+        const sigBottom = memoTop - signatureBoxHeight;
+        if (entry.image) {
+          const scale = Math.min(signatureMaxWidth / entry.image.width, signatureBoxHeight / entry.image.height);
+          page.drawImage(entry.image, {
+            x,
+            y: sigBottom,
+            width: entry.image.width * scale,
+            height: entry.image.height * scale,
+          });
+        }
+        let textY = sigBottom - 13;
+        for (const line of entry.nameLines) {
+          page.drawText(line, { x, y: textY, size: 10.5, font: bold, color: BLACK, maxWidth: colWidth });
+          textY -= 13;
+        }
+        for (const line of entry.designationLines) {
+          page.drawText(line, { x, y: textY, size: 9.5, font: regular, color: rgb(0.28, 0.28, 0.28), maxWidth: colWidth });
+          textY -= 12;
+        }
+      });
+      memoTop -= rowHeight + 6;
+    }
   }
   // A chart is always a fresh page: the submitted memo must stand alone, even
   // when it is short enough to leave space beneath it.
@@ -448,7 +518,7 @@ export async function renderAuditScheduleApprovalPdf(input: AuditScheduleApprova
         const top = BOTTOM + footerHeight - 23 - index * personHeight;
         const match = /^data:image\/(png|jpe?g);base64,([A-Za-z0-9+/]+=*)$/i.exec(person.signatureDataUrl ?? "");
         if (match) {
-          const bytes = Buffer.from(match[2]!, "base64");
+          const bytes = new Uint8Array(Buffer.from(match[2]!, "base64"));
           const image = match[1]!.toLowerCase() === "png"
             ? await document.embedPng(bytes) : await document.embedJpg(bytes);
           const scale = Math.min(100 / image.width, 18 / image.height);

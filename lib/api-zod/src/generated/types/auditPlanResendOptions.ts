@@ -6,8 +6,10 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { AuditPlanResendRole } from './auditPlanResendRole';
+import type { AuditPlanResendUser } from './auditPlanResendUser';
 
 export interface AuditPlanResendOptions {
   roles: AuditPlanResendRole[];
   subject: string;
+  users: AuditPlanResendUser[];
 }

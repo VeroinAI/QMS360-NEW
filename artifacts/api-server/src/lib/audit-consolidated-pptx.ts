@@ -3,14 +3,17 @@ import { DOMParser, XMLSerializer, type Document, type Element, type Node } from
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import type { ReportSectionData } from "./audit-consolidated-report";
 import { auditPptxMappings, mappedText, PPTX_EMPTY, PPTX_UNMAPPED } from "./audit-pptx-mapping";
-import { programmePages, programmeLines } from "./audit-programme-pptx-layout";
+import { NOT_REPRESENTED_CLOSING, NOT_REPRESENTED_OPENING } from "@workspace/field-controls";
+import { programmePages, programmeParticipationPages, type ParticipationCardLayout } from "./audit-programme-pptx-layout";
+import { scopePages, type ScopeLine } from "./audit-pptx-scope-layout";
 import { photographicPages, renderPhotographicPage } from "./audit-pptx-photo-layout";
 import { ofiPages, renderOfiPage } from "./audit-pptx-ofi-layout";
-import { summaryPages, renderSummaryPage } from "./audit-pptx-summary-layout";
+import { prepareSummaryTable, summaryPages, renderSummaryPage } from "./audit-pptx-summary-layout";
 import { carPages, renderCarPage } from "./audit-pptx-car-layout";
-import { NCR_HEADERS, prepareNcrTable } from "./audit-pptx-ncr-layout";
+import { NCR_HEADERS, prepareNcrTable, shadeNcrGrades } from "./audit-pptx-ncr-layout";
 import { designProcurementPages, renderDesignProcurementPage } from "./audit-pptx-design-procurement-layout";
 import { renderConclusionSignoff } from "./audit-pptx-conclusion-layout";
+import { conformingPages, renderConformingPage } from "./audit-pptx-conforming-layout";
 import { documentControlPages, renderDocumentControlPage } from "./audit-pptx-document-control-layout";
 import { applyProcessAuditPptxLayout, includeAuditPptxSlide, type AuditPptxReportLayout } from "./audit-pptx-report-layout";
 
@@ -27,6 +30,7 @@ const shapeId = (shape: Element) => Number(elements(shape, P, "cNvPr")[0]?.getAt
 const shape = (doc: Document, id: number) => elements(doc, P, "sp").find(s => shapeId(s) === id);
 const chunks = <T>(items: T[], size: number): T[][] => items.length
   ? Array.from({ length: Math.ceil(items.length / size) }, (_, i) => items.slice(i * size, (i + 1) * size)) : [[]];
+const PARTICIPANT_TEXT_SIZE = 1100;
 
 /** Keep run/paragraph formatting, but remove old field text so PowerPoint cannot restore it. */
 function setText(container: Element, value: string) {
@@ -90,9 +94,25 @@ function removeProgressTotal(doc: Document) {
   }
 }
 /** Explicit wrapping and pagination prevent Office-dependent fitting or clipped scope sentences. */
-function scopeBox(doc: Document, id: number, text: string) {
-  programmeBox(doc, id, text, 1100, 1250);
+function scopeBox(doc: Document, id: number, lines: ScopeLine[]) {
+  programmeBox(doc, id, lines.map(line => line.text).join("\n"), 1100, 1250);
   plainParagraphs(doc, id);
+  for (const [index, paragraph] of elements(shape(doc, id)!, A, "p").entries()) {
+    const line = lines[index];
+    for (const tag of ["rPr", "endParaRPr", "defRPr"]) {
+      for (const props of elements(paragraph, A, tag)) props.setAttribute("b", line?.bold ? "1" : "0");
+    }
+    if (line && id !== 6 && !line.bold) {
+      const props = elements(paragraph, A, "pPr")[0]!;
+      props.setAttribute("marL", "114300");
+      if (line.bullet) {
+        props.setAttribute("indent", "-114300");
+        const bullet = doc.createElementNS(A, "a:buChar");
+        bullet.setAttribute("char", "•");
+        props.replaceChild(bullet, elements(props, A, "buNone")[0]!);
+      }
+    }
+  }
 }
 function plainParagraphs(doc: Document, id: number) {
   for (const props of elements(shape(doc, id)!, A, "pPr")) {
@@ -132,6 +152,71 @@ function programmeBox(doc: Document, id: number, text: string, size: number, lin
     }
     for (const tag of ["rPr", "endParaRPr"]) for (const r of elements(p, A, tag)) r.setAttribute("sz", String(size));
   }
+}
+function setNodeVerticalRect(node: Element, y: number, height?: number) {
+  const transform = elements(node, A, "xfrm")[0]!;
+  elements(transform, A, "off")[0]!.setAttribute("y", String(y));
+  if (height !== undefined) elements(transform, A, "ext")[0]!.setAttribute("cy", String(height));
+}
+function cloneSlideNode(doc: Document, source: Element, newId: number, newName: string, beforeNode: Element): Element {
+  const cloned = source.cloneNode(true) as Element;
+  const info = elements(cloned, P, "cNvPr")[0]!;
+  info.setAttribute("id", String(newId));
+  info.setAttribute("name", newName);
+  beforeNode.parentNode!.insertBefore(cloned, beforeNode);
+  return cloned;
+}
+function renderParticipationCards(doc: Document, layouts: ParticipationCardLayout[]) {
+  const picById = (id: number) => elements(doc, P, "pic").find(pic => shapeId(pic) === id)!;
+  const closingBg = shape(doc, 34)!;
+  // Clone the warning card (shapes 34-38) immediately before Closing meeting for Opening meeting.
+  const openingBg = cloneSlideNode(doc, closingBg, 39, "Shape 39", closingBg);
+  const openingCircle = cloneSlideNode(doc, shape(doc, 35)!, 40, "Shape 40", closingBg);
+  const openingIcon = cloneSlideNode(doc, picById(36), 41, "Image 41", closingBg);
+  const openingHeading = cloneSlideNode(doc, shape(doc, 37)!, 42, "Text 42", closingBg);
+  const openingBody = cloneSlideNode(doc, shape(doc, 38)!, 43, "Text 43", closingBg);
+
+  const cardSpecs: Array<{
+    bg: Element; circle: Element; icon: Element; headingId: number; bodyId: number;
+    headingText?: string;
+  }> = [
+    { bg: shape(doc, 24)!, circle: shape(doc, 25)!, icon: picById(26), headingId: 27, bodyId: 28 },
+    { bg: shape(doc, 29)!, circle: shape(doc, 30)!, icon: picById(31), headingId: 32, bodyId: 33 },
+    { bg: openingBg, circle: openingCircle, icon: openingIcon, headingId: 42, bodyId: 43, headingText: NOT_REPRESENTED_OPENING },
+    { bg: closingBg, circle: shape(doc, 35)!, icon: picById(36), headingId: 37, bodyId: 38, headingText: NOT_REPRESENTED_CLOSING },
+  ];
+  void openingHeading;
+  void openingBody;
+
+  cardSpecs.forEach((spec, index) => {
+    const layout = layouts[index]!;
+    setNodeVerticalRect(spec.bg, layout.cardY, layout.cardHeight);
+    setNodeVerticalRect(spec.circle, layout.circleY);
+    setNodeVerticalRect(spec.icon, layout.iconY);
+    if (spec.headingText) {
+      programmeBox(doc, spec.headingId, spec.headingText, 1100, 1250, {
+        y: layout.headingY, width: 4206240, height: layout.headingHeight,
+      });
+    } else {
+      setNodeVerticalRect(shape(doc, spec.headingId)!, layout.headingY, layout.headingHeight);
+    }
+    programmeBox(doc, spec.bodyId, layout.lines.join("\n") || PPTX_EMPTY, PARTICIPANT_TEXT_SIZE, 1250, {
+      y: layout.bodyY, width: 4206240, height: layout.bodyHeight,
+    });
+  });
+}
+function programmeParticipantTextWidth(doc: Document, id: number): number {
+  const transform = elements(shape(doc, id)!, A, "xfrm")[0]!;
+  const widthEmu = Number(elements(transform, A, "ext")[0]!.getAttribute("cx"));
+  const fontSizeHundredthsPt = PARTICIPANT_TEXT_SIZE;
+  // DrawingML extents are EMUs; 12,700 EMUs equal one point. Keep a small
+  // safety margin for font-rendering differences between PowerPoint viewers.
+  return widthEmu * 100 / (12700 * fontSizeHundredthsPt) * 0.96;
+}
+function scopeTileTextWidthEm(doc: Document, id: number): number {
+  const transform = elements(shape(doc, id)!, A, "xfrm")[0]!;
+  const widthEmu = Number(elements(transform, A, "ext")[0]!.getAttribute("cx"));
+  return widthEmu * 100 / (12700 * 1100);
 }
 function setTable(table: Element, rows: string[][], start: number, capacity: number, trimUnused = false, emptyRow?: string[]) {
   const templateRows = elements(table, A, "tr").slice(start, start + capacity);
@@ -204,6 +289,15 @@ export async function renderConsolidatedAuditPptx(input: {
   const section = (key: string) => input.sections.find(s => s.key === key);
   // Stable finding identities, never display references, determine pagination.
   const photos = photographicPages(section("photographs")?.photos ?? []);
+  const scopeTemplate = parse(files["ppt/slides/slide4.xml"]!);
+  const scopeTileWidths = new Map([11, 16, 21].map(id => [id, scopeTileTextWidthEm(scopeTemplate, id)]));
+  const participationTemplate = parse(files["ppt/slides/slide5.xml"]!);
+  const participantTextWidths: readonly [number, number, number, number] = [
+    programmeParticipantTextWidth(participationTemplate, 28),
+    programmeParticipantTextWidth(participationTemplate, 33),
+    programmeParticipantTextWidth(participationTemplate, 38),
+    programmeParticipantTextWidth(participationTemplate, 38),
+  ];
   for (let slideNumber = 1; slideNumber <= 18; slideNumber++) {
     if (input.reportLayout && !includeAuditPptxSlide(input.reportLayout, slideNumber)) continue;
     if (slideNumber === 16 && input.skipPriorityActions) continue;
@@ -216,6 +310,7 @@ export async function renderConsolidatedAuditPptx(input: {
     const base = parse(sourceSlide);
     if (slideNumber === 8) removeProgressTotal(base);
     const tables = elements(base, A, "tbl");
+    if (slideNumber === 7) prepareSummaryTable(tables[0]!, setText);
     if (slideNumber === 11) prepareNcrTable(tables[0]!, setText);
     const mapping = mappings.get(slideNumber);
     const designProcurement = slideNumber === 9 ? designProcurementPages(mapping?.tables ?? [],
@@ -223,12 +318,13 @@ export async function renderConsolidatedAuditPptx(input: {
       elements(shape(base, 10)!, A, "t").map(node => node.textContent ?? "").join("")) : undefined;
     const ncr = slideNumber === 11 ? ofiPages(tables[0]!, mapping?.tables[0] ?? [],
       { labels: NCR_HEADERS, findingType: "non-conformity" }) : undefined;
-    const ofi = slideNumber === 12 ? ofiPages(tables[0]!, mapping?.tables[0] ?? []) : undefined;
+    const ofi = slideNumber === 12 ? ofiPages(tables[0]!, mapping?.tables[0] ?? [], { singleLineReference: true }) : undefined;
     const summary = slideNumber === 7 ? summaryPages(tables[0]!, mapping?.tables[0] ?? []) : undefined;
     const cars = slideNumber === 15 ? carPages(mapping?.tables[0] ?? []) : undefined;
     const control = slideNumber === 2 ? documentControlPages(section("document-control")) : undefined;
+    const conforming = slideNumber === 10 ? conformingPages(tables[0]!, mapping?.tables[0] ?? []) : undefined;
     const pages = mapping?.tables.map((rows, i) => {
-      if ([2, 7, 9, 11, 12, 15].includes(slideNumber)) return [];
+      if ([2, 7, 9, 10, 11, 12, 15].includes(slideNumber)) return [];
       const start = tableStarts[slideNumber] ?? 1;
       const capacity = elements(tables[i]!, A, "tr").length - start;
       if (capacity < 1) throw new Error("PowerPoint template has no table data rows");
@@ -248,22 +344,35 @@ export async function renderConsolidatedAuditPptx(input: {
     // The timeline is exclusively the Audit Plan activities. Recorded meetings
     // contribute to participation, not additional programme milestones.
     const activities = programmePages(activityRows);
-    const participation = [28, 33, 38].map(id => chunks(programmeLines(mapping?.shapes[id] ?? PPTX_EMPTY, 26), id === 33 ? 5 : 4));
+    const notRepresentedOpening = mappedText(section("programme")?.fields.find(f => f.label === NOT_REPRESENTED_OPENING)?.value);
+    const participation = programmeParticipationPages(
+      [
+        mapping?.shapes[28] ?? PPTX_EMPTY,
+        mapping?.shapes[33] ?? PPTX_EMPTY,
+        notRepresentedOpening,
+        mapping?.shapes[38] ?? PPTX_EMPTY,
+      ],
+      participantTextWidths,
+    );
+    const emptyParticipationPage = programmeParticipationPages(
+      [PPTX_EMPTY, PPTX_EMPTY, PPTX_EMPTY, PPTX_EMPTY],
+      participantTextWidths,
+    )[0]!;
     const themeRows = (section("findings-summary")?.tables[1]?.rows ?? [])
       .filter(row => row.some(cell => ![PPTX_EMPTY, PPTX_UNMAPPED].includes(mappedText(cell))));
     const themes = chunks(themeRows, 3);
-    const scopeText = [6, 11, 16, 21].map(id => chunks(
-      programmeLines(mapping?.shapes[id] ?? PPTX_EMPTY, id === 6 ? 78 : 21), id === 6 ? 2 : 16));
-    const count = Math.max(1, ...pages.map(p => p.length), slideNumber === 5 ? activities.length : 1,
+    const scopeText = [6, 11, 16, 21].map(id => scopePages(
+      mapping?.shapes[id] ?? PPTX_EMPTY, id === 6, scopeTileWidths.get(id) ?? 21));
+    const count = Math.max(1, ...pages.map(p => p.length), slideNumber === 5 ? Math.max(activities.length, participation.length) : 1,
       ofi?.length ?? 1,
       ncr?.length ?? 1,
       designProcurement?.length ?? 1,
       summary?.length ?? 1,
       cars?.length ?? 1,
       control?.length ?? 1,
+      conforming?.length ?? 1,
       slideNumber === 13 ? photos.length : 1, slideNumber === 7 ? themes.length : 1,
-      ...(slideNumber === 4 ? scopeText.map(pages => pages.length) : [1]),
-      ...(slideNumber === 5 ? participation.map(p => p.length) : [1]));
+      ...(slideNumber === 4 ? scopeText.map(pages => pages.length) : [1]));
     for (let page = 0; page < count; page++) {
       const doc = parse(sourceSlide);
       // Clean template instructions before inserting record data; brackets in
@@ -273,26 +382,29 @@ export async function renderConsolidatedAuditPptx(input: {
         if (/\[[^\]]*\]|Engr\. \(Name|E\.g\. Project Manager/.test(text)) setText(s, PPTX_UNMAPPED);
       }
       const slideTables = elements(doc, A, "tbl");
+      if (summary) prepareSummaryTable(slideTables[0]!, setText);
       if (ncr) prepareNcrTable(slideTables[0]!, setText);
       if (slideNumber === 8) removeProgressTotal(doc);
       for (const [id, text] of Object.entries(mapping?.shapes ?? {})) setShape(doc, Number(id), text);
       if (input.reportLayout === "process") applyProcessAuditPptxLayout(doc, slideNumber,
         mappedText(section("audit-overview")?.fields.find(field => field.label === "Audit title")?.value), setText);
       if (designProcurement) renderDesignProcurementPage(doc, designProcurement[page]!, setText);
+      else if (conforming) renderConformingPage(slideTables[0]!, conforming[page]!, setText);
       else if (summary) renderSummaryPage(slideTables[0]!, summary[page], setText);
-      else if (ncr) renderOfiPage(doc, slideTables[0]!, ncr[page]!, setText, "No non-conformities recorded.");
+      else if (ncr) {
+        renderOfiPage(doc, slideTables[0]!, ncr[page]!, setText, "No non-conformities recorded.");
+        shadeNcrGrades(slideTables[0]!);
+      }
       else if (ofi) renderOfiPage(doc, slideTables[0]!, ofi[page]!, setText);
       else if (cars) renderCarPage(slideTables[0]!, cars[page]!, setText);
       else if (!control) mapping?.tables.forEach((_, i) => setTable(slideTables[i]!, pages[i]?.[page] ?? [], tableStarts[slideNumber] ?? 1,
-        elements(slideTables[i]!, A, "tr").length - (tableStarts[slideNumber] ?? 1), [8, 10].includes(slideNumber)));
+        elements(slideTables[i]!, A, "tr").length - (tableStarts[slideNumber] ?? 1), slideNumber === 8));
       if ([11, 12].includes(slideNumber)) {
         const group = elements(slideTables[0]!, A, "tr")[1]!;
         const cells = elements(group, A, "tc");
         cells.forEach((cell, col) => setText(cell, col === 0 ? (slideNumber === 11 ? "Non-conformities" : "Opportunities for improvement") : ""));
       }
       if (slideNumber === 5) {
-        programmeBox(doc, 37, "Not represented in\nClosing meeting", 1100, 1250,
-          { y: 5010912, width: 4206240, height: 381000 });
         const markerCenters: number[] = [];
         const remove = (id: number) => { const node = shape(doc, id); node?.parentNode?.removeChild(node); };
         for (let i = 0; i < 5; i++) {
@@ -318,11 +430,10 @@ export async function renderConsolidatedAuditPptx(input: {
           elements(connector, A, "off")[0]!.setAttribute("y", String(markerCenters[0]));
           elements(connector, A, "ext")[0]!.setAttribute("cy", String(markerCenters.at(-1)! - markerCenters[0]!));
         }
-        [28, 33, 38].forEach((id, i) => programmeBox(doc, id, participation[i]?.[page]?.join("\n") ?? PPTX_EMPTY, 1100, 1250,
-          id === 38 ? { y: 5437512, width: 4206240, height: 685800 } : undefined));
+        renderParticipationCards(doc, participation[page] ?? emptyParticipationPage);
         setShape(doc, 6, String(outputSlides.length + 1));
       }
-      if (slideNumber === 4) [6, 11, 16, 21].forEach((id, i) => scopeBox(doc, id, scopeText[i]?.[page]?.join("\n") ?? ""));
+      if (slideNumber === 4) [6, 11, 16, 21].forEach((id, i) => scopeBox(doc, id, scopeText[i]?.[page] ?? []));
       if (slideNumber === 7) {
         for (let i = 0; i < 3; i++) {
           const row = themes[page]?.[i];
@@ -343,6 +454,11 @@ export async function renderConsolidatedAuditPptx(input: {
         // Remove its slide node only; its media may still be used elsewhere.
         for (const id of [5, 6, 7, 8, 9]) removeShape(doc, id);
         setShape(doc, 3, "Areas verified as conforming");
+      }
+      if (slideNumber === 18) {
+        // Drop the photographic evidence and NC/CAPA rows, then close the gap.
+        for (const id of [12, 13, 14, 15]) removeShape(doc, id);
+        for (const id of [16, 17]) elements(shape(doc, id)!, A, "off")[0]!.setAttribute("y", "3566160");
       }
       const target = page ? nextSlide++ : slideNumber;
       const targetPath = `ppt/slides/slide${target}.xml`;

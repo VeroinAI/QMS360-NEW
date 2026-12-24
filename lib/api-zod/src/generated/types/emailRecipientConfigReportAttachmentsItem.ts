@@ -17,4 +17,8 @@ export const EmailRecipientConfigReportAttachmentsItem = {
   audit_plan_pdf: 'audit_plan_pdf',
   audit_report_pdf: 'audit_report_pdf',
   audit_report_pptx: 'audit_report_pptx',
+  audit_attendance_register_docx: 'audit_attendance_register_docx',
+  audit_checklist_xlsx: 'audit_checklist_xlsx',
+  audit_additional_documents: 'audit_additional_documents',
+  audit_car_report_docx: 'audit_car_report_docx',
 } as const;

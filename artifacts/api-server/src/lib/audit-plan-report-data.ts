@@ -9,7 +9,7 @@ export type AuditPlanReportData = {
   programManager: string;
   preparedBySignature?: Uint8Array;
   programManagerSignature?: Uint8Array;
-  standards: string; language: string; sheqReference: string;
+  standards: string; language: string; objective: string; sheqReference: string;
   start: string; end: string; opening: string; closing: string;
   startRemark: string; endRemark: string; openingRemark: string; closingRemark: string;
   revision: string;
@@ -79,9 +79,10 @@ export function auditPlanReportData(plan: RecordData, meta: RecordData, schedule
     reference: mapped(meta.planNumber ?? schedule.auditNumber), auditNumber: number, preparedDate: instantDate(plan.createdAt),
     lead: name(meta.leadAuditorId ?? plan.teamMemberIds?.[0]), team: names(plan.teamMemberIds, userNames),
     programManager: name(creatorId),
-    auditee: meta.auditeeRoleIds?.length ? names(meta.auditeeRoleIds, roleNames) : name(meta.auditeeId ?? meta.processOwnerIds?.[0]),
+    auditee: meta.auditeeUserIds !== undefined ? names(meta.auditeeUserIds, userNames)
+      : meta.auditeeRoleIds?.length ? names(meta.auditeeRoleIds, roleNames) : name(meta.auditeeId ?? meta.processOwnerIds?.[0]),
     scope: mapped(meta.qaqcScope ?? plan.scope), types: Array.isArray(types) && types.length ? types.join(", ") : mapped(plan.criteria),
-    standards: mapped(schedule.qaqcClauses), language: mapped(meta.auditLanguage),
+    standards: mapped(schedule.qaqcClauses), language: mapped(meta.auditLanguage), objective: mapped(meta.auditObjective),
     sheqReference: mapped(meta.qaqcReference || schedule.qaqcReference),
     start: date(meta.startDateTime ?? plan.auditDate ?? schedule.plannedStartDate),
     end: date(meta.endDateTime ?? schedule.plannedEndDate),
@@ -103,7 +104,10 @@ export function auditPlanReportData(plan: RecordData, meta: RecordData, schedule
     ],
     activities: datedActivities<RecordData>(activityRows, meta.activityDateTime).map((row: RecordData) => {
       const start = date(row.plannedStartDateTime, true), end = date(row.plannedEndDateTime, true);
-      return { section: mapped(activityLabels.get(row.section) || row.section), remarks: mapped(row.remarks), auditee: names(row.roleIds, roleNames),
+      const activityAuditeeIds = Array.isArray(row.auditeeIds) && row.auditeeIds.length
+        ? [...new Set(row.auditeeIds)]
+        : row.auditeeId ? [row.auditeeId] : [];
+      return { section: mapped(activityLabels.get(row.section) || row.section), remarks: mapped(row.remarks), auditee: names(activityAuditeeIds, userNames),
         plannedStart: start, plannedEnd: end, legacyDateTimeDerived: row.legacyDateTimeDerived,
         dateTime: `Planned Start: ${start}\nPlanned End: ${end}${row.legacyDateTimeDerived ? "\nDerived from saved legacy date/time" : ""}` };
     }),

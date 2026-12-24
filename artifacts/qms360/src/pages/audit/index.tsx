@@ -2,13 +2,17 @@ import { AuditReports } from "./audit-reports";
 import { formatDate, formatDateTime } from '@workspace/spreadsheet-dates';
 import { confirmedWorkflowMutation, workflowConfirmationMessage } from "@/lib/workflow-confirmation";
 import { responseFieldLabels } from "@/lib/response-field-labels";
-import { newPlanActivity, selectPlanActivity } from "@/lib/audit-plan-activities";
-import { activityRoleDefaults, activityAuditeeDefaults, activityAuditeeIds, withActivityAuditees } from "@/lib/audit-activity-defaults";
+import { activitiesForAuditTypes, defaultPlanActivities, newPlanActivity, pruneActivityAuditees, selectPlanActivity } from "@/lib/audit-plan-activities";
+import { activityAuditeeIds, withActivityAuditees } from "@/lib/audit-activity-defaults";
 import { ActivityMultiSelect } from "./activity-role-fields";
 import { auditTeamLeadLabel } from "./team-lead-label";
+import { auditUserLabel } from "./audit-user-label";
 import { ScheduleActivityButton } from "./schedule-activity";
 import { AuditOverviewReferences } from "./overview-references";
-import { getAuditPlanDateRange, hasAuditActivityAuditeeSelection, meetingDateError } from "@workspace/field-controls";
+import {
+  duplicateAuditPlanActivitySections, getAuditPlanDateRange,
+  hasAuditActivityAuditeeSelection, isRepeatableAuditPlanActivity, meetingDateError,
+} from "@workspace/field-controls";
 import { appendChecklistEvidence, uploadChecklistEvidence, type PendingChecklistEvidence } from "./checklist-evidence-uploads";
 import { CarRegister, CarResponseDialog, CarReviewDialog } from "./car-register";
 import { CarApprovalDetails } from "./car-approval-details";
@@ -22,7 +26,7 @@ import { buildExecutionRow, EMPTY_EXECUTION_FILTERS, filterExecutionRows, hasMis
 import { ExecutionRegisterFilters, ExecutionRegisterTable, useExecutionRegister } from "./execution-register-view";
 import { PlanRegisterFilters, PlanRegisterTable, usePlanRegister } from "./plan-register-view";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, Redirect, Route, Switch, useLocation, useParams, useSearch } from "wouter";
+import { Link, Redirect, Route, Switch, useLocation, useParams } from "wouter";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   useGetAuditPlanNumberPreview,
@@ -34,7 +38,6 @@ import {
   useCreateAuditChecklistItem,
   useEditAuditChecklistItem,
   useDeleteAuditChecklistItem,
-  useImportAuditChecklistItems,
   useCreateAuditPlan,
   useCreateAuditSchedule,
   useDeleteAuditPlan,
@@ -64,6 +67,7 @@ import {
   listAuditProgrammes,
   listPlatformProjects,
   useListAuditEvidence,
+  getListAuditEvidenceQueryKey,
   useListAuditPlanNotificationRoles,
   useListAuditPlans,
   useListAuditMyActions,
@@ -72,6 +76,7 @@ import {
   useCreateAuditProgramme,
   useSubmitAuditProgramme,
   useReviewAuditProgramme,
+  useWithdrawAuditProgramme,
   useListAudits,
   useListCorrectiveActionReports,
   useListPlatformProjects,
@@ -105,8 +110,8 @@ import { eligiblePlanAudits, loadPlanOptionPages } from "./plan-schedule-options
 import { refreshAuditScheduleQueries } from "./schedule-query-refresh";
 import { ScheduleRegisterFilters, ScheduleRegisterTable, useScheduleRegister } from "./schedule-register-view";
 import { EMPTY_FILTERS, filterSchedules, paginate, type RegisterFilters } from "./schedule-register";
-import { submissionMemoContent, submissionMemoDefaults, type ProgrammeSubmission } from "./submission-memo-defaults";
-import { auditTeamWithoutLead } from "./audit-plan-team";
+import { submissionDefaultMemo, submissionMemoContent, submissionMemoDefaults, type ProgrammeSubmission } from "./submission-memo-defaults";
+import { auditTeamWithoutLead, withoutAuditTeam } from "./audit-plan-team";
 import { useParticipantConnectivity } from "./use-participant-connectivity";
 import { eligibleParticipantOptions } from "./participant-options";
 import { useParticipantNames } from "./use-participant-names";
@@ -115,7 +120,7 @@ import { parseSpreadsheetDate } from "@workspace/spreadsheet-dates";
 import { importDateOptions } from "@/lib/import-date-options";
 import { auditPlanDateErrors, datedActivities, plannedDate, checklistDeletionBlockReason } from "@workspace/field-controls";
 import {
-  AlertTriangle, ArrowLeft, CalendarDays, CheckCircle2, ChevronDown, ClipboardCheck,
+  AlertTriangle, ArrowLeft, CalendarDays, CalendarPlus, CheckCircle2, ChevronDown, ClipboardCheck,
   Download, Eye, FileText, FolderOpen, Pencil, Plus, Search, Send, ShieldCheck,
   Check, Info, Trash2, Upload, XCircle,
 } from "lucide-react";
@@ -126,7 +131,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Checkbox } from "@/components/ui/checkbox";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -141,12 +146,13 @@ import { meetingAttendeeLabel } from "@/lib/meeting-attendees";
 import { NotRepresentedClosingAttendees } from "./not-represented-closing-attendees";
 import { AdditionalDocumentSections } from "./additional-document-sections";
 import { AuditAttachments } from "./audit-attachments";
-import { MarkCompleteButton, ReportButton } from "./audit-complete";
+import { AttendanceRegisterButton, MarkCompleteButton, ReportButton } from "./audit-complete";
 import { AuditReportDetailsEditor } from "./audit-report-details";
 import { AuditReportPage } from "./audit-report-view";
 import * as XLSX from "xlsx";
 import { downloadScheduleWorkbook, resolveScheduleProject, scheduleCategoryLinkError, scheduleFieldForHeader } from "./schedule-workbook";
-import { checklistFindings, downloadChecklistWorkbook, parseChecklistWorkbook } from "./checklist-workbook";
+import { checklistFindings, findingConflictsWithAnswer, findingsForAnswer } from "./checklist-workbook";
+import { ChecklistGroupTabs, ChecklistYesNoNaSelect, ImportChecklistDialog, YES_NO_NA_OPTIONS, type MasterChecklistItem } from "./checklist-master-import";
 import { AuditPlanDownload } from "./audit-plan-download";
 import { FindingsGrid } from "./finding-items";
 import { useLov, withLegacyOption } from "@/lib/use-lov";
@@ -171,6 +177,31 @@ const PAGE_SIZE = 10;
 const date = (value?: string | null) => value ? formatDate(value) : "—";
 const errorText = (error: unknown) => error instanceof Error ? error.message : "Something went wrong.";
 type ProgrammeRange = { fromDate: string; toDate: string };
+function scheduleDateErrors(form: Pick<AuditSchedule, "plannedStartDate" | "plannedEndDate">, parentRange?: ProgrammeRange) {
+  const dateOnly = (value: string) => {
+    const day = value.slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return "";
+    const parsed = new Date(`${day}T00:00:00.000Z`);
+    return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === day ? day : "";
+  };
+  const from = dateOnly(form.plannedStartDate ?? "");
+  const to = dateOnly(form.plannedEndDate ?? "");
+  const parentFrom = parentRange?.fromDate.slice(0, 10);
+  const parentTo = parentRange?.toDate.slice(0, 10);
+  const errors: Record<string, string> = {};
+  if (from && to && to < from) errors.plannedEndDate = "To Date must be on or after From Date.";
+  if (parentFrom && from && from < parentFrom) {
+    errors.plannedStartDate = `From Date must be on or after ${formatDate(parentFrom)}.`;
+  } else if (parentTo && from && from > parentTo) {
+    errors.plannedStartDate = `From Date must be on or before ${formatDate(parentTo)}.`;
+  }
+  if (parentFrom && to && to < parentFrom) {
+    errors.plannedEndDate = `To Date must be on or after ${formatDate(parentFrom)}.`;
+  } else if (parentTo && to && to > parentTo) {
+    errors.plannedEndDate = `To Date must be on or before ${formatDate(parentTo)}.`;
+  }
+  return errors;
+}
 const PROCESS_AUDIT_TYPE = "Quality Internal Process Audit";
 const PRODUCT_AUDIT_TYPE = "Quality Internal Product Audit";
 type ProgrammeSignatory = {
@@ -628,12 +659,26 @@ function MyActions() {
 function Dashboard() {
   const query = useGetAuditDashboard();
   const metrics = (query.data?.metrics ?? {}) as Record<string, unknown>;
-  const number = (keys: string[]) => Number(keys.map(k => metrics[k]).find(v => v !== undefined) ?? 0);
-  const open = number(["openAudits", "open"]);
-  const closed = number(["closedAudits", "closed"]);
+  const auditsMetric = (metrics.audits ?? {}) as Record<string, unknown>;
+  const number = (keys: string[], fallback?: unknown) => Number([...keys.map(k => metrics[k]), fallback].find(v => v !== undefined && v !== null) ?? 0);
+  const open = number(["openAudits", "open"], auditsMetric.open);
+  const closed = number(["closedAudits", "closed"], auditsMetric.closed);
   const findings = ["Conformity", "Observation", "Minor NC", "Major NC"].map(k => ({ name: k, value: Number((metrics.findingsByClassification as Record<string, number> | undefined)?.[k] ?? metrics[k] ?? 0) }));
-  const cars = ["Open", "Submitted", "Accepted", "Rejected", "Closed"].map(k => ({ name: k, value: Number((metrics.carsByStatus as Record<string, number> | undefined)?.[k] ?? 0) }));
-  const overdue = (metrics.overdueCars as Array<Record<string, unknown>> | undefined) ?? [];
+  const carMap = (metrics.carsByStatus ?? metrics.carStatus ?? {}) as Record<string, number>;
+  const carStatusValue = (label: string) => {
+    const exact = carMap[label] ?? carMap[label.toLowerCase()];
+    if (exact !== undefined) return Number(exact);
+    const match = Object.entries(carMap).find(([key]) => key.toLowerCase() === label.toLowerCase());
+    return Number(match?.[1] ?? 0);
+  };
+  const cars = ["Open", "Submitted", "Accepted", "Rejected", "Closed"].map(k => ({ name: k, value: carStatusValue(k) }));
+  const totalCars = cars.reduce((sum, item) => sum + item.value, 0);
+  const overdue = Array.isArray(metrics.overdueCarItems)
+    ? (metrics.overdueCarItems as Array<Record<string, unknown>>)
+    : Array.isArray(metrics.overdueCars)
+      ? (metrics.overdueCars as Array<Record<string, unknown>>)
+      : [];
+  const overdueCount = overdue.length || number(["overdueCarsCount", "overdueCars"]);
   const escalations = useGetAuditEscalations({ page: 1, limit: 20 });
   const openEscalations = (escalations.data?.items ?? []).filter((e) => e.status === "open");
   if (query.isLoading || query.error) return <State loading={query.isLoading} error={query.error} empty={false}/>;
@@ -641,11 +686,11 @@ function Dashboard() {
     <PageHeader title="Audit dashboard" description={`Live operational view · refreshed ${date(query.data?.generatedAt)}`}/>
     <div className="grid gap-4 md:grid-cols-4">
       <Metric label="Open audits" value={open} icon={<ClipboardCheck/>}/><Metric label="Closed audits" value={closed} icon={<CheckCircle2/>}/>
-      <Metric label="Open CARs" value={cars.find(c => c.name === "Open")?.value ?? 0} icon={<AlertTriangle/>}/><Metric label="Overdue CARs" value={overdue.length || number(["overdueCarsCount"])} icon={<CalendarDays/>}/>
+      <Metric label="Open CARs" value={cars.find(c => c.name === "Open")?.value ?? 0} icon={<AlertTriangle/>}/><Metric label="Overdue CARs" value={overdueCount} icon={<CalendarDays/>}/>
     </div>
     <div className="grid gap-6 lg:grid-cols-2">
       <Card><CardHeader><CardTitle>Findings by classification</CardTitle><CardDescription>Current classification mix</CardDescription></CardHeader><CardContent className="space-y-4">{findings.map((item, index) => <div key={item.name}><div className="mb-1 flex justify-between text-sm"><span>{item.name}</span><b>{item.value}</b></div><Progress value={findings.reduce((a,b)=>a+b.value,0) ? item.value / findings.reduce((a,b)=>a+b.value,0) * 100 : 0} className={index === 3 ? "[&>div]:bg-destructive" : ""}/></div>)}</CardContent></Card>
-      <Card><CardHeader><CardTitle>CAR status pipeline</CardTitle><CardDescription>Progress from open to verified closure</CardDescription></CardHeader><CardContent className="space-y-4">{cars.map(item => <div key={item.name}><div className="mb-1 flex justify-between text-sm"><span>{item.name}</span><b>{item.value}</b></div><Progress value={Math.min(100, item.value * 10)}/></div>)}</CardContent></Card>
+      <Card><CardHeader><CardTitle>CAR status pipeline</CardTitle><CardDescription>Progress from open to verified closure</CardDescription></CardHeader><CardContent className="space-y-4">{cars.map(item => <div key={item.name}><div className="mb-1 flex justify-between text-sm"><span>{item.name}</span><b>{item.value}</b></div><Progress value={totalCars ? item.value / totalCars * 100 : 0}/></div>)}</CardContent></Card>
     </div>
     <Card className={overdue.length ? "border-destructive" : ""}><CardHeader><CardTitle className="flex items-center gap-2"><AlertTriangle className="size-5"/>Overdue CAR alerts</CardTitle></CardHeader><CardContent>{overdue.length ? <div className="space-y-2">{overdue.map((item, i) => <div key={String(item.id ?? i)} className="flex justify-between rounded-md bg-muted p-3 text-sm"><span>{String(item.responsibleDepartment ?? item.title ?? `CAR ${i + 1}`)}</span><Badge variant="destructive">{date(item.dueDate as string)}</Badge></div>)}</div> : <p className="text-sm text-muted-foreground">No overdue CARs.</p>}</CardContent></Card>
     <Card><CardHeader><CardTitle>Open escalations</CardTitle><CardDescription>Records that breached an escalation rule</CardDescription></CardHeader><CardContent>{openEscalations.length ? <div className="space-y-2">{openEscalations.map((e) => <div key={e.id} className="flex justify-between rounded-md bg-muted p-3 text-sm"><span className="capitalize">{e.recordType.replaceAll("_", " ")}</span><Badge variant="destructive">{e.level} · due {date(e.dueAt)}</Badge></div>)}</div> : <p className="text-sm text-muted-foreground">No open escalations.</p>}</CardContent></Card>
@@ -675,9 +720,6 @@ export function ScheduleForm({ initial, onClose, parentId, parentRange }: { init
   const create = useCreateAuditSchedule(); const update = useUpdateAuditSchedule();
   const auditTypes = useLov("audit_types");
   const auditCategories = useLov("audit_categories");
-  const processOwners = useListAuditProcessProductOwners();
-  const processOwnerOptions = [...new Set((processOwners.data ?? []).map(user => user.fullName))]
-    .map(name => ({ value: name, label: name }));
   const departments = useLov("departments");
   const projects = useListPlatformProjects({ page: 1, limit: 200 });
   const projectRows = projects.data?.items ?? [];
@@ -698,6 +740,28 @@ export function ScheduleForm({ initial, onClose, parentId, parentRange }: { init
   const selectedProjectId = form.projectIds?.[0]
     ?? projectRows.find(project => project.name === form.departmentProject)?.id
     ?? "";
+  const ownerScopeKey = isProcessAudit
+    ? (form.departmentProject?.trim() ? `department:${form.departmentProject.trim()}` : "")
+    : (selectedProjectId ? `project:${selectedProjectId}` : "");
+  const processOwners = useQuery<Array<{ id: string; fullName: string; email?: string | null; designation?: string | null }>>({
+    queryKey: ["/api/audit/process-product-owners", ownerScopeKey],
+    queryFn: () => {
+      const params = new URLSearchParams();
+      if (isProcessAudit && form.departmentProject?.trim()) params.set("department", form.departmentProject.trim());
+      else if (!isProcessAudit && selectedProjectId) params.set("projectId", selectedProjectId);
+      return customFetch(`/api/audit/process-product-owners?${params.toString()}`, { method: "GET" });
+    },
+    enabled: Boolean(ownerScopeKey),
+  });
+  const processOwnerOptions = [...new Map((processOwners.data ?? []).map(user => [user.fullName, user])).values()]
+    .map(user => ({ value: user.fullName, label: auditUserLabel(user.fullName, user.email) }));
+  useEffect(() => {
+    if (!ownerScopeKey || !processOwners.data || !form.processProductOwner) return;
+    if (initial?.processProductOwner && form.processProductOwner === initial.processProductOwner) return;
+    if (!processOwners.data.some(user => user.fullName === form.processProductOwner)) {
+      setForm(current => ({ ...current, processProductOwner: "" }));
+    }
+  }, [ownerScopeKey, processOwners.data, form.processProductOwner, initial?.processProductOwner]);
   useEffect(() => {
     if (isProcessAudit || !projectRows.length) return;
     const selected = form.projectIds?.[0]
@@ -763,9 +827,7 @@ export function ScheduleForm({ initial, onClose, parentId, parentRange }: { init
     if (!form.processProductOwner?.trim()) missing.processProductOwner = "Process / Product Owner is required.";
     if (!form.plannedStartDate) missing.plannedStartDate = "From Date is required.";
     if (!form.plannedEndDate) missing.plannedEndDate = "To Date is required.";
-    if (!missing.plannedStartDate && !missing.plannedEndDate && form.plannedEndDate.slice(0, 10) < form.plannedStartDate.slice(0, 10)) missing.plannedEndDate = "To Date must be on or after From Date.";
-    if (parentRange && form.plannedStartDate && form.plannedStartDate.slice(0, 10) < parentRange.fromDate) missing.plannedStartDate = `From Date must be on or after ${parentRange.fromDate}.`;
-    if (parentRange && form.plannedEndDate && form.plannedEndDate.slice(0, 10) > parentRange.toDate) missing.plannedEndDate = `To Date must be on or before ${parentRange.toDate}.`;
+    Object.assign(missing, scheduleDateErrors(form, parentRange));
     const alwaysOptional = new Set(["activityRoleAssignments", "location", "l1Name", "l1ReviewStatus", "l1ReviewComments", "l1Attachments", "l2Name", "l2ReviewStatus", "l2ReviewComments", "l2Attachments", "memoDescription", "memoCirculation"]);
     for (const key of fc.mandatoryFieldKeys()) {
       if (alwaysOptional.has(key)) continue;
@@ -811,12 +873,18 @@ export function ScheduleForm({ initial, onClose, parentId, parentRange }: { init
     }
   };
   const field = (key: keyof AuditSchedule, value: unknown) => {
-    setForm(v => ({ ...v, [key]: value }));
+    const nextForm = { ...form, [key]: value } as AuditSchedule;
+    setForm(nextForm);
     setErrors(current => {
+      if (key === "plannedStartDate" || key === "plannedEndDate") {
+        const next = { ...current };
+        delete next.plannedStartDate;
+        delete next.plannedEndDate;
+        return { ...next, ...scheduleDateErrors(nextForm, parentRange) };
+      }
       const related = key === "l1ReviewStatus" ? "l1ReviewComments" : key === "l2ReviewStatus" ? "l2ReviewComments" : undefined;
       if (!current[key] && (!related || !current[related])) return current;
       const next = { ...current }; delete next[key]; if (related) delete next[related];
-      if (key === "plannedStartDate" || key === "plannedEndDate") { delete next.plannedStartDate; delete next.plannedEndDate; }
       return next;
     });
   };
@@ -850,7 +918,7 @@ export function ScheduleForm({ initial, onClose, parentId, parentRange }: { init
     </div>
     <div id="schedule-location"><Label>4. Location</Label><Input value={form.location ?? ""} disabled={ro("location")} onChange={e => field("location", e.target.value)} placeholder="Optional"/></div>
     <div id="schedule-title"><Label>5. Audit Title *</Label><Input aria-invalid={!!errors.title} className={invalid("title")} value={form.title} disabled={ro("title")} onChange={e => field("title", e.target.value)}/>{error("title")}</div>
-    <div id="schedule-processProductOwner"><Label>6. Process / Product Owner *</Label><Select value={form.processProductOwner ?? ""} disabled={processOwners.isLoading || !!processOwners.error || ro("processProductOwner")} onValueChange={v => field("processProductOwner", v)}><SelectTrigger aria-invalid={!!errors.processProductOwner} className={invalid("processProductOwner")}><SelectValue placeholder="Select owner"/></SelectTrigger><SelectContent>{withLegacyOption(processOwnerOptions, initial?.processProductOwner === form.processProductOwner ? form.processProductOwner : "").map(x => <SelectItem key={x.value} value={x.value}>{x.label}</SelectItem>)}</SelectContent></Select>{error("processProductOwner")}{processOwners.error && <p className="mt-1 text-xs text-destructive">Unable to load eligible owners. <button type="button" className="underline" onClick={() => processOwners.refetch()}>Retry</button></p>}{!processOwners.isLoading && !processOwners.error && !processOwnerOptions.length && <p className="mt-1 text-xs text-muted-foreground">Assign an active Audit user the Product / Process Owner authorization to select an owner.</p>}</div>
+    <div id="schedule-processProductOwner"><Label>6. Process / Product Owner *</Label><Select value={form.processProductOwner ?? ""} disabled={!ownerScopeKey || processOwners.isLoading || !!processOwners.error || ro("processProductOwner")} onValueChange={v => field("processProductOwner", v)}><SelectTrigger aria-invalid={!!errors.processProductOwner} className={invalid("processProductOwner")}><SelectValue placeholder={!ownerScopeKey ? (isProcessAudit ? "Select a department first" : "Select a project first") : "Select owner"}/></SelectTrigger><SelectContent>{withLegacyOption(processOwnerOptions, initial?.processProductOwner === form.processProductOwner ? form.processProductOwner : "").map(x => <SelectItem key={x.value} value={x.value}>{x.label}</SelectItem>)}</SelectContent></Select>{error("processProductOwner")}{processOwners.error && <p className="mt-1 text-xs text-destructive">Unable to load eligible owners. <button type="button" className="underline" onClick={() => processOwners.refetch()}>Retry</button></p>}{ownerScopeKey && !processOwners.isLoading && !processOwners.error && !processOwnerOptions.length && <p className="mt-1 text-xs text-muted-foreground">No active Audit user with Product / Process Owner authorization is linked to this {isProcessAudit ? "department" : "project"} or organization-wide.</p>}</div>
      <div className="grid grid-cols-2 gap-3"><div id="schedule-plannedStartDate"><Label>7. From Date *</Label><Input aria-invalid={!!errors.plannedStartDate} className={invalid("plannedStartDate")} type="date" min={parentRange?.fromDate} max={parentRange?.toDate} value={form.plannedStartDate.slice(0,10)} disabled={ro("plannedStartDate")} onChange={e => field("plannedStartDate", e.target.value)}/>{error("plannedStartDate")}</div><div id="schedule-plannedEndDate"><Label>To Date *</Label><Input aria-invalid={!!errors.plannedEndDate} className={invalid("plannedEndDate")} type="date" min={parentRange?.fromDate} max={parentRange?.toDate} value={form.plannedEndDate.slice(0,10)} disabled={ro("plannedEndDate")} onChange={e => field("plannedEndDate", e.target.value)}/>{error("plannedEndDate")}</div></div>
     <div><Label>8. QA/QC Reference *</Label><Input readOnly value={form.qaqcReference ?? ""} placeholder="Assigned when Audit Schedule is submitted"/></div>
     <div><Label>9. Audit Number / Site Visit No. *</Label><Input readOnly value={form.auditNumber ?? ""} placeholder="Assigned when this audit is saved"/></div>
@@ -859,6 +927,13 @@ export function ScheduleForm({ initial, onClose, parentId, parentRange }: { init
     <div><Label>12. Remarks{req("remarks") ? " *" : ""}</Label><Textarea value={form.remarks ?? ""} disabled={ro("remarks")} onChange={e => field("remarks", e.target.value)}/></div>
     <DialogFooter><Button variant="outline" onClick={onClose}>Cancel</Button><Button onClick={() => void save()} disabled={create.isPending || update.isPending}>Save audit</Button></DialogFooter>
   </div>;
+}
+
+function PostApprovalAdditionBadge({ schedule }: { schedule: AuditSchedule }) {
+  if (!schedule.postApprovalAddition) return null;
+  return <Badge variant="outline" className="w-fit max-w-full gap-1 whitespace-normal border-amber-400/70 bg-amber-400/10 text-foreground">
+    <CalendarPlus className="size-3.5 shrink-0" aria-hidden="true"/>Added after schedule approval
+  </Badge>;
 }
 
 function ScheduleGantt({ items, onDisplay, onEdit, onNewPlan, planCreationDisabled }: {
@@ -918,6 +993,7 @@ function ScheduleGantt({ items, onDisplay, onEdit, onNewPlan, planCreationDisabl
               <div key={item.id} className="group flex min-h-24 transition-colors hover:bg-muted/30">
                 <div className="flex shrink-0 flex-col justify-center border-r p-3" style={{ width: fixedColumns[0].width }}>
                   <span className="font-medium">{item.auditCategory || "—"}</span>
+                  {item.postApprovalAddition && <div className="mt-1"><PostApprovalAdditionBadge schedule={item}/></div>}
                   {item.feasibilityDecision && <div className="mt-1"><FeasibilityBadge decision={item.feasibilityDecision}/></div>}
                   <div className="mt-2 flex flex-wrap gap-1">
                     <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => onDisplay(item)}>Display</Button>
@@ -1041,10 +1117,13 @@ function ProgrammeSubmitDialog({ item, onClose, onSubmitted }: {
     const headings = submissionMemoDefaults(memoDefaults.data, item);
     setFrom(headings.from);
     setTo(headings.to);
+    const defaultMemo = submissionDefaultMemo(memoDefaults.data);
+    if (defaultMemo) setMailBody(defaultMemo);
     setDefaultsLoaded(true);
   }, [memoDefaults.data, defaultsLoaded, item]);
   const [subject, setSubject] = useState(initialContent.subject);
   const [mailBody, setMailBody] = useState(initialContent.mailBody);
+  const defaultMemo = memoDefaults.data ? submissionDefaultMemo(memoDefaults.data) : "";
   const submitMutation = useSubmitAuditProgramme();
   const submit = confirmedWorkflowMutation(submitMutation, () => ({
     action: item.workflowState === "Sent Back" ? "resubmit" : "submit",
@@ -1076,7 +1155,14 @@ function ProgrammeSubmitDialog({ item, onClose, onSubmitted }: {
         <div className="grid gap-2"><Label htmlFor="schedule-submission-from">From</Label><Input id="schedule-submission-from" value={from} readOnly placeholder="Memo From heading" maxLength={500} disabled={!defaultsLoaded} className="bg-muted/40"/></div>
         <div className="grid gap-2"><Label htmlFor="schedule-submission-to">To</Label><Input id="schedule-submission-to" value={to} readOnly placeholder="Memo To heading" maxLength={500} disabled={!defaultsLoaded} className="bg-muted/40"/></div>
         <div className="grid gap-2"><Label htmlFor="schedule-submission-subject">Subject</Label><Input id="schedule-submission-subject" value={subject} onChange={event => setSubject(event.target.value)} maxLength={200}/></div>
-        <div className="grid gap-2"><Label htmlFor="schedule-submission-body">Memo</Label><Textarea id="schedule-submission-body" value={mailBody} onChange={event => setMailBody(event.target.value)} rows={6} maxLength={10000}/></div>
+        <div className="grid gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Label htmlFor="schedule-submission-body">Memo</Label>
+            <Button type="button" variant="outline" size="sm" onClick={() => setMailBody(defaultMemo)} disabled={!defaultsLoaded || !defaultMemo || mailBody === defaultMemo}>Use default memo</Button>
+          </div>
+          <Textarea id="schedule-submission-body" value={mailBody} onChange={event => setMailBody(event.target.value)} rows={6} maxLength={10000} disabled={!defaultsLoaded}/>
+          {defaultsLoaded && !defaultMemo && <p className="text-xs text-muted-foreground">No default memo is set. An administrator can add one in Quality Audit Settings → Audit memo.</p>}
+        </div>
       </div>
       <DialogFooter><Button variant="outline" onClick={onClose}>Cancel</Button><Button onClick={submitProgramme} disabled={!defaultsLoaded || submit.isPending || !subject.trim() || !mailBody.trim()}>{confirmation.confirmLabel}</Button></DialogFooter>
     </DialogContent>
@@ -1084,7 +1170,7 @@ function ProgrammeSubmitDialog({ item, onClose, onSubmitted }: {
 }
 
 function ProgrammeSendBackDialog({ item, onClose, onSentBack }: {
-  item: { id: string; title: string };
+  item: Pick<AuditProgramme, "id" | "title" | "submissionToken">;
   onClose: () => void;
   onSentBack: (updated: AuditProgramme) => void;
 }) {
@@ -1093,7 +1179,7 @@ function ProgrammeSendBackDialog({ item, onClose, onSentBack }: {
   const { toast } = useToast();
   const sendBack = () => {
     if (!comments.trim()) return;
-    review.mutate({ id: item.id, data: { decision: "send_back", comments: comments.trim() } }, {
+    review.mutate({ id: item.id, data: { decision: "send_back", comments: comments.trim(), submissionToken: item.submissionToken ?? undefined } }, {
       onSuccess: updated => { onSentBack(updated); onClose(); },
       onError: e => toast({ title: "Unable to send back schedule", description: errorText(e), variant: "destructive" }),
     });
@@ -1113,6 +1199,44 @@ function ProgrammeSendBackDialog({ item, onClose, onSentBack }: {
   </Dialog>;
 }
 
+function ProgrammeWithdrawButton({ item, onWithdrawn }: { item: AuditProgramme; onWithdrawn: (updated: AuditProgramme) => void }) {
+  const [submissionToken, setSubmissionToken] = useState<string | null>(null);
+  const withdraw = useWithdrawAuditProgramme();
+  const { toast } = useToast();
+  const qc = useQueryClient();
+  if (!item.canWithdraw || !item.submissionToken) return null;
+  const confirm = () => {
+    if (!submissionToken) return;
+    withdraw.mutate({ id: item.id, data: { submissionToken } }, {
+      onSuccess: updated => {
+        setSubmissionToken(null);
+        void qc.invalidateQueries({ queryKey: [`/api/audit/programmes/${item.id}/activity`] });
+        onWithdrawn(updated);
+      },
+      onError: error => {
+        setSubmissionToken(null);
+        void refreshAuditScheduleQueries(qc, item.id);
+        toast({ title: "Unable to withdraw schedule", description: errorText(error), variant: "destructive" });
+      },
+    });
+  };
+  return <>
+    <Button variant="outline" size="sm" onClick={() => setSubmissionToken(item.submissionToken ?? null)}>Withdraw</Button>
+    <Dialog open={!!submissionToken} onOpenChange={open => { if (!open && !withdraw.isPending) setSubmissionToken(null); }}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Withdraw audit schedule?</DialogTitle>
+          <DialogDescription>“{item.title}” will return to its status before submission. Any approvals from this submission will remain in the audit log but will not carry over when you submit again.</DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="outline" disabled={withdraw.isPending} onClick={() => setSubmissionToken(null)}>Cancel</Button>
+          <Button disabled={withdraw.isPending} onClick={confirm}>{withdraw.isPending ? "Withdrawing…" : "Withdraw schedule"}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  </>;
+}
+
 function ProgrammeDetailsDialog({ item, onClose }: { item: AuditProgramme; onClose: () => void }) {
   return <Dialog open onOpenChange={isOpen => !isOpen && onClose()}>
     <DialogContent className="max-w-lg">
@@ -1127,7 +1251,9 @@ function ProgrammeDetailsDialog({ item, onClose }: { item: AuditProgramme; onClo
         <div className="sm:col-span-2">
           <dt className="text-sm text-muted-foreground">Audit Team Leads</dt>
           <dd className="mt-1">{item.teamLeadNames.length
-            ? <ul className="list-inside list-disc space-y-1">{item.teamLeadNames.map((name, index) => <li key={`${index}-${name}`}>{name}</li>)}</ul>
+            ? <ul className="list-inside list-disc space-y-1">{(item.teamLeadUsers?.length
+              ? item.teamLeadUsers.map(user => auditUserLabel(user.fullName, user.email))
+              : item.teamLeadNames).map((name, index) => <li key={`${index}-${name}`}>{name}</li>)}</ul>
             : <span className="text-muted-foreground">Not recorded for this older schedule</span>}</dd>
         </div>
       </dl>
@@ -1144,9 +1270,13 @@ function ProgrammeTeamLeadsDialog({ item, onClose, onSaved }: {
   const update = useUpdateAuditProgrammeTeamLeads();
   const { toast } = useToast();
   const available = leads.data ?? [];
-  const selectedUsers = selected.map(id => ({
-    id, name: available.find(user => user.id === id)?.fullName ?? item.teamLeadNames[item.teamLeadIds.indexOf(id)] ?? `User unavailable (${id.slice(0, 8)})`,
-  }));
+  const selectedUsers = selected.map(id => {
+    const person = available.find(user => user.id === id) ?? item.teamLeadUsers?.find(user => user.id === id);
+    return {
+      id, name: person ? auditUserLabel(person.fullName, person.email)
+        : item.teamLeadNames[item.teamLeadIds.indexOf(id)] ?? `User unavailable (${id.slice(0, 8)})`,
+    };
+  });
   const save = () => {
     if (!selected.length) return;
     if (selected.some(id => !item.teamLeadIds.includes(id) && !available.some(user => user.id === id))) return;
@@ -1163,7 +1293,7 @@ function ProgrammeTeamLeadsDialog({ item, onClose, onSaved }: {
           <ul className="mt-2 space-y-2">{selectedUsers.map(user => <li key={user.id} className="flex items-center justify-between gap-3 rounded-md border px-3 py-2 text-sm"><span>{user.name}</span><Button size="sm" variant="ghost" aria-label={`Remove ${user.name}`} disabled={selected.length <= 1 || update.isPending} onClick={() => setSelected(current => current.filter(id => id !== user.id))}><Trash2 className="size-4"/></Button></li>)}</ul>
         </div>
         <div><Label>Add Audit Team Lead</Label>
-          {leads.isLoading ? <p className="mt-2 text-sm text-muted-foreground">Loading eligible leads…</p> : leads.isError ? <p className="mt-2 text-sm text-destructive">Unable to load eligible leads. Close and reopen to retry.</p> : <><SearchableSelectionList label="Search eligible Audit Team Leads" className="mt-2">{available.filter(user => !selected.includes(user.id)).map(user => <Button key={user.id} type="button" variant="outline" className="w-full justify-start" disabled={update.isPending} onClick={() => setSelected(current => [...current, user.id])}><Plus className="mr-2 size-4"/>{user.fullName}{user.designation ? ` — ${user.designation}` : ""}</Button>)}</SearchableSelectionList>{available.every(user => selected.includes(user.id)) && <p className="text-sm text-muted-foreground">All eligible leads are selected.</p>}</>}
+          {leads.isLoading ? <p className="mt-2 text-sm text-muted-foreground">Loading eligible leads…</p> : leads.isError ? <p className="mt-2 text-sm text-destructive">Unable to load eligible leads. Close and reopen to retry.</p> : <><SearchableSelectionList label="Search eligible Audit Team Leads" className="mt-2">{available.filter(user => !selected.includes(user.id)).map(user => <Button key={user.id} type="button" variant="outline" className="w-full justify-start" disabled={update.isPending} onClick={() => setSelected(current => [...current, user.id])}><Plus className="mr-2 size-4"/>{auditTeamLeadLabel(user)}{user.designation ? ` — ${user.designation}` : ""}</Button>)}</SearchableSelectionList>{available.every(user => selected.includes(user.id)) && <p className="text-sm text-muted-foreground">All eligible leads are selected.</p>}</>}
         </div>
       </div>
       <DialogFooter><Button variant="outline" disabled={update.isPending} onClick={onClose}>Cancel</Button><Button disabled={update.isPending || leads.isLoading || leads.isError || !selected.length || selected.join(",") === item.teamLeadIds.join(",")} onClick={save}>{update.isPending ? "Saving…" : "Save Team Leads"}</Button></DialogFooter>
@@ -1176,7 +1306,7 @@ function Programmes() {
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState(false);
   const [submitting, setSubmitting] = useState<ProgrammeSubmission>();
-  const [sendingBack, setSendingBack] = useState<{ id: string; title: string }>();
+  const [sendingBack, setSendingBack] = useState<AuditProgramme>();
   const [viewingDetails, setViewingDetails] = useState<AuditProgramme>();
   const [managingLeads, setManagingLeads] = useState<AuditProgramme>();
   const query = useListAuditProgrammes({ page, limit: PAGE_SIZE });
@@ -1186,6 +1316,7 @@ function Programmes() {
   const remove = useDeleteAuditProgramme();
   const done = (message: string, updated?: AuditProgramme) => {
     if (updated) {
+      qc.setQueryData(getGetAuditProgrammeQueryKey(updated.id), updated);
       qc.setQueriesData<AuditProgrammePage>({ queryKey: getListAuditProgrammesQueryKey() }, current =>
         current ? { ...current, items: current.items.map(item => item.id === updated.id ? updated : item) } : current);
     }
@@ -1204,46 +1335,16 @@ function Programmes() {
     {managingLeads && <ProgrammeTeamLeadsDialog item={query.data?.items.find(item => item.id === managingLeads.id) ?? managingLeads} onClose={() => setManagingLeads(undefined)} onSaved={updated => done("Audit Team Leads updated", updated)}/>}
     <State loading={query.isLoading} error={query.error} empty={!(query.data?.items?.length)} label="No audit schedules found." />
     {!!query.data?.items?.length && <Card><Table><TableHeader><TableRow><TableHead>Audit schedule</TableHead><TableHead>Dates</TableHead><TableHead>Audits</TableHead><TableHead>Status</TableHead><TableHead>Pending approver</TableHead><TableHead className="text-right">Actions</TableHead></TableRow></TableHeader><TableBody>
-      {query.data.items.map(item => <TableRow key={item.id}><TableCell><Button variant="link" className="h-auto p-0 text-left font-semibold" asChild><Link href={`/audit/schedules/${item.id}`}>{item.title}</Link></Button><div className="text-xs text-muted-foreground">Annual programme</div></TableCell><TableCell>{date(item.fromDate)} – {date(item.toDate)}</TableCell><TableCell>{item.childCount}</TableCell><TableCell><Badge variant={workflowTone(item.workflowState)}>{item.workflowState}</Badge></TableCell><TableCell>{item.workflowState === "Submitted" ? <><div className="font-medium">{item.currentApproverNames.length ? item.currentApproverNames.join(", ") : "No active assignee"}</div><div className="text-xs text-muted-foreground">{item.currentApprovalRole ?? "Approval role unavailable"}</div></> : "—"}</TableCell><TableCell><div className="flex justify-end gap-1">
+      {query.data.items.map(item => <TableRow key={item.id}><TableCell><Button variant="link" className="h-auto p-0 text-left font-semibold" asChild><Link href={`/audit/schedules/${item.id}`}>{item.title}</Link></Button><div className="text-xs text-muted-foreground">Annual programme</div></TableCell><TableCell>{date(item.fromDate)} – {date(item.toDate)}</TableCell><TableCell>{item.childCount}</TableCell><TableCell><Badge variant={workflowTone(item.workflowState)}>{item.workflowState}</Badge></TableCell><TableCell>{item.workflowState === "Submitted" ? <><div className="font-medium">{item.currentApproverUsers?.length ? item.currentApproverUsers.map(user => auditUserLabel(user.fullName, user.email)).join(", ") : item.currentApproverNames.length ? item.currentApproverNames.join(", ") : "No active assignee"}</div><div className="text-xs text-muted-foreground">{item.currentApprovalRole ?? "Approval role unavailable"}</div></> : "—"}</TableCell><TableCell><div className="flex justify-end gap-1">
         {item.id !== "legacy" && <Button size="sm" variant="outline" onClick={() => setViewingDetails(item)}><Info className="mr-1 size-4"/>Details</Button>}
         {item.id !== "legacy" && <ScheduleActivityButton id={item.id} title={item.title} programme/>}
         {item.canManageTeamLeads && <Button size="sm" variant="outline" onClick={() => setManagingLeads(item)}>Manage Team Leads</Button>}
         {item.id !== "legacy" && item.canSubmit && <Button size="sm" disabled={item.childCount === 0 || !!submitting} onClick={() => setSubmitting(item)}>{item.workflowState === "Sent Back" ? "Resubmit" : "Submit"}</Button>}
-        {item.id !== "legacy" && item.workflowState === "Submitted" && item.canReview && <><Button size="sm" onClick={() => review.mutate({ id: item.id, data: { decision: "approve" } }, { onSuccess: updated => done("Audit schedule approved", updated), onError: e => toast({ title: "Unable to approve schedule", description: errorText(e), variant: "destructive" }) })}>Approve</Button><Button size="sm" variant="outline" onClick={() => setSendingBack(item)}>Send back</Button></>}
+        <ProgrammeWithdrawButton item={item} onWithdrawn={updated => done(`Audit schedule withdrawn to ${updated.workflowState}`, updated)}/>
+        {item.id !== "legacy" && item.workflowState === "Submitted" && item.canReview && <><Button size="sm" onClick={() => review.mutate({ id: item.id, data: { decision: "approve", submissionToken: item.submissionToken ?? undefined } }, { onSuccess: updated => done("Audit schedule approved", updated), onError: e => toast({ title: "Unable to approve schedule", description: errorText(e), variant: "destructive" }) })}>Approve</Button><Button size="sm" variant="outline" onClick={() => setSendingBack(item)}>Send back</Button></>}
         {item.id !== "legacy" && <Button size="icon" variant="ghost" aria-label={`Delete ${item.title}`} title={item.workflowState === "Approved" ? "Approved audit schedules cannot be deleted" : item.childCount > 0 ? "Audit schedules with child audits cannot be deleted" : "Delete audit schedule"} disabled={!permissions.can("schedules", "delete") || item.workflowState === "Approved" || item.childCount > 0 || remove.isPending} onClick={() => window.confirm("Delete this audit schedule?") && remove.mutate({ id: item.id }, { onSuccess: () => done("Audit schedule deleted"), onError: e => toast({ title: "Unable to delete audit schedule", description: errorText(e), variant: "destructive" }) })}><Trash2 className="size-4"/></Button>}
       </div></TableCell></TableRow>)}
     </TableBody></Table><CardContent><Pager page={page} total={query.data?.total ?? 0} onPage={setPage} /></CardContent></Card>}
-  </div>;
-}
-
-function AuditSchedulesLanding() {
-  const [location, setLocation] = useLocation();
-  const search = useSearch();
-  const view = new URLSearchParams(search).get("view") === "programmes" ? "programmes" : "register";
-  return <Tabs value={view} onValueChange={next => setLocation(next === "programmes" ? `${location}?view=programmes` : location)} className="space-y-5">
-    <TabsList><TabsTrigger value="register" data-testid="tab-audit-register">Audit register</TabsTrigger><TabsTrigger value="programmes" data-testid="tab-annual-programmes">Annual programmes</TabsTrigger></TabsList>
-    <TabsContent value="register"><AuditRegister onManageProgrammes={() => setLocation(`${location}?view=programmes`)}/></TabsContent>
-    <TabsContent value="programmes"><Programmes/></TabsContent>
-  </Tabs>;
-}
-
-function AuditRegister({ onManageProgrammes }: { onManageProgrammes: () => void }) {
-  const register = useScheduleRegister();
-  const [page, setPage] = useState(1);
-  const [filters, setFiltersState] = useState<RegisterFilters>(EMPTY_FILTERS);
-  const [displaying, setDisplaying] = useState<AuditSchedule>();
-  const all = register.schedules.data;
-  const filtered = useMemo(() => filterSchedules(all ?? [], filters, register.lookups), [all, filters, register.lookups]);
-  const paged = paginate(filtered, page, PAGE_SIZE);
-  return <div className="space-y-5">
-    <PageHeader title="Audit schedules" description="Every audit you are authorised to see, across all annual programmes" action={<Button variant="outline" onClick={onManageProgrammes} data-testid="button-manage-programmes">Manage annual programmes</Button>}/>
-    <Dialog open={!!displaying} onOpenChange={isOpen => !isOpen && setDisplaying(undefined)}><DialogContent className="max-h-[90vh] max-w-4xl overflow-y-auto">{displaying && <ScheduleDisplay schedule={displaying} onClose={() => setDisplaying(undefined)}/>}</DialogContent></Dialog>
-    {!register.loading && !register.error && <ScheduleRegisterFilters items={all ?? []} filters={filters} onChange={next => { setFiltersState(next); setPage(1); }} lookups={register.lookups} typeLabels={register.typeLabels} categoryLabels={register.categoryLabels} masterErrors={register.masterErrors}/>}
-    {register.error ? <Card className="border-destructive"><CardContent className="flex flex-col items-center gap-3 py-10 text-center text-destructive"><p>{errorText(register.error)}</p><Button variant="outline" onClick={() => void register.schedules.refetch()}>Retry</Button></CardContent></Card> : <State loading={register.loading} error={null} empty={!paged.rows.length} label={all?.length ? "No audits match these filters." : "No audits scheduled yet. Create an annual programme to add audits."}/>}
-    {paged.rows.length > 0 && <Card className="overflow-hidden"><ScheduleRegisterTable rows={paged.rows} lookups={register.lookups} typeLabels={register.typeLabels} categoryLabels={register.categoryLabels}
-      renderTitle={item => <><Button variant="link" className="h-auto p-0 text-left font-semibold" onClick={() => setDisplaying(item)} data-testid={`button-display-${item.id}`}>{item.title}</Button><div className="text-xs"><Link className="text-muted-foreground underline-offset-2 hover:underline" href={`/audit/schedules/${item.parentId ?? "legacy"}?focusSchedule=${item.id}`}>Open in programme</Link></div></>}
-      renderStatus={item => <div className="flex flex-wrap gap-1"><Badge variant={workflowTone(item.workflowState)}>{item.workflowState}</Badge><FeasibilityBadge decision={item.feasibilityDecision}/></div>}/>
-      <CardContent><Pager page={paged.page} total={filtered.length} onPage={setPage}/></CardContent></Card>}
   </div>;
 }
 
@@ -1253,8 +1354,9 @@ function Schedules() {
   const focusId = new URLSearchParams(window.location.search).get("focusSchedule") ?? "";
   const [page, setPage] = useState(1); const [search, setSearch] = useState(""); const [editing, setEditing] = useState<AuditSchedule | undefined>(); const [open, setOpen] = useState(false); const [displaying, setDisplaying] = useState<AuditSchedule | undefined>();
   const [submitting, setSubmitting] = useState<ProgrammeSubmission>();
-  const [sendingProgrammeBack, setSendingProgrammeBack] = useState<{ id: string; title: string }>();
+  const [sendingProgrammeBack, setSendingProgrammeBack] = useState<AuditProgramme>();
   const [viewMode, setViewMode] = useState<"list" | "gantt">("list");
+  const [onlyPostApprovalAdditions, setOnlyPostApprovalAdditions] = useState(false);
   const [showProgrammeDetails, setShowProgrammeDetails] = useState(false);
   const [showLeadManager, setShowLeadManager] = useState(false);
   const [planning, setPlanning] = useState<AuditSchedule | undefined>();
@@ -1273,7 +1375,8 @@ function Schedules() {
   const occupiedScheduleIds = new Set((planSchedules.data?.items ?? []).map(plan => plan.scheduleId));
   const allItems = (register.schedules.data ?? [])
     .map(schedule => occupiedScheduleIds.has(schedule.id) ? { ...schedule, hasPlan: true } : schedule);
-  const filtered = filterSchedules(allItems, filters, register.lookups).filter(x => x.title.toLowerCase().includes(search.toLowerCase()));
+  const filtered = filterSchedules(allItems, filters, register.lookups).filter(x =>
+    x.title.toLowerCase().includes(search.toLowerCase()) && (!onlyPostApprovalAdditions || x.postApprovalAddition));
   const paged = paginate(filtered, page, PAGE_SIZE);
   const items = paged.rows;
   const done = (message: string) => { void refreshAuditScheduleQueries(qc, parentId); qc.invalidateQueries({ queryKey: ["/api/audit/my-actions"] }); toast({ title: message }); };
@@ -1400,7 +1503,21 @@ function Schedules() {
     finally { setLoadingFile(false); if (fileInput.current) fileInput.current.value = ""; }
   };
   const programmePending = parentId !== "legacy" && (programme.isLoading || !programme.data);
-  return <div className="space-y-5"><PageHeader title="Audits in schedule" description="Build, submit and approve audits in this programme" action={<div className="flex flex-wrap gap-2">{parentId !== "legacy" && <Button variant="outline" onClick={() => setShowProgrammeDetails(true)} disabled={!programme.data}><Info className="mr-2 size-4"/>Schedule details</Button>}{programme.data?.canManageTeamLeads && <Button variant="outline" onClick={() => setShowLeadManager(true)}>Manage Team Leads</Button>}<Button variant="outline" onClick={() => void download()} disabled={!permissions.canExport("schedules") || allChildren.isLoading || downloading || programmePending}><Download className="mr-2 size-4"/>{downloading ? "Downloading…" : "Download"}</Button><Button variant="outline" onClick={() => fileInput.current?.click()} disabled={!permissions.can("schedules", "create_edit") || loadingFile || projects.isLoading || programmePending || parentSubmitted}><Upload className="mr-2 size-4"/>{loadingFile ? "Loading…" : "Load"}</Button><input ref={fileInput} type="file" accept=".xlsx,.xls,.csv" disabled={!permissions.can("schedules", "create_edit")} className="hidden" onChange={event => { const file = event.target.files?.[0]; if (file) void loadFile(file); }}/>{parentId !== "legacy" && programme.data?.canSubmit && <Button variant="outline" disabled={!permissions.can("schedules", "submit") || programmePending || !programme.data.childCount || !!submitting} onClick={() => setSubmitting(programme.data)}>{programme.data.workflowState === "Sent Back" ? "Resubmit" : "Submit"}</Button>}{programme.data?.workflowState === "Submitted" && programme.data.canReview && <><Button disabled={reviewProgramme.isPending} onClick={() => reviewProgramme.mutate({ id: parentId, data: { decision: "approve" } }, { onSuccess: updated => { qc.setQueryData(getGetAuditProgrammeQueryKey(parentId), updated); done("Audit schedule approved"); }, onError: e => toast({ title: "Unable to approve schedule", description: errorText(e), variant: "destructive" }) })}>Approve schedule</Button><Button variant="outline" onClick={() => setSendingProgrammeBack({ id: parentId, title: programme.data!.title })}>Send back</Button></>}<Button disabled={!permissions.can("schedules", "create_edit") || programmePending || parentSubmitted} title={parentSubmitted ? "New audits cannot be created while the audit schedule is submitted" : undefined} onClick={() => { setEditing(undefined); setOpen(true); }}><Plus className="mr-2 size-4"/>New Audit</Button></div>}/>
+  return <div className="space-y-5"><PageHeader title="Audits in schedule" description="Build, submit and approve audits in this programme" action={<div className="flex flex-wrap gap-2">
+    {parentId !== "legacy" && <Button variant="outline" onClick={() => setShowProgrammeDetails(true)} disabled={!programme.data}><Info className="mr-2 size-4"/>Schedule details</Button>}
+    {programme.data?.canManageTeamLeads && <Button variant="outline" onClick={() => setShowLeadManager(true)}>Manage Team Leads</Button>}
+    <Button variant="outline" onClick={() => void download()} disabled={!permissions.canExport("schedules") || allChildren.isLoading || downloading || programmePending}><Download className="mr-2 size-4"/>{downloading ? "Downloading…" : "Download"}</Button>
+    <Button variant="outline" onClick={() => fileInput.current?.click()} disabled={!permissions.can("schedules", "create_edit") || loadingFile || projects.isLoading || programmePending || parentSubmitted}><Upload className="mr-2 size-4"/>{loadingFile ? "Loading…" : "Load"}</Button>
+    <input ref={fileInput} type="file" accept=".xlsx,.xls,.csv" disabled={!permissions.can("schedules", "create_edit")} className="hidden" onChange={event => { const file = event.target.files?.[0]; if (file) void loadFile(file); }}/>
+    {parentId !== "legacy" && programme.data?.canSubmit && <Button variant="outline" disabled={!permissions.can("schedules", "submit") || programmePending || !programme.data.childCount || !!submitting} onClick={() => setSubmitting(programme.data)}>{programme.data.workflowState === "Sent Back" ? "Resubmit" : "Submit"}</Button>}
+    {programme.data && <ProgrammeWithdrawButton item={programme.data} onWithdrawn={updated => {
+      qc.setQueryData(getGetAuditProgrammeQueryKey(parentId), updated);
+      if (focusId) void qc.invalidateQueries({ queryKey: ["/api/audit/schedules", focusId] });
+      done(`Audit schedule withdrawn to ${updated.workflowState}`);
+    }}/>}
+    {programme.data?.workflowState === "Submitted" && programme.data.canReview && <><Button disabled={reviewProgramme.isPending} onClick={() => reviewProgramme.mutate({ id: parentId, data: { decision: "approve", submissionToken: programme.data?.submissionToken ?? undefined } }, { onSuccess: updated => { qc.setQueryData(getGetAuditProgrammeQueryKey(parentId), updated); done("Audit schedule approved"); }, onError: e => toast({ title: "Unable to approve schedule", description: errorText(e), variant: "destructive" }) })}>Approve schedule</Button><Button variant="outline" onClick={() => setSendingProgrammeBack(programme.data)}>Send back</Button></>}
+    <Button disabled={!permissions.can("schedules", "create_edit") || programmePending || parentSubmitted} title={parentSubmitted ? "New audits cannot be created while the audit schedule is submitted" : undefined} onClick={() => { setEditing(undefined); setOpen(true); }}><Plus className="mr-2 size-4"/>New Audit</Button>
+  </div>}/>
     {showProgrammeDetails && programme.data && <ProgrammeDetailsDialog item={programme.data} onClose={() => setShowProgrammeDetails(false)}/>}
     {showLeadManager && programme.data && <ProgrammeTeamLeadsDialog item={programme.data} onClose={() => setShowLeadManager(false)} onSaved={updated => { qc.setQueryData(getGetAuditProgrammeQueryKey(parentId), updated); done("Audit Team Leads updated"); }}/>}
     {focusId && <Card><CardContent className="flex flex-wrap items-center justify-between gap-4 pt-6">
@@ -1429,9 +1546,10 @@ function Schedules() {
      <Dialog open={open} onOpenChange={setOpen}><DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto"><DialogHeader><DialogTitle>{editing ? "Edit audit" : "Create audit"}</DialogTitle></DialogHeader><ScheduleForm initial={editing} parentId={parentId === "legacy" ? undefined : parentId} parentRange={range} onClose={() => setOpen(false)}/></DialogContent></Dialog>
     <Dialog open={!!planning} onOpenChange={isOpen => !isOpen && setPlanning(undefined)}><DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto"><DialogHeader><DialogTitle>Create Audit Plan</DialogTitle></DialogHeader>{planning && <PlanForm schedules={[planning]} presetSchedule={planning} presetProgramme={programme.data} onClose={() => setPlanning(undefined)}/>}</DialogContent></Dialog>
     <Dialog open={!!displaying} onOpenChange={isOpen => !isOpen && setDisplaying(undefined)}><DialogContent className="max-h-[90vh] max-w-4xl overflow-y-auto">{displaying && <ScheduleDisplay schedule={displaying} onClose={() => setDisplaying(undefined)}/>}</DialogContent></Dialog>
-    {!register.loading && !register.error && <ScheduleRegisterFilters items={allItems} filters={filters} onChange={setFilters} lookups={register.lookups} typeLabels={register.typeLabels} categoryLabels={register.categoryLabels} masterErrors={register.masterErrors}/>}
+    {!register.loading && !register.error && <ScheduleRegisterFilters items={allItems} filters={filters} onChange={setFilters} lookups={register.lookups} typeLabels={register.typeLabels} categoryLabels={register.categoryLabels} masterErrors={register.masterErrors}
+      postApprovalFilter={parentId === "legacy" ? undefined : { checked: onlyPostApprovalAdditions, onChange: checked => { setOnlyPostApprovalAdditions(checked); setPage(1); } }}/>}
     {register.error ? <Card className="border-destructive"><CardContent className="flex flex-col items-center gap-3 py-10 text-center text-destructive"><p>{errorText(register.error)}</p><Button variant="outline" onClick={() => void register.schedules.refetch()}>Retry</Button></CardContent></Card> : <State loading={register.loading} error={null} empty={!items.length} label={allItems.length ? "No audits match these filters." : "No records found."}/>}
-    {items.length > 0 && viewMode === "list" && <Card className="overflow-hidden"><ScheduleRegisterTable rows={items} lookups={register.lookups} typeLabels={register.typeLabels} categoryLabels={register.categoryLabels} renderTitle={item => <><Button variant="link" className="h-auto p-0 text-left font-semibold" onClick={() => setDisplaying(item)}>{item.title}</Button><div className="text-xs text-muted-foreground">{item.currentApprovalRole ? `Pending ${item.currentApprovalRole}` : item.year}</div></>} renderStatus={item => <div className="flex flex-wrap gap-1"><Badge variant={workflowTone(item.workflowState)}>{item.workflowState}</Badge><FeasibilityBadge decision={item.feasibilityDecision}/></div>} renderActions={item => <div className="flex justify-end gap-1">
+    {items.length > 0 && viewMode === "list" && <Card className="overflow-hidden"><ScheduleRegisterTable rows={items} lookups={register.lookups} typeLabels={register.typeLabels} categoryLabels={register.categoryLabels} renderTitle={item => <><Button variant="link" className="h-auto p-0 text-left font-semibold" onClick={() => setDisplaying(item)}>{item.title}</Button><div className="text-xs text-muted-foreground">{item.currentApprovalRole ? `Pending ${item.currentApprovalRole}` : item.year}</div>{item.postApprovalAddition && <div className="mt-1"><PostApprovalAdditionBadge schedule={item}/></div>}</>} renderStatus={item => <div className="flex flex-wrap gap-1"><Badge variant={workflowTone(item.workflowState)}>{item.workflowState}</Badge><FeasibilityBadge decision={item.feasibilityDecision}/></div>} renderActions={item => <div className="flex justify-end gap-1">
       <Button size="sm" variant="outline" onClick={() => setDisplaying(item)}>Display</Button>
       <ScheduleActivityButton id={item.id} title={item.title}/>
       {item.workflowState === "Draft" && <Button disabled={!permissions.can("schedules", "create_edit")} size="sm" variant="outline" onClick={() => { setEditing(item); setOpen(true); }}>Edit</Button>}
@@ -1448,6 +1566,14 @@ function ScheduleDisplay({ schedule, onClose }: { schedule: AuditSchedule; onClo
   const Field = ({ label, value }: { label: string; value?: string | null }) => <div><p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</p><p className="mt-1 whitespace-pre-wrap text-sm">{value?.trim() || "—"}</p></div>;
   return <><DialogHeader><DialogTitle>Audit Schedule</DialogTitle><p className="text-sm text-muted-foreground">Read-only audit details.</p></DialogHeader>
     <div className="space-y-6 py-2"><div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-xl font-semibold">{schedule.title}</h2><p className="mt-1 text-sm text-muted-foreground">Schedule year {schedule.year}</p></div><Badge variant={workflowTone(schedule.workflowState)}>{schedule.workflowState}</Badge></div>
+      {schedule.postApprovalAddition && <div className="rounded-lg border bg-muted/30 p-4">
+        <PostApprovalAdditionBadge schedule={schedule}/>
+        <div className="mt-3 grid gap-3 sm:grid-cols-3">
+          <Field label="Audit added on" value={formatDateTime(schedule.postApprovalAddition.addedAt)}/>
+          <Field label="Audit added by" value={schedule.postApprovalAddition.addedBy ?? "Not recorded"}/>
+          <Field label="Schedule approved on" value={schedule.postApprovalAddition.scheduleApprovedAt ? formatDateTime(schedule.postApprovalAddition.scheduleApprovedAt) : "Not recorded"}/>
+        </div>
+      </div>}
       {schedule.feasibilityFeedback && <div className="rounded-lg border border-amber-200 bg-amber-50 p-4"><h3 className="font-medium text-amber-950">Audit feasibility feedback</h3><div className="mt-3 grid gap-3 sm:grid-cols-2"><Field label="Decision" value={schedule.feasibilityDecision === "cancelled" ? "Audit cancelled" : "Audit to be rescheduled"}/><Field label="Recorded at" value={schedule.feasibilityRecordedAt ? formatDateTime(schedule.feasibilityRecordedAt) : null}/><div className="sm:col-span-2"><Field label="Remarks / Feedback" value={schedule.feasibilityFeedback}/></div></div></div>}
       <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2"><Field label="Audit type" value={schedule.auditTypes?.join(", ")}/><Field label="Audit category" value={schedule.auditCategory}/><Field label="Department / project" value={schedule.departmentProject}/><Field label="Process / product owner" value={schedule.processProductOwner}/><Field label="Planned dates" value={`${date(schedule.plannedStartDate)} – ${date(schedule.plannedEndDate)}`}/><Field label="Location" value={schedule.location}/><Field label="QA/QC reference" value={schedule.qaqcReference}/><Field label="Audit number / site visit no." value={schedule.auditNumber}/><Field label="QA/QC scope" value={schedule.qaqcScope}/><Field label="QA/QC clauses" value={schedule.qaqcClauses}/><Field label="Remarks" value={schedule.remarks}/></div>
     </div>
@@ -1471,13 +1597,16 @@ function PlanForm({ schedules, onClose, initial, presetSchedule, presetProgramme
   const [form, setForm] = useState<AuditPlan>(initial ? {
     ...initial, teamMemberIds: readOnly ? initial.teamMemberIds : auditTeamWithoutLead(initial.teamMemberIds, initial.leadAuditorId),
     auditMethods: initial.auditMethods ?? [], auditCriteria: initial.auditCriteria ?? [],
-    activities: datedActivities(initial.activities ?? [{
+     activities: datedActivities(initial.activities ?? [{
       id: `legacy-${initial.id}`, section: initial.activitySection, remarks: initial.activityRemarks, auditeeId: initial.activityAuditeeId,
-    }], initial.activityDateTime),
+     }], initial.activityDateTime).map(activity =>
+       activity.auditeeIds === undefined && !activity.auditeeId?.trim() && initial.auditeeUserIds?.length
+         ? withActivityAuditees(activity, initial.auditeeUserIds)
+         : activity),
   } : {
     id: crypto.randomUUID(), scheduleId: presetSchedule?.id ?? "", auditFeasible: true, auditTitle: presetSchedule?.title ?? "", leadAuditorId: "",
-    teamMemberIds: [], auditeeId: "", auditeeRoleIds: [], qaqcScope: "", auditTypes: [],
-    auditMethods: [], auditCriteria: [],
+    teamMemberIds: [], auditeeId: "", auditeeUserIds: [], qaqcScope: "", auditTypes: [],
+    auditMethods: [], auditCriteria: [], auditObjective: "",
     auditLanguage: "Verbal: English\nWriting: English", qaqcReference: presetSchedule?.qaqcReference ?? "", description: "",
     startDateTime: "", endDateTime: "", openingMeetingDateTime: "", closingMeetingDateTime: "",
     activitySection: "General Requirement", activityRemarks: "", activityAuditeeId: "",
@@ -1519,6 +1648,7 @@ function PlanForm({ schedules, onClose, initial, presetSchedule, presetProgramme
   } });
   const auditeeRoles = useListAuditPlanNotificationRoles();
   const activityMaster = useLov("activities");
+  const defaultedActivitySchedule = useRef<string | null>(initial?.scheduleId ?? null);
   useEffect(() => { void readAuditPlanContext().then(setOfflineContext).catch(() => undefined); }, []);
   useEffect(() => {
     const loadedSchedules = [...new Map([...schedules, ...(programmeAudits.data ?? [])].map(schedule => [schedule.id, schedule])).values()];
@@ -1531,6 +1661,9 @@ function PlanForm({ schedules, onClose, initial, presetSchedule, presetProgramme
   const knownParticipantName = useParticipantNames([...(options.data?.users ?? []), ...(options.data?.historicalUsers ?? [])]);
   const participantName = (id: string) => knownParticipantName(id) ?? `Unavailable user (${id})`;
   const eligibilityUnavailable = !participantOnline || !form.scheduleId || options.isFetching || options.isError || !options.data;
+  const auditeeOptions = withoutAuditTeam(eligibleParticipantOptions(
+    options.data?.auditeeUsers ? { users: options.data.auditeeUsers } : undefined, participantOnline, options.isError,
+  ), form.leadAuditorId, form.teamMemberIds, user => user.id);
   const effectiveSchedules = [...new Map([
     ...(!navigator.onLine ? offlineContext?.schedules ?? [] : []),
     ...schedules, ...(linkedSchedule.data ? [linkedSchedule.data] : []),
@@ -1548,10 +1681,15 @@ function PlanForm({ schedules, onClose, initial, presetSchedule, presetProgramme
   const selectedSchedule = linkedSchedule.data?.id === form.scheduleId ? linkedSchedule.data
     : sourceSchedules.find(schedule => schedule.id === form.scheduleId) ?? presetSchedule;
   const planDateRange = getAuditPlanDateRange(selectedSchedule?.plannedStartDate, selectedSchedule?.plannedEndDate);
-  const linkedProgrammeId = initial ? selectedSchedule?.parentId : undefined;
+  const linkedProgrammeId = selectedSchedule?.parentId ?? (!initial ? programmeId : undefined);
+  const programmeFromList = programmes.data?.find(programme => programme.id === linkedProgrammeId);
   const linkedProgramme = useGetAuditProgramme(linkedProgrammeId ?? "", {
-    query: { enabled: !!initial && !!linkedProgrammeId && navigator.onLine, queryKey: getGetAuditProgrammeQueryKey(linkedProgrammeId ?? "") },
+    query: { enabled: !!linkedProgrammeId && !programmeFromList && navigator.onLine, queryKey: getGetAuditProgrammeQueryKey(linkedProgrammeId ?? "") },
   });
+  const parentProgramme = programmeFromList ?? linkedProgramme.data;
+  const feasibilityRange: ProgrammeRange | undefined = parentProgramme?.fromDate && parentProgramme?.toDate
+    ? { fromDate: parentProgramme.fromDate.slice(0, 10), toDate: parentProgramme.toDate.slice(0, 10) }
+    : undefined;
   const leadUsers = selectedSchedule?.teamLeadIds == null
     ? users
     : users.filter(user => selectedSchedule.teamLeadIds?.includes(user.id)
@@ -1568,57 +1706,101 @@ function PlanForm({ schedules, onClose, initial, presetSchedule, presetProgramme
   const set = (key: keyof AuditPlan, value: unknown) => {
     setForm(current => {
       const next = { ...current, [key]: value };
-      return key === "leadAuditorId" || key === "teamMemberIds"
-        ? { ...next, teamMemberIds: auditTeamWithoutLead(next.teamMemberIds, next.leadAuditorId) }
-        : next;
+      if (key !== "leadAuditorId" && key !== "teamMemberIds") return next;
+      const teamMemberIds = auditTeamWithoutLead(next.teamMemberIds, next.leadAuditorId);
+      const auditeeUserIds = next.auditeeUserIds === undefined || ro("auditeeId")
+        ? next.auditeeUserIds : withoutAuditTeam(next.auditeeUserIds, next.leadAuditorId, teamMemberIds, id => id);
+      return {
+        ...next,
+        teamMemberIds,
+        auditeeUserIds,
+        ...(!initial && auditeeUserIds !== next.auditeeUserIds ? {
+          activities: pruneActivityAuditees(next.activities ?? [], auditeeUserIds ?? []),
+        } : {}),
+      };
     });
-    clearError(String(key), ...(key === "leadAuditorId" ? ["teamMemberIds"] : []));
+    clearError(String(key), ...(key === "leadAuditorId" ? ["teamMemberIds", "auditeeUserIds"] : []));
   };
   const selectSchedule = (scheduleId: string) => {
     if (presetSchedule) return;
     const schedule = approvedSchedules.find(item => item.id === scheduleId);
     if (!schedule) return;
+    if (form.scheduleId !== scheduleId) defaultedActivitySchedule.current = null;
     setForm(current => ({
       ...current, scheduleId, auditTitle: schedule.title, qaqcScope: schedule.qaqcScope ?? "",
+      auditeeUserIds: current.scheduleId === scheduleId ? current.auditeeUserIds : [],
       auditTypes: schedule.auditTypes ?? [], qaqcReference: schedule.qaqcReference ?? "",
+      activities: current.scheduleId === scheduleId ? current.activities : [newPlanActivity()],
     }));
     clearError("scheduleId", "auditTitle", "qaqcScope", "auditTypes", "qaqcReference", "leadAuditorId");
   };
   const selectProgramme = (id: string) => {
     if (presetSchedule) return;
     setProgrammeId(id);
+    defaultedActivitySchedule.current = null;
     setForm(current => ({
       ...current, scheduleId: "", auditTitle: "", qaqcScope: "", auditTypes: [],
+      auditeeUserIds: [],
       qaqcReference: "",
+      activities: [newPlanActivity()],
     }));
     clearError("programmeId", "scheduleId", "auditTitle", "qaqcScope", "auditTypes", "qaqcReference", "leadAuditorId");
   };
   const selectedTeamNames = form.teamMemberIds.map(participantName);
-  const selectedAuditeeRoleIds = form.auditeeRoleIds ?? [];
-  const selectedAuditeeRoleNames = selectedAuditeeRoleIds.map(id => auditeeRoles.data?.find(role => role.id === id)?.name).filter(Boolean);
-  const selectedCirculationRoleIds = form.circulationRoleIds ?? [];
-  const circulationRoles = (auditeeRoles.data ?? []).filter(role => role.active);
-  const circulation = selectedCirculationRoleIds.map(id => circulationRoles.find(role => role.id === id)?.name)
-    .filter(Boolean).join(", ");
-  const toggleCirculationRole = (id: string, checked: boolean) => {
-    set("circulationRoleIds", checked ? [...new Set([...selectedCirculationRoleIds, id])] : selectedCirculationRoleIds.filter(item => item !== id));
-    clearError("circulation");
-  };
+  const selectedAuditeeIds = form.auditeeUserIds ?? [];
+  const legacyAuditee = !(queued && queuedOperation === "create") && form.auditeeUserIds === undefined
+    && !!form.auditeeRoleIds?.length && form.scheduleId === initial?.scheduleId;
+  const legacyAuditeeNames = legacyAuditee ? form.auditeeRoleIds!.map(id => auditeeRoles.data?.find(role => role.id === id)?.name ?? "Unavailable role").join(", ") : "";
   const toggleTeamMember = (id: string, checked: boolean) => {
-    setForm(current => ({
-      ...current,
-      teamMemberIds: auditTeamWithoutLead(
+    setForm(current => {
+      const teamMemberIds = auditTeamWithoutLead(
         checked ? [...new Set([...current.teamMemberIds, id])] : current.teamMemberIds.filter(item => item !== id),
         current.leadAuditorId,
-      ),
-    }));
-    clearError("teamMemberIds");
+      );
+      const auditeeUserIds = current.auditeeUserIds === undefined || ro("auditeeId")
+        ? current.auditeeUserIds : withoutAuditTeam(current.auditeeUserIds, current.leadAuditorId, teamMemberIds, value => value);
+      return {
+        ...current,
+        teamMemberIds,
+        auditeeUserIds,
+        ...(!initial && auditeeUserIds !== current.auditeeUserIds ? {
+          activities: pruneActivityAuditees(current.activities ?? [], auditeeUserIds ?? []),
+        } : {}),
+      };
+    });
+    clearError("teamMemberIds", "auditeeUserIds");
   };
-  const toggleAuditeeRole = (id: string, checked: boolean) => set("auditeeRoleIds", checked ? [...new Set([...selectedAuditeeRoleIds, id])] : selectedAuditeeRoleIds.filter(item => item !== id));
+  const toggleAuditee = (id: string, checked: boolean) => {
+    const nextAuditeeIds = checked
+      ? [...new Set([...selectedAuditeeIds, id])]
+      : selectedAuditeeIds.filter(item => item !== id);
+    setForm(current => ({
+      ...current,
+      auditeeUserIds: nextAuditeeIds,
+      ...(!initial ? {
+        activities: pruneActivityAuditees(current.activities ?? [], nextAuditeeIds),
+      } : {}),
+    }));
+    clearError("auditeeUserIds", "activities", ...activityRows.map(row => `activity-${row.id}-auditeeId`));
+  };
   const activityRows: AuditPlanActivity[] = form.activities !== undefined ? form.activities : [{
     id: `legacy-${form.id}`, section: form.activitySection, remarks: form.activityRemarks, auditeeId: form.activityAuditeeId,
   }];
+  const activityAuditeeOptions = initial
+    ? users.map(user => ({ id: user.id, name: auditUserLabel(user.fullName, user.email) }))
+    : selectedAuditeeIds.flatMap(id => {
+      const user = auditeeOptions.find(option => option.id === id);
+      return user ? [{ id, name: auditUserLabel(user.fullName, user.email) }] : [];
+    });
+  const activityAuditeeOptionIds = new Set(activityAuditeeOptions.map(option => option.id));
+  const activityAuditeeHistoricalOptions = [...new Set(activityRows.flatMap(activityAuditeeIds))]
+    .filter(id => !activityAuditeeOptionIds.has(id))
+    .map(id => ({ id, name: participantName(id) }));
   const dateBounds = {
+    calendarStartDate: planDateRange?.from,
+    dateRangeHint: planDateRange
+      ? `Allowed date range: From ${formatDate(planDateRange.from)} 00:00 to ${formatDate(planDateRange.to)} 23:59 (inclusive).`
+      : selectedSchedule ? "The linked Audit needs valid From and To dates before Plan dates can be entered." : "Select an individual Audit to see the allowed date range.",
     min: plannedDate(selectedSchedule?.plannedStartDate) ? `${selectedSchedule!.plannedStartDate.slice(0, 10)}T00:00` : undefined,
     max: plannedDate(selectedSchedule?.plannedEndDate) ? `${selectedSchedule!.plannedEndDate.slice(0, 10)}T23:59:59` : undefined,
   };
@@ -1636,57 +1818,55 @@ function PlanForm({ schedules, onClose, initial, presetSchedule, presetProgramme
     const selected = activityMaster.options.find(activity => activity.value === section);
     const remarks = typeof selected?.metadata?.activityDefaultRemarks === "string"
       ? selected.metadata.activityDefaultRemarks : "";
-    const roleIds = activityRoleDefaults(selected?.metadata);
-    set("activities", selectPlanActivity(activityRows, id, section, remarks, ro("activityRemarks")).map(row => {
-      if (row.id !== id) return row;
-      const updated = disabled("activityRoleIds") ? row : { ...row, roleIds };
-      return disabled("activityAuditeeId") ? updated : withActivityAuditees(updated,
-        activityAuditeeDefaults(updated.roleIds ?? [], selectedSchedule?.activityRoleAssignments));
-    }));
+    set("activities", selectPlanActivity(activityRows, id, section, remarks, ro("activityRemarks")));
     clearError(`activity-${id}-section`, `activity-${id}-remarks`, "activities");
   };
+  const availableActivityOptions = activitiesForAuditTypes(activityMaster.options, form.auditTypes);
   const addActivity = () => set("activities", [...activityRows, newPlanActivity()]);
   const deleteActivity = (id: string) => set("activities", activityRows.filter(row => row.id !== id));
-  const setActivityRoles = (id: string, roleIds: string[]) => {
-    set("activities", activityRows.map(row => row.id !== id ? row : disabled("activityAuditeeId") ? { ...row, roleIds }
-      : withActivityAuditees({ ...row, roleIds }, activityAuditeeDefaults(roleIds, selectedSchedule?.activityRoleAssignments))));
-    clearError(`activity-${id}-auditeeId`, "activities");
-  };
   const setActivityAuditees = (id: string, auditeeIds: string[]) => {
     set("activities", activityRows.map(row => row.id === id ? withActivityAuditees(row, auditeeIds) : row));
     clearError(`activity-${id}-auditeeId`, "activities");
   };
   useEffect(() => {
-    if (disabled("activityRoleIds") || !activityMaster.options.length) return;
+    if (initial || !form.scheduleId || activityMaster.isLoading || activityMaster.error) return;
+    const key = JSON.stringify([form.scheduleId, [...form.auditTypes].sort()]);
+    if (defaultedActivitySchedule.current === key) return;
     setForm(current => {
-      if (!current.activities?.some(row => row.section && row.roleIds === undefined)) return current;
-      return { ...current, activities: current.activities.map(row => row.roleIds !== undefined ? row : {
-        ...row, roleIds: activityRoleDefaults(activityMaster.options.find(option => option.value === row.section)?.metadata),
-      }) };
+      if (current.scheduleId !== form.scheduleId) return current;
+      return {
+        ...current,
+        activities: defaultPlanActivities(activityMaster.options, current.auditTypes ?? []),
+      };
     });
-  }, [activityMaster.options, readOnly]);
+    defaultedActivitySchedule.current = key;
+  }, [initial, form.scheduleId, form.auditTypes, activityMaster.options, activityMaster.isLoading, activityMaster.error]);
   const save = () => {
-    const required: Array<[keyof AuditPlan | "circulation", unknown]> = [
+    const required: Array<[keyof AuditPlan, unknown]> = [
       ["scheduleId", form.scheduleId], ["auditTitle", form.auditTitle], ["leadAuditorId", form.leadAuditorId],
-      ["teamMemberIds", form.teamMemberIds], ["auditeeRoleIds", selectedAuditeeRoleIds], ["qaqcScope", form.qaqcScope],
-      ["auditTypes", form.auditTypes], ["auditLanguage", form.auditLanguage], ["qaqcReference", form.qaqcReference],
+      ["teamMemberIds", form.teamMemberIds], ["auditeeUserIds", legacyAuditee ? true : selectedAuditeeIds], ["qaqcScope", form.qaqcScope],
+      ["auditTypes", form.auditTypes], ["auditObjective", form.auditObjective], ["auditLanguage", form.auditLanguage], ["qaqcReference", form.qaqcReference],
       ["startDateTime", form.startDateTime], ["endDateTime", form.endDateTime],
       ["openingMeetingDateTime", form.openingMeetingDateTime], ["closingMeetingDateTime", form.closingMeetingDateTime],
-      ["circulationRoleIds", selectedCirculationRoleIds], ["circulation", circulation],
     ];
     const nextErrors = Object.fromEntries(required.filter(([, value]) => Array.isArray(value) ? !value.length : !String(value ?? "").trim()).map(([key]) => [key, "This field is required."]));
     if (!navigator.onLine || eligibilityUnavailable) nextErrors.teamMemberIds = "Eligible users are unavailable. Connect and load this audit's eligible users before saving.";
     else if (form.teamMemberIds.some(id => !teamUsers.some(user => user.id === id))) nextErrors.teamMemberIds = "Remove or replace team members who are not eligible for this audit.";
+    if (!legacyAuditee && (eligibilityUnavailable || !options.data?.auditeeUsers))
+      nextErrors.auditeeUserIds = "Connect and load this audit’s eligible Auditees before saving.";
+    else if (selectedAuditeeIds.some(id => !auditeeOptions.some(user => user.id === id)))
+      nextErrors.auditeeUserIds = "Remove Auditees who are unavailable or are part of the Audit Team or Lead.";
     for (const row of activityRows) {
-      if (activityAuditeeIds(row).some(id => !users.some(user => user.id === id))) nextErrors[`activity-${row.id}-auditeeId`] = "Remove or replace activity users who are not eligible for this audit.";
+      if (activityAuditeeIds(row).some(id => !activityAuditeeOptionIds.has(id))) {
+        nextErrors[`activity-${row.id}-auditeeId`] = initial
+          ? "Remove or replace activity users who are not eligible for this audit."
+          : "Choose activity Auditees from the users selected in field 5.";
+      }
     }
     for (const key of ["auditMethods", "auditCriteria"] as const) {
       if (fc.fieldProps(key).required && !form[key]?.length) nextErrors[key] = "This field is required.";
     }
     Object.assign(nextErrors, auditPlanDateErrors(form as unknown as Record<string, unknown>, selectedSchedule ?? {}, activityRows));
-    if (auditeeRoles.isFetching || auditeeRoles.isError || selectedCirculationRoleIds.some(id => !circulationRoles.some(role => role.id === id))) {
-      nextErrors.circulationRoleIds = "Load and select active Audit workspace roles before saving.";
-    }
     if (!initial) {
       if (!programmeId) nextErrors.programmeId = "Select an Audit Schedule first.";
       if (!approvedSchedules.some(schedule => schedule.id === form.scheduleId)) {
@@ -1703,14 +1883,20 @@ function PlanForm({ schedules, onClose, initial, presetSchedule, presetProgramme
     if (!activityRows.length) nextErrors.activities = "Add at least one activity row.";
     activityRows.forEach(row => {
       if (!row.section.trim()) nextErrors[`activity-${row.id}-section`] = "Select an activity.";
+      else if (!initial && !activityMaster.isLoading && !activityMaster.error && !availableActivityOptions.some(option => option.value === row.section)) {
+        nextErrors[`activity-${row.id}-section`] = "Select an activity linked to the selected Audit Type.";
+      }
       if (!row.remarks.trim()) nextErrors[`activity-${row.id}-remarks`] = "Enter activity remarks.";
-      if (!hasAuditActivityAuditeeSelection(row)) nextErrors[`activity-${row.id}-auditeeId`] = initial
-        ? "Select an Auditee Role or one or more auditees."
-        : "Select an Auditee Role for this activity.";
+      if (initial ? !hasAuditActivityAuditeeSelection(row) : !activityAuditeeIds(row).length) {
+        nextErrors[`activity-${row.id}-auditeeId`] = initial
+          ? "Select one or more Auditees for this activity."
+          : "Select one or more Auditees from field 5 for this activity.";
+      }
     });
-    activityRows.forEach((row, index) => {
+    const duplicateActivitySections = new Set(duplicateAuditPlanActivitySections(activityRows.map(row => row.section)));
+    activityRows.forEach(row => {
       const section = row.section.trim().toLocaleLowerCase();
-      if (section && activityRows.findIndex(candidate => candidate.section.trim().toLocaleLowerCase() === section) !== index) {
+      if (section && duplicateActivitySections.has(section)) {
         nextErrors[`activity-${row.id}-section`] = "This activity is already selected in another row.";
       }
     });
@@ -1722,7 +1908,7 @@ function PlanForm({ schedules, onClose, initial, presetSchedule, presetProgramme
     setErrors({});
     const firstActivity = activityRows[0];
     const payload = {
-      ...form, circulationRoleIds: selectedCirculationRoleIds, auditeeId: activityRows[0]?.auditeeId ?? form.auditeeId, activities: activityRows, auditPlanCirculation: circulation,
+      ...form, auditeeId: activityRows[0]?.auditeeId ?? form.auditeeId, activities: activityRows,
       activitySection: firstActivity?.section ?? "", activityRemarks: firstActivity?.remarks ?? "",
       activityAuditeeId: firstActivity?.auditeeId ?? "",
       activityDateTime: firstActivity?.plannedStartDateTime ?? "",
@@ -1785,6 +1971,20 @@ function PlanForm({ schedules, onClose, initial, presetSchedule, presetProgramme
     },
   });
   const disabled = (key: string) => readOnly || ro(key);
+  const isIsoDate = (value: string) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const parsed = new Date(`${value}T00:00:00.000Z`);
+    return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+  };
+  const liveFeasibilityErrors = scheduleDateErrors(
+    { plannedStartDate: feasibilityFromDate, plannedEndDate: feasibilityToDate },
+    feasibilityRange,
+  );
+  const feasibilityToMin = isIsoDate(feasibilityFromDate)
+    && (!feasibilityRange?.fromDate || feasibilityFromDate >= feasibilityRange.fromDate)
+    && (!feasibilityRange?.toDate || feasibilityFromDate <= feasibilityRange.toDate)
+    ? feasibilityFromDate
+    : feasibilityRange?.fromDate;
   const submitFeasibility = (decision: "cancelled" | "reschedule") => {
     const feedback = feasibilityFeedback.trim();
     if (!feedback) {
@@ -1792,12 +1992,21 @@ function PlanForm({ schedules, onClose, initial, presetSchedule, presetProgramme
       return;
     }
     if (decision === "reschedule") {
-      if (!feasibilityFromDate || !feasibilityToDate) {
+      if (!feasibilityFromDate.trim() || !feasibilityToDate.trim()) {
         setFeasibilityDateError("From Date and To Date are required to reschedule.");
         return;
       }
-      if (feasibilityToDate < feasibilityFromDate) {
-        setFeasibilityDateError("To Date must be on or after From Date.");
+      if (!isIsoDate(feasibilityFromDate) || !isIsoDate(feasibilityToDate)) {
+        setFeasibilityDateError("Enter valid From Date and To Date values.");
+        return;
+      }
+      const rangeErrors = scheduleDateErrors(
+        { plannedStartDate: feasibilityFromDate, plannedEndDate: feasibilityToDate },
+        feasibilityRange,
+      );
+      const firstRangeError = rangeErrors.plannedStartDate ?? rangeErrors.plannedEndDate;
+      if (firstRangeError) {
+        setFeasibilityDateError(firstRangeError);
         return;
       }
     }
@@ -1807,9 +2016,15 @@ function PlanForm({ schedules, onClose, initial, presetSchedule, presetProgramme
     } }, {
       onSuccess: () => {
         qc.invalidateQueries({ queryKey: ["/api/audit/schedules"] });
+        qc.invalidateQueries({ queryKey: ["/api/audit/plans"] });
+        if (form.scheduleId) void linkedSchedule.refetch();
         toast({ title: decision === "cancelled" ? "Audit cancelled" : "Audit dates rescheduled" });
         setFeasibilityOpen(false);
-        onClose();
+        if (decision === "cancelled" || !initial) {
+          onClose();
+        } else {
+          setForm(current => ({ ...current, auditFeasible: true }));
+        }
       },
       onError: error => toast({ title: "Unable to update audit feasibility", description: errorText(error), variant: "destructive" }),
     });
@@ -1876,15 +2091,34 @@ function PlanForm({ schedules, onClose, initial, presetSchedule, presetProgramme
       </div>
     </div>
     <div><Label>1. Audit Feasible *</Label><RadioGroup className="mt-2" value={form.auditFeasible ? "yes" : "no"} disabled={disabled("auditFeasible")} onValueChange={value => { const feasible = value === "yes"; set("auditFeasible", feasible); if (!feasible) setFeasibilityOpen(true); }}><SearchableSelectionList label="Search Audit feasibility choices" listClassName="flex gap-6" disabled={disabled("auditFeasible")}><div className="flex items-center gap-2"><RadioGroupItem value="yes" id="plan-feasible-yes"/><Label htmlFor="plan-feasible-yes">Yes</Label></div><div className="flex items-center gap-2"><RadioGroupItem value="no" id="plan-feasible-no"/><Label htmlFor="plan-feasible-no">No</Label></div></SearchableSelectionList></RadioGroup></div>
-    <Dialog open={feasibilityOpen} onOpenChange={open => { setFeasibilityOpen(open); if (!open) setForm(current => ({ ...current, auditFeasible: true })); }}><DialogContent><DialogHeader><DialogTitle>Audit is not feasible</DialogTitle><DialogDescription>Enter the required feedback. New dates are required only to reschedule the audit; canceling does not require dates.</DialogDescription></DialogHeader><div><Label htmlFor="feasibility-feedback">Remarks / Feedback *</Label><Textarea id="feasibility-feedback" className="mt-2" rows={5} value={feasibilityFeedback} aria-invalid={!!feasibilityError} onChange={event => { setFeasibilityFeedback(event.target.value); setFeasibilityError(""); }} placeholder="Enter remarks or feedback"/>{feasibilityError && <p className="mt-1 text-sm text-destructive">{feasibilityError}</p>}</div><div className="grid gap-3 sm:grid-cols-2"><div><Label htmlFor="feasibility-from-date">From Date</Label><Input id="feasibility-from-date" type="date" className="mt-2" value={feasibilityFromDate} aria-invalid={!!feasibilityDateError} onChange={event => { setFeasibilityFromDate(event.target.value); setFeasibilityDateError(""); }}/></div><div><Label htmlFor="feasibility-to-date">To Date</Label><Input id="feasibility-to-date" type="date" className="mt-2" min={feasibilityFromDate || undefined} value={feasibilityToDate} aria-invalid={!!feasibilityDateError} onChange={event => { setFeasibilityToDate(event.target.value); setFeasibilityDateError(""); }}/></div>{feasibilityDateError && <p className="text-sm text-destructive sm:col-span-2">{feasibilityDateError}</p>}</div><DialogFooter><Button variant="destructive" disabled={recordFeasibility.isPending} onClick={() => submitFeasibility("cancelled")}>Cancel Audit</Button><Button disabled={recordFeasibility.isPending} onClick={() => submitFeasibility("reschedule")}>Reschedule Audit</Button></DialogFooter></DialogContent></Dialog>
+    <Dialog open={feasibilityOpen} onOpenChange={open => { setFeasibilityOpen(open); if (!open) setForm(current => ({ ...current, auditFeasible: true })); }}><DialogContent><DialogHeader><DialogTitle>Audit is not feasible</DialogTitle><DialogDescription>Enter the required feedback. New dates are required only to reschedule the audit; canceling does not require dates.</DialogDescription></DialogHeader><div><Label htmlFor="feasibility-feedback">Remarks / Feedback *</Label><Textarea id="feasibility-feedback" className="mt-2" rows={5} value={feasibilityFeedback} aria-invalid={!!feasibilityError} onChange={event => { setFeasibilityFeedback(event.target.value); setFeasibilityError(""); }} placeholder="Enter remarks or feedback"/>{feasibilityError && <p className="mt-1 text-sm text-destructive">{feasibilityError}</p>}</div>{feasibilityRange && <p className="text-xs text-muted-foreground">Allowed schedule dates: {formatDate(feasibilityRange.fromDate)} to {formatDate(feasibilityRange.toDate)} (inclusive).</p>}<div className="grid gap-3 sm:grid-cols-2"><div><Label htmlFor="feasibility-from-date">From Date</Label><Input id="feasibility-from-date" type="date" className="mt-2" min={feasibilityRange?.fromDate} max={feasibilityRange?.toDate} calendarStartDate={feasibilityRange?.fromDate} value={feasibilityFromDate} aria-invalid={!!(liveFeasibilityErrors.plannedStartDate || feasibilityDateError)} onChange={event => { setFeasibilityFromDate(event.target.value); setFeasibilityDateError(""); }}/>{liveFeasibilityErrors.plannedStartDate && <p role="alert" className="mt-1 text-xs text-destructive">{liveFeasibilityErrors.plannedStartDate}</p>}</div><div><Label htmlFor="feasibility-to-date">To Date</Label><Input id="feasibility-to-date" type="date" className="mt-2" min={feasibilityToMin} max={feasibilityRange?.toDate} calendarStartDate={isIsoDate(feasibilityFromDate) ? feasibilityFromDate : feasibilityRange?.fromDate} value={feasibilityToDate} aria-invalid={!!(liveFeasibilityErrors.plannedEndDate || feasibilityDateError)} onChange={event => { setFeasibilityToDate(event.target.value); setFeasibilityDateError(""); }}/>{liveFeasibilityErrors.plannedEndDate && <p role="alert" className="mt-1 text-xs text-destructive">{liveFeasibilityErrors.plannedEndDate}</p>}</div>{feasibilityDateError && feasibilityDateError !== liveFeasibilityErrors.plannedStartDate && feasibilityDateError !== liveFeasibilityErrors.plannedEndDate && <p role="alert" className="text-sm text-destructive sm:col-span-2">{feasibilityDateError}</p>}</div><DialogFooter><Button variant="destructive" disabled={recordFeasibility.isPending} onClick={() => submitFeasibility("cancelled")}>Cancel Audit</Button><Button disabled={recordFeasibility.isPending} onClick={() => submitFeasibility("reschedule")}>Reschedule Audit</Button></DialogFooter></DialogContent></Dialog>
     <fieldset disabled={!form.auditFeasible} className={`grid gap-4 ${!form.auditFeasible ? "opacity-50" : ""}`}>
     <div><Label>2. Audit Title *</Label><Input className="mt-2" readOnly disabled={readOnly} value={form.auditTitle} {...invalid("auditTitle")} placeholder="Generated from Audit Schedule"/><ErrorText name="auditTitle"/></div>
-    <div><Label>3. Lead / Internal Auditor *</Label><Select value={form.leadAuditorId} disabled={disabled("leadAuditorId") || eligibilityUnavailable} onValueChange={value => set("leadAuditorId", value)}><SelectTrigger className="mt-2" {...invalid("leadAuditorId")}><SelectValue placeholder="Select lead auditor"/></SelectTrigger><SelectContent>{leadUsers.map(user => <SelectItem key={user.id} value={user.id}>{user.fullName}{user.designation ? ` — ${user.designation}` : ""}</SelectItem>)}{form.leadAuditorId && !leadUsers.some(user => user.id === form.leadAuditorId) && <SelectItem value={form.leadAuditorId} disabled>{participantName(form.leadAuditorId)} — unavailable, replace</SelectItem>}</SelectContent></Select><ErrorText name="leadAuditorId"/>{form.scheduleId && selectedSchedule?.teamLeadIds != null && !leadUsers.length && <p className="mt-1 text-xs text-muted-foreground">No selected Audit Team Leads currently have eligible Audit access for this audit.</p>}</div>
-    <div><Label>4. Audit Team *</Label><DropdownMenu><DropdownMenuTrigger asChild><Button type="button" variant="outline" className="mt-2 w-full justify-between font-normal" disabled={disabled("teamMemberIds")} {...invalid("teamMemberIds")}><span className="truncate">{selectedTeamNames.length ? selectedTeamNames.join(", ") : "Select Audit Team"}</span><ChevronDown className="ml-2 size-4 shrink-0"/></Button></DropdownMenuTrigger><DropdownMenuContent className="w-[var(--radix-dropdown-menu-trigger-width)]">{teamUsers.map(user => <DropdownMenuCheckboxItem key={user.id} disabled={eligibilityUnavailable} checked={form.teamMemberIds.includes(user.id)} onSelect={event => event.preventDefault()} onCheckedChange={checked => toggleTeamMember(user.id, checked === true)}>{user.fullName}{user.designation ? ` — ${user.designation}` : ""}</DropdownMenuCheckboxItem>)}{form.teamMemberIds.filter(id => !teamUsers.some(user => user.id === id)).map(id => <DropdownMenuCheckboxItem key={id} checked onSelect={event => event.preventDefault()} onCheckedChange={() => toggleTeamMember(id, false)}>{participantName(id)} — unavailable, remove</DropdownMenuCheckboxItem>)}</DropdownMenuContent></DropdownMenu><ErrorText name="teamMemberIds"/><p className="mt-1 text-xs text-muted-foreground">The selected Lead / Internal Auditor is excluded from the Audit Team.</p>
+    <div><Label>3. Lead / Internal Auditor *</Label><Select value={form.leadAuditorId} disabled={disabled("leadAuditorId") || eligibilityUnavailable} onValueChange={value => set("leadAuditorId", value)}><SelectTrigger className="mt-2" {...invalid("leadAuditorId")}><SelectValue placeholder="Select lead auditor"/></SelectTrigger><SelectContent>{leadUsers.map(user => <SelectItem key={user.id} value={user.id}>{auditUserLabel(user.fullName, user.email)}{user.designation ? ` — ${user.designation}` : ""}</SelectItem>)}{form.leadAuditorId && !leadUsers.some(user => user.id === form.leadAuditorId) && <SelectItem value={form.leadAuditorId} disabled>{participantName(form.leadAuditorId)} — unavailable, replace</SelectItem>}</SelectContent></Select><ErrorText name="leadAuditorId"/>{form.scheduleId && selectedSchedule?.teamLeadIds != null && !leadUsers.length && <p className="mt-1 text-xs text-muted-foreground">No selected Audit Team Leads currently have eligible Audit access for this audit.</p>}</div>
+    <div><Label>4. Audit Team *</Label><DropdownMenu><DropdownMenuTrigger asChild><Button type="button" variant="outline" className="mt-2 w-full justify-between font-normal" disabled={disabled("teamMemberIds")} {...invalid("teamMemberIds")}><span className="truncate">{selectedTeamNames.length ? selectedTeamNames.join(", ") : "Select Audit Team"}</span><ChevronDown className="ml-2 size-4 shrink-0"/></Button></DropdownMenuTrigger><DropdownMenuContent className="w-[var(--radix-dropdown-menu-trigger-width)]">{teamUsers.map(user => <DropdownMenuCheckboxItem key={user.id} disabled={eligibilityUnavailable} checked={form.teamMemberIds.includes(user.id)} onSelect={event => event.preventDefault()} onCheckedChange={checked => toggleTeamMember(user.id, checked === true)}>{auditUserLabel(user.fullName, user.email)}{user.designation ? ` — ${user.designation}` : ""}</DropdownMenuCheckboxItem>)}{form.teamMemberIds.filter(id => !teamUsers.some(user => user.id === id)).map(id => <DropdownMenuCheckboxItem key={id} checked onSelect={event => event.preventDefault()} onCheckedChange={() => toggleTeamMember(id, false)}>{participantName(id)} — unavailable, remove</DropdownMenuCheckboxItem>)}</DropdownMenuContent></DropdownMenu><ErrorText name="teamMemberIds"/><p className="mt-1 text-xs text-muted-foreground">The selected Lead / Internal Auditor is excluded from the Audit Team.</p>
       {eligibilityUnavailable && <p role="alert" className="mt-1 text-sm text-destructive">{!form.scheduleId ? "Select an individual audit to load eligible users." : "Eligible users are unavailable. Connect and retry before saving."} {navigator.onLine && form.scheduleId && <Button type="button" variant="link" onClick={() => void options.refetch()}>Retry</Button>}</p>}
       {!eligibilityUnavailable && form.teamMemberIds.some(id => !users.some(user => user.id === id)) && <p role="alert" className="mt-1 text-sm text-destructive">Some retained team selections are not eligible for this audit. Remove or replace them before saving.</p>}
     </div>
-    <div><Label>5. Auditee Roles *</Label><DropdownMenu><DropdownMenuTrigger asChild><Button type="button" variant="outline" className="mt-2 w-full justify-between font-normal" disabled={disabled("auditeeId") || auditeeRoles.isLoading} {...invalid("auditeeRoleIds")}><span className="truncate">{selectedAuditeeRoleNames.length ? selectedAuditeeRoleNames.join(", ") : auditeeRoles.isLoading ? "Loading roles…" : "Select auditee roles"}</span><ChevronDown className="ml-2 size-4 shrink-0"/></Button></DropdownMenuTrigger><DropdownMenuContent className="w-[var(--radix-dropdown-menu-trigger-width)]">{(auditeeRoles.data ?? []).map(role => <DropdownMenuCheckboxItem key={role.id} checked={selectedAuditeeRoleIds.includes(role.id)} onSelect={event => event.preventDefault()} onCheckedChange={checked => toggleAuditeeRole(role.id, checked === true)}>{role.name}</DropdownMenuCheckboxItem>)}</DropdownMenuContent></DropdownMenu><ErrorText name="auditeeRoleIds"/></div>
+    <div><Label htmlFor="plan-auditee">5. Auditee *</Label>
+      <DropdownMenu><DropdownMenuTrigger asChild>
+        <Button id="plan-auditee" type="button" variant="outline" className="mt-2 w-full justify-between font-normal"
+          disabled={disabled("auditeeId") || (!selectedAuditeeIds.length && eligibilityUnavailable)} {...invalid("auditeeUserIds")}>
+          <span className="truncate">{selectedAuditeeIds.length ? selectedAuditeeIds.map(participantName).join(", ")
+            : legacyAuditee ? legacyAuditeeNames : !form.scheduleId ? "Select an individual audit first" : options.isFetching ? "Loading eligible users…" : "Select Auditee"}</span>
+          <ChevronDown className="ml-2 size-4 shrink-0"/>
+        </Button>
+      </DropdownMenuTrigger><DropdownMenuContent className="max-h-72 w-[var(--radix-dropdown-menu-trigger-width)] overflow-y-auto">
+        {!auditeeOptions.length && <DropdownMenuLabel>{eligibilityUnavailable ? "Eligible users are unavailable" : "No eligible Auditees"}</DropdownMenuLabel>}
+        {auditeeOptions.map(user => <DropdownMenuCheckboxItem key={user.id} disabled={eligibilityUnavailable} checked={selectedAuditeeIds.includes(user.id)}
+          onSelect={event => event.preventDefault()} onCheckedChange={checked => toggleAuditee(user.id, checked === true)}>
+          {auditUserLabel(user.fullName, user.email)}{user.designation ? ` — ${user.designation}` : ""}
+        </DropdownMenuCheckboxItem>)}
+        {selectedAuditeeIds.filter(id => !auditeeOptions.some(user => user.id === id)).map(id => <DropdownMenuCheckboxItem key={id} checked
+          onSelect={event => event.preventDefault()} onCheckedChange={() => toggleAuditee(id, false)}>{participantName(id)} — unavailable, remove</DropdownMenuCheckboxItem>)}
+      </DropdownMenuContent></DropdownMenu>
+      <ErrorText name="auditeeUserIds"/>
+      {!readOnly && <p className="mt-1 text-xs text-muted-foreground">Only eligible users for the linked project or department are listed. The Lead / Internal Auditor and Audit Team are excluded.{legacyAuditee && " This plan has historical Auditee Roles. Select users here to replace them."}</p>}
+    </div>
     <div><Label>6. QA/QC Scope *</Label><Textarea className="mt-2" disabled={disabled("qaqcScope")} value={form.qaqcScope} onChange={event => set("qaqcScope", event.target.value)} {...invalid("qaqcScope")} placeholder="Prefilled from Audit Schedule; edit for this Audit Plan"/><ErrorText name="qaqcScope"/></div>
     <div><Label>7. Audit Type *</Label><Input className="mt-2" readOnly disabled={readOnly} value={form.auditTypes.join(", ")} {...invalid("auditTypes")} placeholder="Prefilled from Audit Schedule"/><ErrorText name="auditTypes"/></div>
     <PlanSelection id="auditMethods" number={8} label="Audit Method" options={Object.values(AuditPlanAuditMethodsItem)}
@@ -1893,72 +2127,33 @@ function PlanForm({ schedules, onClose, initial, presetSchedule, presetProgramme
     <PlanSelection id="auditCriteria" number={9} label="Audit Criteria" options={Object.values(AuditPlanAuditCriteriaItem)}
       value={form.auditCriteria ?? []} onChange={value => set("auditCriteria", value)}
       disabled={disabled("auditCriteria")} required={fc.fieldProps("auditCriteria").required} error={errors.auditCriteria}/>
-    <div><Label>10. Audit Language *</Label><Textarea className="mt-2" readOnly disabled={readOnly} value={form.auditLanguage} {...invalid("auditLanguage")}/><ErrorText name="auditLanguage"/></div>
-    <div><Label>11. QA/QC References *</Label><Select value={form.qaqcReference} disabled={readOnly || !form.scheduleId || ro("qaqcReference")} onValueChange={value => set("qaqcReference", value)}><SelectTrigger className="mt-2" {...invalid("qaqcReference")}><SelectValue placeholder="Select QA/QC reference"/></SelectTrigger><SelectContent>{form.qaqcReference && <SelectItem value={form.qaqcReference}>{form.qaqcReference}</SelectItem>}</SelectContent></Select><ErrorText name="qaqcReference"/></div>
-    <div><Label>12. Description of Audit</Label><Textarea className="mt-2" value={form.description ?? ""} disabled={disabled("description")} onChange={event => set("description", event.target.value)} placeholder="Optional"/></div>
-    <PlanDateTimeField number={13} label="Start Date & Time" remark={form.startDateTimeRemark} onRemarkChange={value => set("startDateTimeRemark", value)} remarkReadOnly={readOnly || ro("startDateTimeRemark")} error={errors.startDateTime} inputProps={{ ...dateBounds, value: form.startDateTime.slice(0,16), disabled: disabled("startDateTime"), ...invalid("startDateTime"), onChange: event => set("startDateTime", event.target.value) }}/>
-    <PlanDateTimeField number={14} label="End Date & Time" remark={form.endDateTimeRemark} onRemarkChange={value => set("endDateTimeRemark", value)} remarkReadOnly={readOnly || ro("endDateTimeRemark")} error={errors.endDateTime} inputProps={{ ...dateBounds, value: form.endDateTime.slice(0,16), disabled: disabled("endDateTime"), ...invalid("endDateTime"), onChange: event => set("endDateTime", event.target.value) }}/>
-    <PlanDateTimeField number={15} label="Opening Meeting" remark={form.openingMeetingDateTimeRemark} onRemarkChange={value => set("openingMeetingDateTimeRemark", value)} remarkReadOnly={readOnly || ro("openingMeetingDateTimeRemark")} error={errors.openingMeetingDateTime} inputProps={{ ...dateBounds, value: form.openingMeetingDateTime.slice(0,16), disabled: disabled("openingMeetingDateTime"), ...invalid("openingMeetingDateTime"), onChange: event => set("openingMeetingDateTime", event.target.value) }}/>
-    <PlanDateTimeField number={16} label="Closing Meeting" remark={form.closingMeetingDateTimeRemark} onRemarkChange={value => set("closingMeetingDateTimeRemark", value)} remarkReadOnly={readOnly || ro("closingMeetingDateTimeRemark")} error={errors.closingMeetingDateTime} inputProps={{ ...dateBounds, value: form.closingMeetingDateTime.slice(0,16), disabled: disabled("closingMeetingDateTime"), ...invalid("closingMeetingDateTime"), onChange: event => set("closingMeetingDateTime", event.target.value) }}/>
-    <div className="min-w-0 max-w-full space-y-3"><div className="flex flex-wrap items-center justify-between gap-2"><div><Label>17. Activity Details *</Label><p className="mt-1 text-xs text-muted-foreground">Add one row for each Activities master-data value. Planned dates must fall within the linked Audit, including its first and last day.</p></div>{!readOnly && <Button type="button" variant="outline" size="sm" onClick={addActivity} disabled={activityStructureLocked}><Plus className="mr-2 size-4"/>Add row</Button>}</div>
-      <p className="text-sm text-muted-foreground">{initial
-        ? "Activity roles default from the Activities master. Auditees default from the selected schedule’s role assignments. You can change either selection; saved choices are not overwritten when defaults change."
-        : "Activity roles default from the Activities master. Schedule-assigned auditees are included when available; selecting an Auditee Role is sufficient when no users are assigned."}</p>
-      {auditeeRoles.isError && <p role="alert" className="text-sm text-destructive">Unable to load activity roles. <Button type="button" variant="link" onClick={() => void auditeeRoles.refetch()}>Retry</Button></p>}
-      <div className="overflow-x-auto rounded-lg border"><Table><TableHeader><TableRow><TableHead className="min-w-56">Activities / Section</TableHead><TableHead className="min-w-72">Remarks</TableHead><TableHead className="min-w-56">Auditee Role</TableHead>{initial && <TableHead className="min-w-56">Auditees for the Activity</TableHead>}<TableHead className="min-w-56">Planned Start *</TableHead><TableHead className="min-w-56">Planned End *</TableHead>{!readOnly && <TableHead className="w-16 text-right">Action</TableHead>}</TableRow></TableHeader><TableBody>
-        {activityRows.map(row => <TableRow key={row.id}><TableCell className="align-top"><Select value={row.section} disabled={disabled("activitySection") || activityMaster.isLoading} onValueChange={value => selectActivity(row.id, value)}><SelectTrigger {...invalid(`activity-${row.id}-section`)}><SelectValue placeholder={activityMaster.isLoading ? "Loading activities…" : "Select activity"}/></SelectTrigger><SelectContent>{activityMaster.options.map(activity => <SelectItem key={activity.value} value={activity.value} disabled={activity.value !== row.section && activityRows.some(candidate => candidate.section === activity.value)}>{activity.label}</SelectItem>)}</SelectContent></Select><ErrorText name={`activity-${row.id}-section`}/></TableCell>
+    <div><Label htmlFor="plan-objective">10. Objective *</Label><Textarea id="plan-objective" className="mt-2" rows={4} maxLength={4000} disabled={disabled("auditObjective")} value={form.auditObjective ?? ""} onChange={event => set("auditObjective", event.target.value)} {...invalid("auditObjective")} placeholder="Enter the audit objective"/><ErrorText name="auditObjective"/></div>
+    <div><Label>11. Audit Language *</Label><Textarea className="mt-2" readOnly disabled={readOnly} value={form.auditLanguage} {...invalid("auditLanguage")}/><ErrorText name="auditLanguage"/></div>
+    <div><Label>12. QA/QC References *</Label><Select value={form.qaqcReference} disabled={readOnly || !form.scheduleId || ro("qaqcReference")} onValueChange={value => set("qaqcReference", value)}><SelectTrigger className="mt-2" {...invalid("qaqcReference")}><SelectValue placeholder="Select QA/QC reference"/></SelectTrigger><SelectContent>{form.qaqcReference && <SelectItem value={form.qaqcReference}>{form.qaqcReference}</SelectItem>}</SelectContent></Select><ErrorText name="qaqcReference"/></div>
+    <div><Label>13. Description of Audit</Label><Textarea className="mt-2" value={form.description ?? ""} disabled={disabled("description")} onChange={event => set("description", event.target.value)} placeholder="Optional"/></div>
+    <PlanDateTimeField number={14} label="Start Date & Time" remark={form.startDateTimeRemark} onRemarkChange={value => set("startDateTimeRemark", value)} remarkReadOnly={readOnly || ro("startDateTimeRemark")} error={errors.startDateTime} inputProps={{ ...dateBounds, value: form.startDateTime.slice(0,16), disabled: disabled("startDateTime"), ...invalid("startDateTime"), onChange: event => set("startDateTime", event.target.value) }}/>
+    <PlanDateTimeField number={15} label="End Date & Time" remark={form.endDateTimeRemark} onRemarkChange={value => set("endDateTimeRemark", value)} remarkReadOnly={readOnly || ro("endDateTimeRemark")} error={errors.endDateTime} inputProps={{ ...dateBounds, value: form.endDateTime.slice(0,16), disabled: disabled("endDateTime"), ...invalid("endDateTime"), onChange: event => set("endDateTime", event.target.value) }}/>
+    <PlanDateTimeField number={16} label="Opening Meeting" remark={form.openingMeetingDateTimeRemark} onRemarkChange={value => set("openingMeetingDateTimeRemark", value)} remarkReadOnly={readOnly || ro("openingMeetingDateTimeRemark")} error={errors.openingMeetingDateTime} inputProps={{ ...dateBounds, value: form.openingMeetingDateTime.slice(0,16), disabled: disabled("openingMeetingDateTime"), ...invalid("openingMeetingDateTime"), onChange: event => set("openingMeetingDateTime", event.target.value) }}/>
+    <PlanDateTimeField number={17} label="Closing Meeting" remark={form.closingMeetingDateTimeRemark} onRemarkChange={value => set("closingMeetingDateTimeRemark", value)} remarkReadOnly={readOnly || ro("closingMeetingDateTimeRemark")} error={errors.closingMeetingDateTime} inputProps={{ ...dateBounds, value: form.closingMeetingDateTime.slice(0,16), disabled: disabled("closingMeetingDateTime"), ...invalid("closingMeetingDateTime"), onChange: event => set("closingMeetingDateTime", event.target.value) }}/>
+     <div className="min-w-0 max-w-full space-y-3"><div className="flex flex-wrap items-center justify-between gap-2"><div><Label>18. Activity Details *</Label><p className="mt-1 text-xs text-muted-foreground">Activities linked to the selected Audit Type are added automatically. Add OTHERS manually; it can appear more than once. Add each other activity once. Planned dates must fall within the linked Audit.</p></div>{!readOnly && <Button type="button" variant="outline" size="sm" onClick={addActivity} disabled={activityStructureLocked}><Plus className="mr-2 size-4"/>Add row</Button>}</div>
+       <p className="text-sm text-muted-foreground">Choose activity Auditees from the users selected in field 5. You can assign different people to each activity.</p>
+       {activityMaster.isLoading && <p className="text-sm text-muted-foreground">Loading Activities master…</p>}
+       {activityMaster.error && <p role="alert" className="text-sm text-destructive">Unable to load Activities master. <Button type="button" variant="link" onClick={() => void activityMaster.refetch()}>Retry</Button></p>}
+       <div className="overflow-x-auto rounded-lg border"><Table><TableHeader><TableRow><TableHead className="min-w-56">Activities / Section</TableHead><TableHead className="min-w-72">Remarks</TableHead><TableHead className="min-w-56">Auditees for the Activity</TableHead><TableHead className="min-w-56">Planned Start *</TableHead><TableHead className="min-w-56">Planned End *</TableHead>{!readOnly && <TableHead className="w-16 text-right">Action</TableHead>}</TableRow></TableHeader><TableBody>
+         {activityRows.map(row => <TableRow key={row.id}><TableCell className="align-top"><Select value={row.section} disabled={disabled("activitySection") || activityMaster.isLoading} onValueChange={value => selectActivity(row.id, value)}><SelectTrigger {...invalid(`activity-${row.id}-section`)}><SelectValue placeholder={activityMaster.isLoading ? "Loading activities…" : !form.auditTypes.length ? "Select an audit first" : !availableActivityOptions.length ? "No activities for this Audit Type" : "Select activity"}/></SelectTrigger><SelectContent>{availableActivityOptions.map(activity => <SelectItem key={activity.value} value={activity.value} disabled={!isRepeatableAuditPlanActivity(activity.value) && activity.value !== row.section && activityRows.some(candidate => candidate.id !== row.id && candidate.section.trim().toLocaleLowerCase() === activity.value.trim().toLocaleLowerCase())}>{activity.label}</SelectItem>)}{row.section && !availableActivityOptions.some(activity => activity.value === row.section) && <SelectItem key={row.section} value={row.section} disabled>{activityMaster.options.find(activity => activity.value === row.section)?.label ?? row.section}</SelectItem>}</SelectContent></Select><ErrorText name={`activity-${row.id}-section`}/></TableCell>
           <TableCell className="align-top"><Textarea rows={3} value={row.remarks} disabled={disabled("activityRemarks")} {...invalid(`activity-${row.id}-remarks`)} onChange={event => setActivity(row.id, "remarks", event.target.value)} placeholder="Enter remarks"/><ErrorText name={`activity-${row.id}-remarks`}/></TableCell>
-          <TableCell className="align-top">
-            <ActivityMultiSelect label={`Select Auditee Role for ${row.section || "activity"}`}
-              options={(auditeeRoles.data ?? []).filter(role => role.active).map(role => ({ id: role.id, name: role.name }))}
-              value={row.roleIds ?? activityRoleDefaults(activityMaster.options.find(option => option.value === row.section)?.metadata)} disabled={disabled("activityRoleIds") || auditeeRoles.isLoading || auditeeRoles.isError || linkedSchedule.isFetching || !selectedSchedule}
-              onChange={ids => setActivityRoles(row.id, ids)}/>
-            {!readOnly && <Button type="button" variant="link" size="sm" disabled={disabled("activityRoleIds") || !row.section || activityMaster.isLoading || !!activityMaster.error || linkedSchedule.isFetching}
-              onClick={() => setActivityRoles(row.id, activityRoleDefaults(activityMaster.options.find(option => option.value === row.section)?.metadata))}>Use activity master roles</Button>}
-            {!initial && <ErrorText name={`activity-${row.id}-auditeeId`}/>}
-          </TableCell>
-          {initial && <TableCell className="align-top">
-            <ActivityMultiSelect label={`Select auditees for ${row.section || "activity"}`} options={users.map(user => ({ id: user.id, name: user.fullName }))}
-              historicalOptions={activityAuditeeIds(row).map(id => ({ id, name: participantName(id) }))}
-              value={activityAuditeeIds(row)} disabled={disabled("activityAuditeeId")} onChange={ids => setActivityAuditees(row.id, ids)}/>
-            {!readOnly && <Button type="button" variant="link" size="sm" disabled={disabled("activityAuditeeId") || !selectedSchedule || linkedSchedule.isFetching || !activityAuditeeDefaults(row.roleIds ?? [], selectedSchedule?.activityRoleAssignments).length}
-              onClick={() => setActivityAuditees(row.id, activityAuditeeDefaults(row.roleIds ?? [], selectedSchedule?.activityRoleAssignments))}>Use schedule auditees</Button>}
-            <ErrorText name={`activity-${row.id}-auditeeId`}/>
-            {!!row.roleIds?.length && !activityAuditeeDefaults(row.roleIds, selectedSchedule?.activityRoleAssignments).length &&
-              <p className="mt-1 text-xs text-muted-foreground">No users are assigned to these roles in this schedule. Select auditees manually or update the schedule.</p>}
-          </TableCell>}
+           <TableCell className="align-top">
+             <ActivityMultiSelect label={`Select Auditees for ${row.section || "activity"}`} options={activityAuditeeOptions}
+               historicalOptions={activityAuditeeHistoricalOptions} value={activityAuditeeIds(row)}
+               disabled={disabled("activityAuditeeId") || (!initial && !selectedAuditeeIds.length)}
+               onChange={ids => setActivityAuditees(row.id, ids)}/>
+             <ErrorText name={`activity-${row.id}-auditeeId`}/>
+           </TableCell>
           <TableCell className="align-top"><Input aria-label={`Planned Start for ${row.section || "activity"}`} type="datetime-local" {...dateBounds} value={(row.plannedStartDateTime ?? "").slice(0,16)} disabled={disabled("activityPlannedStartDateTime")} {...invalid(`activity-${row.id}-plannedStartDateTime`)} onChange={event => setActivity(row.id, "plannedStartDateTime", event.target.value)}/><ErrorText name={`activity-${row.id}-plannedStartDateTime`}/>{row.legacyDateTimeDerived && <p className="mt-1 text-xs text-muted-foreground">Derived from saved legacy date/time. Confirm or correct before saving.</p>}</TableCell>
           <TableCell className="align-top"><Input aria-label={`Planned End for ${row.section || "activity"}`} type="datetime-local" {...dateBounds} value={(row.plannedEndDateTime ?? "").slice(0,16)} disabled={disabled("activityPlannedEndDateTime")} {...invalid(`activity-${row.id}-plannedEndDateTime`)} onChange={event => setActivity(row.id, "plannedEndDateTime", event.target.value)}/><ErrorText name={`activity-${row.id}-plannedEndDateTime`}/></TableCell>
           {!readOnly && <TableCell className="align-top text-right"><Button type="button" size="icon" variant="ghost" aria-label="Delete activity row" onClick={() => deleteActivity(row.id)} disabled={activityStructureLocked}><Trash2 className="size-4"/></Button></TableCell>}</TableRow>)}
-        {!activityRows.length && <TableRow><TableCell colSpan={5 + (initial ? 1 : 0) + (readOnly ? 0 : 1)} className="py-8 text-center text-sm text-muted-foreground">No activity rows. Add the first activity.</TableCell></TableRow>}
+         {!activityRows.length && <TableRow><TableCell colSpan={5 + (readOnly ? 0 : 1)} className="py-8 text-center text-sm text-muted-foreground">No activity rows. Add the first activity.</TableCell></TableRow>}
       </TableBody></Table></div><ErrorText name="activities"/></div>
-    <div>
-      <Label>18. Audit Plan Circulation *</Label>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button type="button" variant="outline" className="mt-2 w-full justify-between font-normal"
-            disabled={disabled("circulationRoleIds") || ro("auditPlanCirculation") || auditeeRoles.isLoading || auditeeRoles.isError}
-            {...invalid("circulationRoleIds")}>
-            <span className="truncate">{(readOnly ? form.auditPlanCirculation : circulation) || (auditeeRoles.isLoading ? "Loading workspace roles…" : "Select workspace roles")}</span>
-            <ChevronDown className="ml-2 size-4 shrink-0"/>
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent className="w-[var(--radix-dropdown-menu-trigger-width)] max-h-64 overflow-y-auto">
-          {circulationRoles.map(role => <DropdownMenuCheckboxItem key={role.id}
-            checked={selectedCirculationRoleIds.includes(role.id)} onSelect={event => event.preventDefault()}
-            onCheckedChange={checked => toggleCirculationRole(role.id, checked === true)}>{role.name}</DropdownMenuCheckboxItem>)}
-          {selectedCirculationRoleIds.filter(id => !circulationRoles.some(role => role.id === id)).map(id =>
-            <DropdownMenuCheckboxItem key={id} checked onSelect={event => event.preventDefault()}
-              onCheckedChange={() => toggleCirculationRole(id, false)}>
-              {auditeeRoles.data?.find(role => role.id === id)?.name ?? "Unavailable workspace role"} (remove to continue)
-            </DropdownMenuCheckboxItem>)}
-        </DropdownMenuContent>
-      </DropdownMenu>
-      {auditeeRoles.isError && <p className="mt-1 text-sm text-destructive">Unable to load Audit workspace roles. Close and reopen the form to retry.</p>}
-      {!auditeeRoles.isLoading && !auditeeRoles.isError && !circulationRoles.length && <p className="mt-1 text-sm text-muted-foreground">No active Audit workspace roles are available.</p>}
-      {initial && initial.circulationRoleIds === undefined && initial.auditPlanCirculation && !readOnly && <p className="mt-1 text-xs text-muted-foreground">Previous circulation: {initial.auditPlanCirculation}. Select the workspace roles to use when saving this plan.</p>}
-      <ErrorText name="circulationRoleIds"/><ErrorText name="circulation"/>
-    </div>
     </fieldset>
     <DialogFooter><Button variant="outline" onClick={onClose}>{readOnly ? "Back to plans" : "Cancel"}</Button>{!readOnly && <Button onClick={save} disabled={!form.auditFeasible || create.isPending || update.isPending}>{initial ? "Save changes" : "Create Plan"}</Button>}</DialogFooter>
   </div>;
@@ -1986,7 +2181,7 @@ function SendForAuditDialog({ plan, open, onOpenChange, onSent }: {
     <DialogContent className="max-w-lg">
       <DialogHeader>
         <DialogTitle>{workflowConfirmationMessage("send", "this audit plan").title}</DialogTitle>
-        <DialogDescription>This will hand the plan over to Audit Execution and notify active users linked to the roles saved in Audit Plan Circulation. Recipients from other configured email rules will still apply. Choose Cancel to leave the workflow unchanged.</DialogDescription>
+        <DialogDescription>This will hand the plan over to Audit Execution and send notifications according to configured email rules. Choose Cancel to leave the workflow unchanged.</DialogDescription>
       </DialogHeader>
       <DialogFooter>
         <Button variant="outline" onClick={() => onOpenChange(false)} disabled={sendForAudit.isPending}>Cancel</Button>
@@ -2084,21 +2279,42 @@ function Audits() {
   </div>;
 }
 
-function MeetingEditor({ auditId, kind, value, openingAttendees }: { auditId: string; kind: "opening" | "closing"; value?: MeetingMinutes; openingAttendees?: readonly string[] }) {
+function MeetingEditor({ auditId, kind, value, openingAttendees, defaultAttendees }: { auditId: string; kind: "opening" | "closing"; value?: MeetingMinutes; openingAttendees?: readonly string[]; defaultAttendees?: readonly string[] }) {
+  const initialAttendees = () => value ? value.attendees : [...new Set(defaultAttendees ?? [])];
   const [form, setForm] = useState<MeetingMinutes>(value ? { ...value,
     heldAt: value.heldAtLocal ?? value.heldAt,
-  } : { heldAt: "", attendees: [], minutes: "" });
+  } : { heldAt: "", attendees: initialAttendees(), minutes: "" });
   const [attendeePickerOpen, setAttendeePickerOpen] = useState(false);
   const qc = useQueryClient(); const { toast } = useToast();
   const permissions = useAuditCapabilities();
   const fa = useFieldAccess("audit"); const locked = !permissions.can("audits", "create_edit") || fa.readOnly("audit-execution", `${kind}Meeting`);
   const opening = useUpdateAuditOpeningMeeting(); const closing = useUpdateAuditClosingMeeting();
   const attendeeOptions = useListAuditMeetingAttendees(auditId);
+  const activityMaster = useLov("activities");
+  const appliedMinutesDefault = useRef(false);
+  useEffect(() => {
+    if (appliedMinutesDefault.current || value?.minutes?.trim()) return;
+    if (activityMaster.isLoading || activityMaster.error) return;
+    const targetActivityValue = kind === "opening" ? "opening_meeting" : "closing_meeting";
+    const meetingRow = activityMaster.options.find(
+      option => option.value.trim().toLowerCase() === targetActivityValue,
+    );
+    const defaultMinutes = typeof meetingRow?.metadata?.activityDefaultRemarks === "string"
+      ? meetingRow.metadata.activityDefaultRemarks
+      : "";
+    appliedMinutesDefault.current = true;
+    if (!defaultMinutes.trim()) return;
+    setForm(current => (current.minutes.trim() ? current : { ...current, minutes: defaultMinutes }));
+  }, [kind, value?.minutes, activityMaster.isLoading, activityMaster.error, activityMaster.options]);
   const auditContext = useGetAudit(auditId);
   const bounds = auditContext.data?.openingMeetingBounds;
   const dateError = meetingDateError(kind, form.heldAt, bounds?.fromDate, bounds?.toDate);
   const users = attendeeOptions.data ?? [];
   const selectableUsers = users.filter(user => user.canSelect !== false);
+  const attendeeLabel = (id: string) => {
+    const user = users.find(user => user.id.toLowerCase() === id.trim().toLowerCase());
+    return user ? auditUserLabel(user.fullName, user.email) : meetingAttendeeLabel(id, users);
+  };
   const toggleAttendee = (id: string) => setForm(current => ({
     ...current, attendees: current.attendees.includes(id)
       ? current.attendees.filter(value => value !== id) : [...current.attendees, id],
@@ -2120,13 +2336,23 @@ function MeetingEditor({ auditId, kind, value, openingAttendees }: { auditId: st
     <MeetingHeldAt kind={kind} value={form.heldAt ?? ""} locked={locked} loading={auditContext.isLoading}
       from={bounds?.fromDate} to={bounds?.toDate} onChange={heldAt => setForm(v => ({ ...v, heldAt }))}/>
     <div className="space-y-2">
-      <Label id={`${kind}-meeting-attendees`}>Attendees</Label>
+      <div className="flex items-center justify-between gap-2">
+        <Label id={`${kind}-meeting-attendees`}>Attendees</Label>
+        {!locked && form.attendees.length > 0 && (
+          <Button type="button" variant="ghost" size="sm" className="h-auto px-2 py-0.5 text-xs text-muted-foreground hover:text-destructive" onClick={() => setForm(current => ({ ...current, attendees: [] }))}>
+            Remove all
+          </Button>
+        )}
+      </div>
       <Popover open={attendeePickerOpen} onOpenChange={setAttendeePickerOpen}>
         <PopoverTrigger asChild><Button type="button" variant="outline" role="combobox" aria-labelledby={`${kind}-meeting-attendees`} aria-expanded={attendeePickerOpen} disabled={locked || attendeeOptions.isLoading || !!attendeeOptions.error} className="w-full justify-between font-normal">{attendeeOptions.isLoading ? "Loading Audit users…" : `Select Audit users${form.attendees.length ? ` (${form.attendees.length} selected)` : ""}`}<ChevronDown className="ml-2 size-4 opacity-50"/></Button></PopoverTrigger>
-        <PopoverContent align="start" className="w-[min(28rem,calc(100vw-2rem))] p-0"><Command><CommandInput placeholder="Search Audit users…"/><CommandList><CommandEmpty>No matching Audit users.</CommandEmpty><CommandGroup>{selectableUsers.map(user => <CommandItem key={user.id} value={`${user.fullName} ${user.designation ?? ""} ${user.id}`} onSelect={() => toggleAttendee(user.id)}><Check className={`mr-2 size-4 ${form.attendees.includes(user.id) ? "opacity-100" : "opacity-0"}`}/><span>{user.fullName}{user.designation ? <span className="text-muted-foreground"> — {user.designation}</span> : null}</span></CommandItem>)}</CommandGroup></CommandList></Command></PopoverContent>
+        <PopoverContent align="start" className="w-[min(28rem,calc(100vw-2rem))] p-0"><Command><CommandInput placeholder="Search project / department users…"/><CommandList><CommandEmpty>No matching Audit users.</CommandEmpty><CommandGroup>{selectableUsers.map(user => <CommandItem key={user.id} value={`${user.fullName} ${user.email ?? ""} ${user.designation ?? ""} ${user.id}`} onSelect={() => toggleAttendee(user.id)}><Check className={`mr-2 size-4 ${form.attendees.includes(user.id) ? "opacity-100" : "opacity-0"}`}/><span>{auditUserLabel(user.fullName, user.email)}{user.designation ? <span className="text-muted-foreground"> — {user.designation}</span> : null}</span></CommandItem>)}</CommandGroup></CommandList></Command></PopoverContent>
       </Popover>
+      <p className="text-xs text-muted-foreground">
+        Pre-filled from Audit Plan &ldquo;5. Auditee&rdquo; by default. You can add additional Audit users from this project or department, or remove attendees.
+      </p>
       {attendeeOptions.error && <p className="text-sm text-destructive">Unable to load Audit users. <button type="button" className="underline" onClick={() => void attendeeOptions.refetch()}>Retry</button></p>}
-      {form.attendees.length > 0 && <div className="flex flex-wrap gap-2">{form.attendees.map(id => <Badge key={id} variant="secondary" className="gap-1.5 py-1">{meetingAttendeeLabel(id, users)}{!locked && <button type="button" aria-label={`Remove ${meetingAttendeeLabel(id, users)}`} onClick={() => toggleAttendee(id)}><XCircle className="size-3.5"/></button>}</Badge>)}</div>}
+      {form.attendees.length > 0 && <div className="flex flex-wrap gap-2">{form.attendees.map(id => <Badge key={id} variant="secondary" className="gap-1.5 py-1">{attendeeLabel(id)}{!locked && <button type="button" className="text-muted-foreground hover:text-destructive" aria-label={`Remove ${attendeeLabel(id)}`} onClick={() => toggleAttendee(id)}><XCircle className="size-3.5"/></button>}</Badge>)}</div>}
     </div>
     {kind === "closing" && <NotRepresentedClosingAttendees opening={openingAttendees} closing={value || form.heldAt || form.minutes || form.attendees.length ? form.attendees : undefined}
       users={users} loading={attendeeOptions.isLoading} error={!!attendeeOptions.error}/>}
@@ -2134,31 +2360,42 @@ function MeetingEditor({ auditId, kind, value, openingAttendees }: { auditId: st
   </CardContent></Card>;
 }
 
-function Checklist({ auditId, initial }: { auditId: string; initial: ChecklistItem[] }) {
+function Checklist({ auditId, initial = [], goodPracticeOnly = false, locked = false }: {
+  auditId: string; initial?: ChecklistItem[]; goodPracticeOnly?: boolean; locked?: boolean;
+}) {
   const permissions = useAuditCapabilities();
-  const readOnly = !permissions.can("audits", "create_edit");
-  const empty = () => ({ clause: "", auditArea: "", question: "", description: "", auditFinding: "", riskLevel: "", evidenceIds: [] as string[], files: [] as PendingChecklistEvidence[] });
+  const readOnly = locked || !permissions.can("audits", "create_edit");
+  const empty = () => ({ questionNumber: "", clause: "", auditArea: "", section: "", question: "", questionStatus: "Active", yesNoNa: "", description: "", auditFinding: goodPracticeOnly ? "Good Practices" : "", riskLevel: "", evidenceIds: [] as string[], files: [] as PendingChecklistEvidence[] });
   const [open, setOpen] = useState(false);
+  const [importMasterOpen, setImportMasterOpen] = useState(false);
+  const [activeGroupTab, setActiveGroupTab] = useState("");
   const [editing, setEditing] = useState<ChecklistItem | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ChecklistItem | null>(null);
   const [draft, setDraft] = useState(empty);
   const [saving, setSaving] = useState(false);
-  const [importing, setImporting] = useState(false);
-  const [downloading, setDownloading] = useState(false);
-  const uploadInput = useRef<HTMLInputElement>(null);
+  const [pendingModalFindingChange, setPendingModalFindingChange] = useState<{
+    nextFinding: string;
+    previousRiskLevel: string;
+  } | null>(null);
+  const editingIsNaLocked = draft.yesNoNa === "NA";
+  const isDraftRiskExempt = draft.auditFinding === "Not applicable" || draft.auditFinding === "Good Practices";
+  const hasRiskRequiringFinding = Boolean(draft.auditFinding && !isDraftRiskExempt);
+  const requiresRiskLevel = Boolean(!editingIsNaLocked && (hasRiskRequiringFinding || (editing && !isDraftRiskExempt && !(draft.yesNoNa === "Yes" && !draft.auditFinding))));
   const evidenceInput = useRef<HTMLInputElement>(null);
   const completedUploads = useRef(new Map<string, string>());
   const qc = useQueryClient();
   const { toast } = useToast();
   const areas = useLov("Audit Area");
-  const evidence = useListAuditEvidence({ recordType: "audit", recordId: auditId, page: 1, limit: 200 });
+  const evidenceParams = { recordType: "audit", recordId: auditId, page: 1, limit: 200 };
+  const evidence = useListAuditEvidence(evidenceParams, {
+    query: { queryKey: getListAuditEvidenceQueryKey(evidenceParams), enabled: !goodPracticeOnly },
+  });
   const addItem = useCreateAuditChecklistItem();
   const editItem = useEditAuditChecklistItem();
   const deleteItem = useDeleteAuditChecklistItem();
-  const importItems = useImportAuditChecklistItems();
   const intent = useCreateAuditEvidenceIntent();
   const confirm = useConfirmAuditEvidence();
-  const update = (key: "clause" | "auditArea" | "question" | "description" | "auditFinding" | "riskLevel", value: string) => setDraft(current => ({ ...current, [key]: value }));
+  const update = (key: "questionNumber" | "clause" | "auditArea" | "section" | "question" | "yesNoNa" | "description" | "auditFinding" | "riskLevel", value: string) => setDraft(current => ({ ...current, [key]: value }));
   const removeSelectedEvidence = (clientReference: string) => {
     setDraft(current => ({ ...current, files: current.files.filter(item => item.clientReference !== clientReference) }));
     completedUploads.current.delete(clientReference);
@@ -2166,9 +2403,15 @@ function Checklist({ auditId, initial }: { auditId: string; initial: ChecklistIt
   };
   const reset = () => { setOpen(false); setEditing(null); setDraft(empty()); completedUploads.current.clear(); };
   const openEdit = (item: ChecklistItem) => {
+    const masterItem = item as MasterChecklistItem;
     setEditing(item);
     setDraft({
-      clause: item.clause ?? "", auditArea: item.auditArea ?? "", question: item.question,
+      questionNumber: masterItem.questionNumber ?? "",
+      clause: item.clause ?? "", auditArea: item.auditArea ?? "",
+      section: masterItem.section ?? "",
+      question: item.question,
+      questionStatus: masterItem.questionStatus || "Active",
+      yesNoNa: masterItem.yesNoNa ?? "",
       description: item.description ?? item.notes ?? "",
       auditFinding: item.auditFinding ?? (checklistFindings.find(value => value === item.result) ?? ""),
       riskLevel: item.riskLevel ?? "",
@@ -2176,28 +2419,6 @@ function Checklist({ auditId, initial }: { auditId: string; initial: ChecklistIt
     });
     completedUploads.current.clear();
     setOpen(true);
-  };
-  const download = async () => {
-    setDownloading(true);
-    try { await downloadChecklistWorkbook(areas.options, initial); }
-    catch (error) { toast({ title: "Unable to download template", description: errorText(error), variant: "destructive" }); }
-    finally { setDownloading(false); }
-  };
-  const importFile = async (file: File) => {
-    setImporting(true);
-    try {
-      if (file.size > 5 * 1024 * 1024) throw new Error("The Excel file exceeds the 5 MB import limit.");
-      const rows = parseChecklistWorkbook(await file.arrayBuffer(), areas.options, initial);
-      const saved = await importItems.mutateAsync({ id: auditId, data: rows });
-      qc.setQueryData(getGetAuditQueryKey(auditId), saved);
-      void qc.invalidateQueries({ queryKey: getGetAuditQueryKey(auditId) });
-      toast({ title: "Checklist loaded", description: "Matching Clause, Audit Area and Audit Question rows were updated; new rows were added." });
-    } catch (error) {
-      toast({ title: "Unable to import checklist", description: errorText(error), variant: "destructive" });
-    } finally {
-      if (uploadInput.current) uploadInput.current.value = "";
-      setImporting(false);
-    }
   };
   const downloadEvidence = async (storageUrl: string, fileName: string) => {
     try {
@@ -2213,11 +2434,12 @@ function Checklist({ auditId, initial }: { auditId: string; initial: ChecklistIt
     }
   };
   const save = async () => {
-    if (!draft.clause.trim() || !draft.auditArea || !draft.question.trim()) {
-      toast({ title: "Clause, Audit Area and Audit Question are required", variant: "destructive" });
+    if (readOnly || saving) return;
+    if (!draft.clause.trim() || !draft.auditArea || (!goodPracticeOnly && !draft.question.trim())) {
+      toast({ title: goodPracticeOnly ? "Clause and Audit Area are required" : "Clause, Audit Area and Audit Question are required", variant: "destructive" });
       return;
     }
-    if (!["Low", "Medium", "High"].includes(draft.riskLevel)) {
+    if (requiresRiskLevel && !["Low", "Medium", "High"].includes(draft.riskLevel)) {
       toast({ title: "Risk Level is required", description: "Select Low, Medium or High.", variant: "destructive" });
       return;
     }
@@ -2238,14 +2460,32 @@ function Checklist({ auditId, initial }: { auditId: string; initial: ChecklistIt
         return upload.id;
       });
       const data = {
-        clause: draft.clause.trim(), auditArea: draft.auditArea, question: draft.question.trim(),
-        riskLevel: draft.riskLevel as "Low" | "Medium" | "High",
-        description: draft.description.trim(), ...(draft.auditFinding ? { auditFinding: draft.auditFinding as "Minor NC" | "Moderate NC" | "Major NC" | "OFI" | "Not applicable" } : {}),
+        clause: draft.clause.trim(), auditArea: draft.auditArea,
+        ...(!goodPracticeOnly ? { question: draft.question.trim() } : {}),
+        description: draft.description.trim(), auditFinding: goodPracticeOnly ? "Good Practices" as const : checklistFindings.find(value => value === draft.auditFinding),
         evidenceIds: [...new Set([...draft.evidenceIds, ...fileIds])],
       };
+      const resolvedRiskLevel = (isDraftRiskExempt && !editingIsNaLocked)
+        ? null
+        : (draft.riskLevel ? draft.riskLevel as "Low" | "Medium" | "High" : null);
+      const extraFields = !goodPracticeOnly ? {
+        questionNumber: draft.questionNumber.trim() || null,
+        section: draft.section.trim() || null,
+        ...(draft.yesNoNa ? { yesNoNa: draft.yesNoNa } : {}),
+      } : {};
+      const editPayload = {
+        ...data,
+        ...extraFields,
+        riskLevel: resolvedRiskLevel as "Low" | "Medium" | "High",
+      };
+      const createPayload = {
+        ...data,
+        ...extraFields,
+        riskLevel: resolvedRiskLevel,
+      };
       const saved = editing
-        ? await editItem.mutateAsync({ id: auditId, itemId: editing.id, data })
-        : await addItem.mutateAsync({ id: auditId, data });
+        ? await editItem.mutateAsync({ id: auditId, itemId: editing.id, data: editPayload })
+        : await addItem.mutateAsync({ id: auditId, data: createPayload });
       qc.setQueryData(getGetAuditQueryKey(auditId), saved);
       void qc.invalidateQueries({ queryKey: getGetAuditQueryKey(auditId) });
       if (fileIds.length) void qc.invalidateQueries({ queryKey: ["/api/audit/evidence"] });
@@ -2257,7 +2497,17 @@ function Checklist({ auditId, initial }: { auditId: string; initial: ChecklistIt
       setSaving(false);
     }
   };
-  const findings = checklistFindings;
+  // A historical mismatch stays visible until the answer or finding is changed.
+  const savedFinding = editing ? editing.auditFinding ?? editing.result ?? "" : "";
+  const keepsSavedPair = Boolean(editing) && draft.auditFinding === savedFinding
+    && draft.yesNoNa === ((editing as MasterChecklistItem | null)?.yesNoNa ?? "");
+  const findings: string[] = [...findingsForAnswer(draft.yesNoNa)];
+  if (keepsSavedPair && draft.auditFinding && !findings.includes(draft.auditFinding)) findings.push(draft.auditFinding);
+  const changeAnswer = (value: string) => {
+    const conflicts = findingConflictsWithAnswer(value, draft.auditFinding);
+    setDraft(current => ({ ...current, yesNoNa: value, ...(conflicts ? { auditFinding: "", riskLevel: "" } : {}) }));
+    if (conflicts) toast({ title: "Audit Findings cleared", description: `Select a finding that applies to "${value}".` });
+  };
   const filesById = new Map((evidence.data?.items ?? []).map(file => [file.id, file]));
   const confirmDelete = () => {
     if (!deleteTarget || checklistDeletionBlockReason(deleteTarget)) return;
@@ -2274,43 +2524,83 @@ function Checklist({ auditId, initial }: { auditId: string; initial: ChecklistIt
       },
     });
   };
-  return <Card>
+  const openNew = () => { setEditing(null); setDraft(empty()); setOpen(true); };
+  return <>
+    {goodPracticeOnly ? <Button type="button" size="sm" onClick={openNew} disabled={readOnly}
+      title={locked ? "This audit report is locked for approval." : readOnly ? "You do not have permission to add checklist items." : undefined}>
+      <Plus className="mr-2 size-4"/>New Good Practice
+    </Button> : <Card>
     <CardHeader className="flex-row flex-wrap items-center justify-between gap-3">
       <div><CardTitle>Checklist</CardTitle><CardDescription>Clause-level audit questions and findings</CardDescription></div>
       <div className="flex flex-wrap gap-2">
-        <Button variant="outline" disabled={!permissions.canExport("audits") || downloading || areas.isLoading || !!areas.error || !areas.options.length} onClick={() => void download()}><Download className="mr-2 size-4"/>{downloading ? "Preparing…" : "Download Template"}</Button>
-        <Button variant="outline" disabled={readOnly || importing || areas.isLoading || !!areas.error || !areas.options.length} onClick={() => uploadInput.current?.click()}><Upload className="mr-2 size-4"/>{importing ? "Importing…" : "Upload Excel"}</Button>
-        <input ref={uploadInput} className="hidden" type="file" accept=".xlsx" onChange={event => { const file = event.target.files?.[0]; if (file) void importFile(file); }}/>
-        <Button onClick={() => { setEditing(null); setDraft(empty()); setOpen(true); }}><Plus className="mr-2 size-4"/>New Item</Button>
+        <Button variant="outline" disabled={readOnly} onClick={() => setImportMasterOpen(true)}><ClipboardCheck className="mr-2 size-4"/>Import Checklist</Button>
+        <Button onClick={openNew} disabled={readOnly}><Plus className="mr-2 size-4"/>New Item</Button>
       </div>
     </CardHeader>
     <CardContent>
-      <div className="overflow-x-auto rounded-md border">
-        <Table className="min-w-[1050px]">
-          <TableHeader><TableRow><TableHead>Clause</TableHead><TableHead>Audit Area</TableHead><TableHead>Audit Question</TableHead><TableHead>Description</TableHead><TableHead>Audit Findings</TableHead><TableHead>Evidence</TableHead><TableHead>Actions</TableHead></TableRow></TableHeader>
-          <TableBody>{initial.length ? initial.map(item => <TableRow key={item.id}>
-            <TableCell className="align-top">{item.clause || "—"}</TableCell>
-            <TableCell className="align-top">{areas.options.find(area => area.value === item.auditArea)?.label ?? item.auditArea ?? "—"}</TableCell>
-            <TableCell className="min-w-56 whitespace-normal align-top">{item.question}</TableCell>
-            <TableCell className="min-w-56 whitespace-pre-wrap align-top">{item.description || item.notes || "—"}</TableCell>
-            <TableCell className="align-top">{item.auditFinding || item.result || "—"}</TableCell>
-            <TableCell className="align-top">{item.evidenceIds?.length ? item.evidenceIds.map(id => {
-              const file = filesById.get(id);
-              return file?.storageUrl
-                ? <button key={id} type="button" className="block text-left text-primary underline" onClick={() => void downloadEvidence(file.storageUrl!, file.fileName)}>{file.fileName}</button>
-                : <span key={id} className="block text-muted-foreground">File unavailable</span>;
-            }) : "—"}</TableCell>
-            <TableCell className="align-top"><div className="flex gap-2">
-              <Button disabled={readOnly} size="sm" variant="outline" onClick={() => openEdit(item)}><Pencil className="mr-2 size-3"/>Edit</Button>
-              <Button size="sm" variant="outline" className="text-destructive" aria-label={`Delete checklist item ${item.clause ?? ""}: ${item.question}`}
-                title={checklistDeletionBlockReason(item) ?? "Delete this checklist item"}
-                disabled={Boolean(checklistDeletionBlockReason(item)) || deleteItem.isPending || saving || importing}
-                onClick={() => setDeleteTarget(item)}><Trash2 className="mr-2 size-3"/>Delete</Button>
-            </div></TableCell>
-          </TableRow>) : <TableRow><TableCell colSpan={7} className="py-10 text-center text-muted-foreground">No checklist items yet. Select New Item or upload an Excel template to add some.</TableCell></TableRow>}</TableBody>
-        </Table>
-      </div>
+      <ChecklistGroupTabs
+        auditId={auditId}
+        items={initial as MasterChecklistItem[]}
+        activeGroupTab={activeGroupTab}
+        onActiveGroupTabChange={setActiveGroupTab}
+        areaLabelOf={value => areas.options.find(area => area.value === value)?.label ?? value ?? "—"}
+        filesById={filesById}
+        readOnly={readOnly}
+        deleteBlockReasonOf={item => (deleteItem.isPending || saving) ? "Please wait for the current action to finish." : checklistDeletionBlockReason(item)}
+        onDownloadEvidence={downloadEvidence}
+        onOpenEdit={openEdit}
+        onRequestDelete={setDeleteTarget}
+        renderGeneralTable={generalItems => (
+          <div className="overflow-x-auto rounded-md border">
+            <Table className="min-w-[1400px]">
+              <TableHeader><TableRow><TableHead className="w-16">Sr.No.</TableHead><TableHead>Question Number</TableHead><TableHead>Clause</TableHead><TableHead>Audit Area</TableHead><TableHead>Section</TableHead><TableHead>Audit Question</TableHead><TableHead>Status</TableHead><TableHead>Yes/No/NA</TableHead><TableHead>Description</TableHead><TableHead>Audit Findings</TableHead><TableHead>Risk Level</TableHead><TableHead>Evidence</TableHead><TableHead>Actions</TableHead></TableRow></TableHeader>
+              <TableBody>{generalItems.length ? generalItems.map((rawItem, idx) => {
+                const item = rawItem as MasterChecklistItem;
+                const currentFinding = item.auditFinding || item.result || "";
+                const riskExempt = currentFinding === "Not applicable" || currentFinding === "Good Practices";
+                const displayedRisk = riskExempt && item.yesNoNa !== "NA" ? "" : (item.riskLevel ?? "");
+                return <TableRow key={item.id}>
+                  <TableCell className="align-top font-medium tabular-nums">{idx + 1}</TableCell>
+                  <TableCell className="align-top whitespace-nowrap">{item.questionNumber || "—"}</TableCell>
+                  <TableCell className="align-top whitespace-nowrap">{item.clause || "—"}</TableCell>
+                  <TableCell className="align-top">{areas.options.find(area => area.value === item.auditArea)?.label ?? item.auditArea ?? "—"}</TableCell>
+                  <TableCell className="align-top">{item.section || "—"}</TableCell>
+                  <TableCell className="min-w-64 whitespace-pre-wrap align-top">{item.question}</TableCell>
+                  <TableCell className="align-top"><Badge variant={(item.questionStatus || "Active").toLowerCase() === "active" ? "outline" : "secondary"}>{item.questionStatus || "Active"}</Badge></TableCell>
+                  <TableCell className="min-w-28 align-top"><ChecklistYesNoNaSelect auditId={auditId} itemId={item.id} value={item.yesNoNa} finding={item.auditFinding || item.result} readOnly={readOnly} /></TableCell>
+                  <TableCell className="min-w-52 whitespace-pre-wrap align-top">{item.description || item.notes || "—"}</TableCell>
+                  <TableCell className="align-top whitespace-nowrap">{currentFinding || "—"}</TableCell>
+                  <TableCell className="align-top whitespace-nowrap">{displayedRisk || "—"}</TableCell>
+                  <TableCell className="align-top">{item.evidenceIds?.length ? item.evidenceIds.map(id => {
+                    const file = filesById.get(id);
+                    return file?.storageUrl
+                      ? <button key={id} type="button" className="block text-left text-primary underline" onClick={() => void downloadEvidence(file.storageUrl!, file.fileName)}>{file.fileName}</button>
+                      : <span key={id} className="block text-muted-foreground">File unavailable</span>;
+                  }) : "—"}</TableCell>
+                  <TableCell className="align-top"><div className="flex gap-2">
+                    <Button disabled={readOnly} size="sm" variant="outline" onClick={() => openEdit(item)}><Pencil className="mr-2 size-3"/>Edit</Button>
+                    <Button size="sm" variant="outline" className="text-destructive" aria-label={`Delete checklist item ${item.clause ?? ""}: ${item.question}`}
+                      title={checklistDeletionBlockReason(item) ?? "Delete this checklist item"}
+                      disabled={readOnly || Boolean(checklistDeletionBlockReason(item)) || deleteItem.isPending || saving}
+                      onClick={() => setDeleteTarget(item)}><Trash2 className="mr-2 size-3"/>Delete</Button>
+                  </div></TableCell>
+                </TableRow>;
+              }) : <TableRow><TableCell colSpan={13} className="py-10 text-center text-muted-foreground">No checklist items yet. Select Import Checklist or New Item to add some.</TableCell></TableRow>}</TableBody>
+            </Table>
+          </div>
+        )}
+      />
     </CardContent>
+    <ImportChecklistDialog
+      auditId={auditId}
+      open={importMasterOpen}
+      onOpenChange={setImportMasterOpen}
+      onImported={(savedAudit, firstGroupCode) => {
+        qc.setQueryData(getGetAuditQueryKey(auditId), savedAudit);
+        void qc.invalidateQueries({ queryKey: getGetAuditQueryKey(auditId) });
+        if (firstGroupCode) setActiveGroupTab(`group:${firstGroupCode}`);
+      }}
+    />
     <Dialog open={!!deleteTarget} onOpenChange={value => { if (!value && !deleteItem.isPending) setDeleteTarget(null); }}>
       <DialogContent>
         <DialogHeader><DialogTitle>Delete this checklist item?</DialogTitle>
@@ -2323,34 +2613,49 @@ function Checklist({ auditId, initial }: { auditId: string; initial: ChecklistIt
         </DialogFooter>
       </DialogContent>
     </Dialog>
+    </Card>}
     <Dialog open={open} onOpenChange={value => { if (!value && !saving) reset(); else if (value) setOpen(true); }}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
-        <DialogHeader><DialogTitle>{editing ? "Edit Checklist Item" : "New Checklist Item"}</DialogTitle><DialogDescription>{editing ? "Update this question and its evidence." : "Add a question and optionally attach evidence. Nothing is saved until you select Save."}</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>{goodPracticeOnly ? "New Good Practice" : editing ? "Edit Checklist Item" : "New Checklist Item"}</DialogTitle><DialogDescription>{goodPracticeOnly ? "This item will be saved in the Checklist with Audit Findings set to Good Practices." : editing ? "Update this question and its evidence." : "Add a question and optionally attach evidence. Nothing is saved until you select Save."}</DialogDescription></DialogHeader>
         <div className="space-y-4">
+          {!goodPracticeOnly && <div><Label htmlFor="checklist-question-number">Question Number</Label><Input id="checklist-question-number" value={draft.questionNumber} disabled={Boolean((editing as MasterChecklistItem | null)?.masterQuestionId)} onChange={event => update("questionNumber", event.target.value)} placeholder="Enter question number"/></div>}
           <div><Label htmlFor="checklist-clause">Clause *</Label><Input id="checklist-clause" value={draft.clause} onChange={event => update("clause", event.target.value)} placeholder="Enter audit clause"/></div>
           <div><Label>Audit Area *</Label><Select value={draft.auditArea} onValueChange={value => update("auditArea", value)} disabled={areas.isLoading || !!areas.error}><SelectTrigger><SelectValue placeholder="Select Audit Area"/></SelectTrigger><SelectContent>{areas.options.map(area => <SelectItem key={area.value} value={area.value}>{area.label}</SelectItem>)}</SelectContent></Select>{areas.error && <p className="mt-1 text-sm text-destructive">Unable to load Audit Area master data. <button type="button" className="underline" onClick={() => areas.refetch()}>Retry</button></p>}{!areas.isLoading && !areas.error && !areas.options.length && <p className="mt-1 text-sm text-muted-foreground">No active Audit Area values are configured in master data.</p>}</div>
-          <div><Label htmlFor="checklist-question">Audit Question *</Label><Input id="checklist-question" value={draft.question} onChange={event => update("question", event.target.value)} placeholder="Enter the audit question"/></div>
-          <div><Label htmlFor="checklist-description">Description</Label><Textarea id="checklist-description" rows={4} value={draft.description} onChange={event => update("description", event.target.value)} placeholder="Description or findings"/></div>
-          <div><Label>Audit Findings</Label><Select value={draft.auditFinding} onValueChange={value => update("auditFinding", value)}><SelectTrigger><SelectValue placeholder="Select a finding (optional)"/></SelectTrigger><SelectContent>{findings.map(value => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent></Select>{draft.auditFinding && <button type="button" className="mt-1 text-xs text-muted-foreground underline" onClick={() => update("auditFinding", "")}>Clear selection</button>}</div>
-          <div><Label htmlFor="checklist-risk-level">Risk Level *</Label><Select value={draft.riskLevel || undefined} onValueChange={value => update("riskLevel", value)}><SelectTrigger id="checklist-risk-level" data-testid="select-checklist-risk-level" aria-required="true"><SelectValue placeholder="Select risk level"/></SelectTrigger><SelectContent>{["Low", "Medium", "High"].map(value => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent></Select></div>
+          {!goodPracticeOnly && <div><Label htmlFor="checklist-section">Section</Label><Input id="checklist-section" value={draft.section} onChange={event => update("section", event.target.value)} placeholder="Enter section"/></div>}
+          {!goodPracticeOnly && <div><Label htmlFor="checklist-question">Audit Question *</Label><Textarea id="checklist-question" rows={4} value={draft.question} onChange={event => update("question", event.target.value)} placeholder="Enter the audit question"/></div>}
+          {!goodPracticeOnly && <div><Label>Status</Label><div className="mt-1"><Badge variant={(draft.questionStatus || "Active").toLowerCase() === "active" ? "outline" : "secondary"}>{draft.questionStatus || "Active"}</Badge></div></div>}
+          {!goodPracticeOnly && <div><Label htmlFor="checklist-yes-no-na">Yes/No/NA</Label><Select value={draft.yesNoNa || ""} onValueChange={changeAnswer}><SelectTrigger id="checklist-yes-no-na"><SelectValue placeholder="Select"/></SelectTrigger><SelectContent>{YES_NO_NA_OPTIONS.map(option => <SelectItem key={option} value={option}>{option}</SelectItem>)}</SelectContent></Select></div>}
+          <div><Label htmlFor="checklist-description">Description</Label><Textarea id="checklist-description" rows={4} value={draft.description} disabled={editingIsNaLocked} onChange={event => update("description", event.target.value)} placeholder="Description or findings"/></div>
+          <div><Label>Audit Findings</Label>{goodPracticeOnly ? <p className="mt-1 text-sm">Good Practices</p> : <><Select value={draft.auditFinding} disabled={editingIsNaLocked} onValueChange={value => {
+            if (value === "Not applicable" || value === "Good Practices") {
+              if (draft.riskLevel) {
+                setPendingModalFindingChange({ nextFinding: value, previousRiskLevel: draft.riskLevel });
+                return;
+              }
+              setDraft(current => ({ ...current, auditFinding: value, riskLevel: "" }));
+              return;
+            }
+            update("auditFinding", value);
+          }}><SelectTrigger><SelectValue placeholder="Select a finding (optional)"/></SelectTrigger><SelectContent>{findings.map(value => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent></Select>{draft.auditFinding && !editingIsNaLocked && <button type="button" className="mt-1 text-xs text-muted-foreground underline" onClick={() => update("auditFinding", "")}>Clear selection</button>}</>}</div>
+          <div><Label htmlFor="checklist-risk-level">Risk Level{requiresRiskLevel ? " *" : ""}</Label><Select value={isDraftRiskExempt && !editingIsNaLocked ? "" : (draft.riskLevel || "")} disabled={editingIsNaLocked || isDraftRiskExempt} onValueChange={value => update("riskLevel", value)}><SelectTrigger id="checklist-risk-level" data-testid="select-checklist-risk-level" aria-required={requiresRiskLevel}><SelectValue placeholder={isDraftRiskExempt && !editingIsNaLocked ? "" : "Select risk level"}/></SelectTrigger><SelectContent>{["Low", "Medium", "High"].map(value => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent></Select></div>
           <div className="space-y-2">
             <Label htmlFor="checklist-evidence">Evidence (optional — attach to this item)</Label>
             {draft.evidenceIds.map(id => <div key={id} className="flex items-center justify-between gap-2 text-sm">
               <span className="min-w-0 break-all">{filesById.get(id)?.fileName ?? "Attached file"}</span>
-              <Button type="button" size="sm" variant="outline" className="shrink-0 text-destructive" disabled={saving}
+              <Button type="button" size="sm" variant="outline" className="shrink-0 text-destructive" disabled={saving || editingIsNaLocked}
                 aria-label={`Remove attached evidence ${filesById.get(id)?.fileName ?? id}`}
                 onClick={() => setDraft(current => ({ ...current, evidenceIds: current.evidenceIds.filter(value => value !== id) }))}>
                 <XCircle className="mr-2 size-3"/>Remove
               </Button>
             </div>)}
-            <Input ref={evidenceInput} id="checklist-evidence" type="file" multiple disabled={saving}
+            <Input ref={evidenceInput} id="checklist-evidence" type="file" multiple disabled={saving || editingIsNaLocked}
               accept="image/*,.xlsx,.xls,.doc,.docx,.pdf,.ppt,.pptx"
               onChange={event => {
                 const files = Array.from(event.target.files ?? []);
                 setDraft(current => ({ ...current, files: appendChecklistEvidence(current.files, files) }));
                 event.target.value = "";
               }}/>
-            <p className="text-xs text-muted-foreground">Select multiple files at once, or choose more files to add to your selection. Files, including Excel files, will be stored as evidence when you save this item. To import Checklist rows instead, use Upload Excel above.</p>
+            <p className="text-xs text-muted-foreground">Select multiple files at once, or choose more files to add to your selection. Files, including Excel files, will be stored as evidence when you save this item.</p>
             {draft.files.length > 0 && <p className="text-sm font-medium">Selected files ({draft.files.length})</p>}
             {draft.files.map(({ file, clientReference }) => <div key={clientReference} className="flex items-center justify-between gap-2 text-sm">
               <span className="min-w-0 break-all">{file.name}</span>
@@ -2362,19 +2667,43 @@ function Checklist({ auditId, initial }: { auditId: string; initial: ChecklistIt
             <p className="text-xs text-muted-foreground">Removing an attached file takes effect when you save changes. Cancel keeps the existing attachments. The stored file itself is not deleted.</p>
           </div>
         </div>
-        <DialogFooter><Button variant="outline" disabled={saving} onClick={reset}>Cancel</Button><Button disabled={saving || areas.isLoading || !!areas.error} onClick={save}>{saving ? "Saving…" : editing ? "Save Changes" : "Save"}</Button></DialogFooter>
+        <DialogFooter><Button variant="outline" disabled={saving} onClick={reset}>Cancel</Button><Button disabled={readOnly || saving || areas.isLoading || !!areas.error} onClick={save}>{saving ? "Saving…" : editing ? "Save Changes" : "Save"}</Button></DialogFooter>
       </DialogContent>
     </Dialog>
-  </Card>;
+    <Dialog open={Boolean(pendingModalFindingChange)} onOpenChange={value => { if (!value) setPendingModalFindingChange(null); }}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Confirm Audit Findings Change</DialogTitle>
+          <DialogDescription>
+            Changing Audit Findings to &ldquo;{pendingModalFindingChange?.nextFinding}&rdquo; will clear the current Risk Level ({pendingModalFindingChange?.previousRiskLevel}) and disable the Risk Level field. Do you want to accept this change?
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={() => setPendingModalFindingChange(null)}>Cancel</Button>
+          <Button type="button" onClick={() => {
+            if (!pendingModalFindingChange) return;
+            const { nextFinding } = pendingModalFindingChange;
+            setPendingModalFindingChange(null);
+            setDraft(current => ({ ...current, auditFinding: nextFinding, riskLevel: "" }));
+          }}>Accept</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  </>;
 }
 
 function AuditWorkspace() {
   const {id=""}=useParams<{id:string}>(); const query=useGetAudit(id);
   if(query.isLoading||query.error||!query.data)return <div className="space-y-4"><Button variant="ghost" asChild><Link href="/audit/audits"><ArrowLeft className="mr-2 size-4"/>Audits</Link></Button><State loading={query.isLoading} error={query.error} empty={!query.data}/></div>;
   const audit=query.data;
-  return <div className="space-y-5"><Button variant="ghost" asChild><Link href="/audit/audits"><ArrowLeft className="mr-2 size-4"/>All audits</Link></Button><PageHeader title={audit.title} description={`Execution workspace · ${audit.status}`} action={<div className="flex flex-wrap gap-2"><MarkCompleteButton audit={audit}/><ReportButton audit={audit}/></div>}/><Tabs defaultValue="overview"><TabsList className="h-auto flex-wrap"><TabsTrigger value="overview">Overview</TabsTrigger><TabsTrigger value="checklist">Checklist</TabsTrigger><TabsTrigger value="opening">Opening meeting</TabsTrigger><TabsTrigger value="findings">Findings</TabsTrigger><TabsTrigger value="evidence">Additional Documents</TabsTrigger><TabsTrigger value="closing">Closing meeting</TabsTrigger><TabsTrigger value="report-details">Report details</TabsTrigger></TabsList>
+  const reportLocked = audit.reportApproval?.status === "Pending approval" || audit.reportApproval?.status === "Approved";
+  const isProcessAudit = (audit as typeof audit & { isProcessAudit?: boolean }).isProcessAudit === true;
+  return <div className="space-y-5"><Button variant="ghost" asChild><Link href="/audit/audits"><ArrowLeft className="mr-2 size-4"/>All audits</Link></Button><PageHeader title={audit.title} description={`Execution workspace · ${audit.status}`} action={<div className="flex flex-wrap gap-2"><MarkCompleteButton audit={audit}/><ReportButton audit={audit}/><AttendanceRegisterButton auditId={audit.id}/></div>}/><Tabs defaultValue="overview"><TabsList className="h-auto flex-wrap"><TabsTrigger value="overview">Overview</TabsTrigger><TabsTrigger value="checklist">Checklist</TabsTrigger><TabsTrigger value="opening">Opening meeting</TabsTrigger><TabsTrigger value="findings">Findings</TabsTrigger><TabsTrigger value="evidence">Additional Documents</TabsTrigger><TabsTrigger value="closing">Closing meeting</TabsTrigger><TabsTrigger value="report-details">Report details</TabsTrigger></TabsList>
     <TabsContent value="overview"><Card><CardHeader><CardTitle>Audit overview</CardTitle></CardHeader><CardContent className="grid gap-4 sm:grid-cols-3"><div><Label>Status</Label><div><Badge>{audit.status}</Badge></div></div><AuditOverviewReferences audit={audit}/><div><Label>Started</Label><p>{date(audit.startedAt)}</p></div><div><Label>Completed</Label><p>{date(audit.closedAt)}</p></div><div><Label>Checklist</Label><p>{audit.checklist?.length??0} items</p></div></CardContent></Card></TabsContent>
-    <TabsContent value="checklist"><Checklist auditId={id} initial={(audit.checklist??[]).filter(item => item.source !== "finding")}/></TabsContent><TabsContent value="opening"><MeetingEditor auditId={id} kind="opening" value={audit.openingMeeting}/></TabsContent><TabsContent value="findings"><FindingsGrid auditId={id} items={audit.checklist??[]} auditTitle={audit.title} registerRows={audit.findingRegister} awaitingSubmission={!audit.reportApproval || ["Not submitted", "Sent back"].includes(audit.reportApproval.status)}/></TabsContent><TabsContent value="evidence"><div className="space-y-4"><AdditionalDocumentSections auditId={id} documents={audit.additionalDocuments}/><AuditAttachments auditId={id}/></div></TabsContent><TabsContent value="closing"><MeetingEditor auditId={id} kind="closing" value={audit.closingMeeting} openingAttendees={audit.openingMeeting?.attendees}/></TabsContent><TabsContent value="report-details"><AuditReportDetailsEditor audit={audit}/></TabsContent></Tabs></div>;
+    <TabsContent value="checklist">{reportLocked && <p role="status" className="mb-3 rounded-md border bg-muted/40 p-3 text-sm text-muted-foreground">{audit.reportApproval?.status === "Approved" ? "This Audit Report is approved, so the checklist can no longer be edited." : "This Audit Report is pending approval, so the checklist is locked. An approver must send it back before you can make changes."}</p>}<Checklist auditId={id} locked={reportLocked} initial={(audit.checklist??[]).filter(item => item.source !== "finding")}/></TabsContent><TabsContent value="opening"><MeetingEditor key={`${audit.id}-opening`} auditId={id} kind="opening" value={audit.openingMeeting} defaultAttendees={audit.planAuditeeUserIds}/></TabsContent><TabsContent value="findings"><FindingsGrid auditId={id} items={audit.checklist??[]} auditTitle={audit.title} registerRows={audit.findingRegister} awaitingSubmission={!audit.reportApproval || ["Not submitted", "Sent back"].includes(audit.reportApproval.status)}/></TabsContent>
+    <TabsContent value="evidence"><div className="space-y-4"><AdditionalDocumentSections auditId={id} documents={audit.additionalDocuments} checklist={audit.checklist ?? []} isProcessAudit={isProcessAudit}
+      addGoodPractice={<Checklist auditId={id} goodPracticeOnly locked={reportLocked}/>}/><AuditAttachments auditId={id}/></div></TabsContent>
+    <TabsContent value="closing"><MeetingEditor key={`${audit.id}-closing`} auditId={id} kind="closing" value={audit.closingMeeting} openingAttendees={audit.openingMeeting?.attendees} defaultAttendees={audit.planAuditeeUserIds}/></TabsContent><TabsContent value="report-details"><AuditReportDetailsEditor audit={audit}/></TabsContent></Tabs></div>;
 }
 
 function CarEditor({car,onClose}:{car:CorrectiveActionReport;onClose:()=>void}) {
@@ -2462,7 +2791,7 @@ export function AuditRoutes() {
     <Route path="/audit" component={Dashboard}/>
     <Route path="/audit/my-actions" component={MyActions}/>
     <Route path="/audit/schedules/:parentId" component={Schedules}/>
-    <Route path="/audit/schedules" component={AuditSchedulesLanding}/>
+    <Route path="/audit/schedules" component={Programmes}/>
     <Route path="/audit/plans/:id" component={PlanDetail}/>
     <Route path="/audit/plans" component={Plans}/>
     <Route path="/audit/audits/:id/report" component={AuditReportPage}/>

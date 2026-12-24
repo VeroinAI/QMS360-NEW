@@ -1,10 +1,10 @@
 import { formatDate, formatDateTime, formatReportingPeriod } from '@workspace/spreadsheet-dates';
 import { DAILY_CUMULATIVE, canMaintainMonthlyField, monthlySectionForField, monthlySectionPayload } from '@workspace/field-controls';
 import { workflowConfirmationMessage } from "@/lib/workflow-confirmation";
-import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useSearch } from 'wouter';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Download, FileSpreadsheet, FileText, Save, Trash2, Upload, Eraser } from 'lucide-react';
+import { ArrowLeft, Download, FileSpreadsheet, FileText, Save, Trash2, Eraser } from 'lucide-react';
 import {
   getGetQaqcSowContextQueryKey, getGetQaqcSowReportQueryKey, downloadQaqcSowTemplate, exportQaqcSowReport,
   useCreateQaqcSowReport, useDeleteQaqcSowReport, useDraftQaqcSowBrief, useGetCurrentUser, useGetQaqcSowContext,
@@ -32,6 +32,7 @@ import { useQaqcCapabilities } from '@/lib/use-qaqc-capabilities';
 import { CsatForm } from './csat-form';
 import { CsatDownloadButton } from './csat-download-button';
 import { DailyDownloadButton } from './daily-download-button';
+import { WorkbookImportButton } from './workbook-import-button';
 import { validateCsat } from './csat-validation';
 import { DailyForm } from './daily-form';
 import { copyPreviousDailyData } from './daily-entry-policy';
@@ -85,6 +86,8 @@ export function ReportEditor({ reportType, id, metricsEntry = false }: { reportT
   const pid = report?.projectId ?? projectId;
   useEffect(() => setDailyDateChosen(false), [pid]);
   const per = report?.period ?? period;
+  const importContext = useRef('');
+  importContext.current = `${id ?? 'new'}:${reportType}:${pid}:${per}`;
   const ctxParams = { projectId: pid || undefined, reportType, period: per || undefined };
   const ctxQ = useGetQaqcSowContext(ctxParams, { query: { queryKey: getGetQaqcSowContextQueryKey(ctxParams), enabled: !id || !!report, ...(sequentialApproval ? { staleTime: 0, refetchOnMount: 'always' as const } : {}), refetchInterval: sequentialApproval ? 30_000 : false, refetchOnWindowFocus: true } });
   const ctx = (ctxQ.data ?? {}) as Obj;
@@ -261,18 +264,28 @@ export function ReportEditor({ reportType, id, metricsEntry = false }: { reportT
     }
   });
   const useAiDraft = () => { if (canSection('assessment')) form.set(['narrative'], aiDraft); };
-  const importFile = async (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]; e.target.value = ''; if (!file || !pid) return;
-    importer.mutate({ data: { reportType, projectId: pid, period: per, workbook: toBase64(await file.arrayBuffer()) } }, {
-      onSuccess: r => {
-        setImports(r.errors ?? []);
-        const imported = reportType === 'monthly' ? monthlySectionPayload(r.data as Obj, editableSections ?? []) : { ...defaultData(reportType), ...(r.data as Obj) };
-        Object.keys(imported).forEach(key => dirtyFields.current.add(key));
-        setData(d => resetAssessmentReview(reportType === 'monthly' ? { ...d, ...imported }
-          : reportType === 'daily' ? { ...imported, dailyDisciplineInputMode: d.dailyDisciplineInputMode, dailySupplementInputMode: d.dailySupplementInputMode } : imported, metricsEntry));
-        toast({ title: 'Workbook loaded for review', description: 'Only your authorized sections are loaded. Nothing is saved until you save the draft.' });
-      }, onError: fail('Import failed'),
-    });
+  const importFile = async (file: File) => {
+    if (readOnly || !canImport || !per) throw new Error('Select an editable project and reporting date before importing.');
+    const context = importContext.current;
+    setImports([]);
+    const workbook = toBase64(await file.arrayBuffer());
+    if (context !== importContext.current) throw new Error('The project or reporting date changed. Import the workbook again for the selected report.');
+    const r = await importer.mutateAsync({ data: { reportType, projectId: pid, period: per, workbook } });
+    if (context !== importContext.current) throw new Error('The project or reporting date changed. Import the workbook again for the selected report.');
+    if (!r.data || typeof r.data !== 'object' || Array.isArray(r.data) || !Object.keys(r.data).length) {
+      setImports(r.errors ?? []);
+      throw new Error('No report data could be read. Check the workbook format and validation messages; your existing entries have not been changed.');
+    }
+    const messages = r.errors ?? [];
+    setImports(messages);
+    const imported = reportType === 'monthly' ? monthlySectionPayload(r.data as Obj, editableSections ?? []) : { ...defaultData(reportType), ...(r.data as Obj) };
+    Object.keys(imported).forEach(key => dirtyFields.current.add(key));
+    setData(d => resetAssessmentReview(reportType === 'monthly' ? { ...d, ...imported }
+      : reportType === 'daily' ? { ...imported, dailyDisciplineInputMode: d.dailyDisciplineInputMode, dailySupplementInputMode: d.dailySupplementInputMode } : imported, metricsEntry));
+    clearAiSuggestion();
+    toast({ title: messages.length ? 'Workbook loaded — corrections needed' : 'Workbook loaded for review', description: messages.length
+      ? 'Imported values are now in the form. Review the validation messages and correct missing or invalid entries before submission.'
+      : 'Imported values are now in the form. Nothing is saved or submitted until you choose that action.' });
   };
 
   if (id && reportQ.isLoading) return <PageFrame title={TITLES[reportType]} description="Loading report"><Loading /></PageFrame>;
@@ -315,7 +328,7 @@ export function ReportEditor({ reportType, id, metricsEntry = false }: { reportT
       {metricsEntry || !readOnly || report ? <>
         {!metricsEntry && editable && pid && !blocked && !locked && canEdit && <div className="flex flex-wrap gap-2">
           {canImport && <><Button variant="outline" size="sm" onClick={() => run(async () => { try { saveFile(await downloadQaqcSowTemplate({ reportType }), `${reportType}-template.xlsx`); } catch (e) { fail('Template download failed')(e); } })}><Download className="mr-2 size-4" />Template</Button>
-          <Label className="inline-flex cursor-pointer items-center gap-2 rounded-md border bg-card px-3 py-1.5 text-sm"><Upload className="size-4" />{importer.isPending ? 'Validating...' : 'Import workbook'}<input type="file" accept=".xlsx" className="hidden" onChange={importFile} /></Label>
+          <WorkbookImportButton disabled={readOnly || !per || importer.isPending} onImport={importFile} onError={fail('Import failed')} />
           </>}
           {reportType === 'monthly' && <Button variant="outline" size="sm" onClick={() => setData(d => {
             const cleared = zeroFill(reportType, d);

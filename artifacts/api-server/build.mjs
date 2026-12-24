@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build as esbuild } from "esbuild";
 import esbuildPluginPino from "esbuild-plugin-pino";
-import { copyFile, rm } from "node:fs/promises";
+import { copyFile, mkdir, rm } from "node:fs/promises";
 
 // Plugins (e.g. 'esbuild-plugin-pino') may use `require` to resolve dependencies
 globalThis.require = createRequire(import.meta.url);
@@ -125,7 +125,7 @@ globalThis.__dirname = __bannerPath.dirname(globalThis.__filename);
     path.join(artifactDir, "src/assets/memo-letterhead-logo.png"),
     path.join(distDir, "memo-letterhead-logo.png"),
   );
-  for (const name of ["audit-plan-template.pdf", "lesson-learned-template.pdf", "car-report-template.docx", "audit-report-template.pptx", "DejaVuSans.ttf", "DejaVuSans-Bold.ttf", "audit-plan-font-license.txt"]) {
+  for (const name of ["audit-plan-template.pdf", "lesson-learned-template.pdf", "car-report-template.docx", "audit-attendance-template.docx", "audit-report-template.pptx", "DejaVuSans.ttf", "DejaVuSans-Bold.ttf", "audit-plan-font-license.txt"]) {
     await copyFile(path.join(artifactDir, "src/assets", name), path.join(distDir, name));
   }
   for (const name of ["qaqc-monthly-report-template.docx", "qaqc-monthly-dashboard-template.pptx", "qaqc-daily-dashboard-template.pptx", "Carlito-Regular.ttf", "Carlito-Bold.ttf", "Carlito-Italic.ttf", "Carlito-BoldItalic.ttf", "Carlito-OFL.txt"]) {
@@ -133,6 +133,10 @@ globalThis.__dirname = __bannerPath.dirname(globalThis.__filename);
   }
   await copyFile(path.join(artifactDir, "src/assets/qaqc-csat-template.pdf"), path.join(distDir, "qaqc-csat-template.pdf"));
   await copyFile(path.join(artifactDir, "src/assets/qaqc-daily-report-template.docx"), path.join(distDir, "qaqc-daily-report-template.docx"));
+  await mkdir(path.join(distDir, "lesson-learned-email"), { recursive: true });
+  for (const name of ["template.html", "logo.png", "sample-input.json", "ai-prompt.md"]) {
+    await copyFile(path.join(artifactDir, "src/assets/lesson-learned-email", name), path.join(distDir, "lesson-learned-email", name));
+  }
 }
 
 buildAll().catch((err) => {

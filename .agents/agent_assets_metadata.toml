@@ -274,3 +274,31 @@ mtime_ms = 1794992276199
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:7a6ad7d9-a9e4-4447-9fd0-44c00478190b/1e88ebe6-ad3d-4ae1-93b1-c9de8e9d8a5d/63fbaa67-d4c9-4ea6-b694-259ca9d0c2f9"
 storage_version_token = "1794992332896858"
 content_type = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+
+[[outputs]]
+id = "odTR7S9agXYiKW6g8pcn6"
+uri = "file://generated-artifacts/daily-submission-column-template.xlsx"
+type = "table"
+title = "Daily Submission — Column-entry Excel Template"
+description = "Updated blank template with labelled input columns for discipline counts, document types, revisions, pending days, correspondence and rejected submissions. Fill the values, then upload through Daily Submission."
+logical_id = "7564352a-ef86-49a8-a8b8-5add6b871f6b"
+content_hash = "sha256:b1e3757f8a390301f3931c4891a09852f1967c12bbc5c301d999edc58fe1b906"
+size = 155550
+mtime_ms = 1795525458726
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:7a6ad7d9-a9e4-4447-9fd0-44c00478190b/7564352a-ef86-49a8-a8b8-5add6b871f6b/c3358c05-279e-47e0-b9af-ba27da4b329c"
+storage_version_token = "1795525532765813"
+content_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+[[outputs]]
+id = "IyYZRDeXQ9Ldp0CXOpXdT"
+uri = "file://generated-artifacts/daily-submission-single-sheet-template.xlsx"
+type = "table"
+title = "Daily Submission — Single-sheet Template"
+description = "One worksheet containing every input section. Yellow cells are entries; blue cells have native dropdowns. Pending status choices depend on the entity. Upload through Daily Submission."
+logical_id = "f9d2936e-7d71-4da4-89d5-4f99911c7092"
+content_hash = "sha256:55aa3d878fdf5a738df3745e8b54c0be812d49e3708a8e5680d1648eaa465d9f"
+size = 9584
+mtime_ms = 1795526089554
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:7a6ad7d9-a9e4-4447-9fd0-44c00478190b/f9d2936e-7d71-4da4-89d5-4f99911c7092/9f37317f-8253-4e8d-bfe2-9d8dece48fdf"
+storage_version_token = "1795526134910941"
+content_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"

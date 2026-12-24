@@ -10,8 +10,15 @@ import type { EmailRecipientConfigBodyRichText } from './emailRecipientConfigBod
 import type { EmailRecipientConfigReportAttachment } from './emailRecipientConfigReportAttachment';
 import type { EmailRecipientConfigReportAttachmentsItem } from './emailRecipientConfigReportAttachmentsItem';
 import type { EmailRecipientConfigSenderMode } from './emailRecipientConfigSenderMode';
+import type { EmailRecipientConfigTemplateMode } from './emailRecipientConfigTemplateMode';
 
 export interface EmailRecipientConfig {
+  /**
+     * Calendar days before the individual audit's planned start
+     * @minimum 1
+     * @maximum 365
+     */
+  reminderDays?: number;
   ccRecipient?: EmailCcRecipient;
   roleName?: string;
   roleNames?: string[];
@@ -42,4 +49,6 @@ export interface EmailRecipientConfig {
      * @nullable
      */
   bodyRichText?: EmailRecipientConfigBodyRichText;
+  /** Optional email layout mode. lesson_learned_visual is available only on lessons.lesson_form.approve and renders the business-approved HTML Lesson Learned summary with inline logo/photos and AI one-liners. */
+  templateMode?: EmailRecipientConfigTemplateMode;
 }

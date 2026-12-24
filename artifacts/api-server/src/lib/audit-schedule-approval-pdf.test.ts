@@ -194,4 +194,37 @@ describe("renderAuditScheduleApprovalPdf", () => {
     expect(parsed.getPageCount()).toBe(2);
     expect(decodedPageText(malformedPdf)).toContain("Unscheduled");
   });
+
+  it("prints QA/QC Director signature, name, and designation after Best Regards on the memo page", async () => {
+    // 1x1 valid PNG pixel encoded as base64
+    const tinyPng = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+    const pdf = await renderAuditScheduleApprovalPdf({
+      title: "Test Schedule 2027",
+      approvalDate: "2026-12-09T09:00:00.000Z",
+      from: "Quality Department",
+      to: "All BU, Function Heads & PMs",
+      subject: "Test - 281126",
+      memo: "Dear All,\n\nLooking forward to your support and collaboration.\n\nBest Regards,",
+      memoDirectors: [
+        { name: "Noura Alharbi", designation: "Corporate QA/QC Director", signatureDataUrl: tinyPng },
+        { name: "Tariq Al-Mansoor", designation: "Regional QA/QC Director", signatureDataUrl: tinyPng },
+      ],
+      rows: [{
+        title: "ISO 9001 Audit",
+        fromDate: "2027-01-10",
+        toDate: "2027-01-14",
+        departmentProject: "IMP-2",
+      }],
+    });
+    const parsed = await PDFDocument.load(pdf);
+    expect(parsed.getPageCount()).toBe(2);
+    const memoStream = decodedStreams(pdf).find(stream => stream.includes("INTERNAL MEMO")) ?? "";
+    expect(memoStream).toContain("Best Regards,");
+    expect(memoStream).toContain("Noura Alharbi");
+    expect(memoStream).toContain("Corporate QA/QC Director");
+    expect(memoStream).toContain("Tariq Al-Mansoor");
+    expect(memoStream).toContain("Regional QA/QC Director");
+    expect(memoStream.indexOf("Best Regards,")).toBeLessThan(memoStream.indexOf("Noura Alharbi"));
+    expect(memoStream.indexOf("Noura Alharbi")).toBeLessThan(memoStream.indexOf("Corporate QA/QC Director"));
+  });
 });

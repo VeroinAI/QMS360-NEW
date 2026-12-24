@@ -21,7 +21,9 @@ function databaseFor(app: string, rule?: any) {
       innerJoin() { return chain; },
       where(condition: any) {
         predicates.push({ table, ...new PgDialect().sqlToQuery(condition) });
-        return table === emailEventRules ? chain : Promise.resolve(table === assignments ? [{ userId: "member" }] : table === users ? cc : []);
+        return table === emailEventRules ? chain : Promise.resolve(table === assignments
+          ? [{ userId: "member", email: cc[0]!.email, name: cc[0]!.name, projectIds: [], businessUnitIds: [], departmentIds: [] }]
+          : table === users ? cc : []);
       },
       orderBy: async () => rule ? [rule] : [],
     };

@@ -3,11 +3,17 @@ name: Audit Plan auditee roles
 description: Keeps Auditee and Circulation role selections independent from user-based Audit Plan participants.
 ---
 
-Audit Plan field 5, Auditee, is a required multi-select of active Audit workspace roles. Lead / Internal Auditor, Audit Team, and each Activity Auditee remain user-based fields.
+Audit Plan field 5, Auditee, is a required multi-select of named active Audit
+users for the linked project or department. The Lead / Internal Auditor and
+Audit Team cannot also be Auditees. For department audits, unrelated project-only
+grants do not qualify.
 
-**Why:** The plan identifies responsible auditee roles, while individual activities still need named users. Reusing one person for both concepts produced the wrong plan-level meaning and coupled unrelated fields.
+**Why:** The user replaced plan-level role selection with scoped, named people
+and explicitly excluded the auditors.
 
-**How to apply:** Persist canonical Auditee role IDs with the plan, resolve role users on the server where notifications or ownership need users, and keep activity auditee selections independent. Preserve legacy scalar auditee data only for compatibility with existing records and integrations.
+**How to apply:** Use the selected user IDs for plan display, reports and the
+existing plan assignment list. Preserve historical role-based plans until
+explicitly replaced. Keep activity and circulation choices independent.
 
 ## Lead and Audit Team separation
 
@@ -22,19 +28,13 @@ exclusive, regardless of which field is selected first.
 atomic, preserve other team members, and retain the required-team validation if the
 removal leaves no team members. Do not modify historical read-only records.
 
-## Activity-level role-only selections
+## Activity-level Auditees (replacing Auditee Role)
 
-Create Audit Plan no longer displays the individual “Auditees for the Activity”
-column. A selected active Audit role satisfies activity auditee validation even
-when that schedule has no users mapped to the role.
+The Activity Details table no longer displays an Auditee Role column. Both Create Audit Plan and Edit Audit Plan display “Auditees for the Activity” as a multi-select field. On Create Audit Plan, the options for “Auditees for the Activity” are restricted to the users selected in field 5 (Auditee), rows start with no users pre-selected so the user chooses them manually, and each activity row requires at least one selected user from field 5 (both in the UI and on the API). Changing field 5 (or removing a user from field 5 because they were picked as Lead or Audit Team) only strips removed users from activity rows on new plans without auto-selecting new users.
 
-**Why:** Retaining the old required-user validation blocked creation despite
-visible role selections and offered no way to fill the hidden required field.
+**Why:** Business users removed activity-level Auditee Roles and want per-activity Auditees selected manually (multi-select) from the plan's field 5 Auditees during plan creation rather than auto-populated.
 
-**How to apply:** Keep form and API validation consistent. Retain schedule-derived
-users when available and legacy/manual auditee selections on existing plans.
-Do not insert an empty user ID into participant eligibility checks, assign users
-to roles, or alter schedule mappings merely to make a plan save.
+**How to apply:** Keep form and API validation consistent for new plans (`!saved`). Never pre-select field 5 users on new or auto-populated activity rows. Preserve stored `roleIds` and broader historical auditee selections on existing plans when editing legacy records so older plans remain readable and editable without destructive migration.
 
 ## Circulation selection policy
 

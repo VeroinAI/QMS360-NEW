@@ -11,7 +11,7 @@ export function PlanDateTimeField({ number, label, remark = "", onRemarkChange, 
   remark?: string;
   onRemarkChange: (value: string) => void;
   remarkReadOnly?: boolean;
-  inputProps: InputHTMLAttributes<HTMLInputElement>;
+  inputProps: InputHTMLAttributes<HTMLInputElement> & { dateRangeHint?: string; calendarStartDate?: string };
   error?: string;
 }) {
   const id = useId();

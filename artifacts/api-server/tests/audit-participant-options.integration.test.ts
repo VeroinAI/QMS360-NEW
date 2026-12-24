@@ -152,7 +152,7 @@ describe("Contextual Audit participant API", () => {
   it("rejects Process team writes from project-only users and department users without the owner marker", async () => {
     const input = { id: randomUUID(), scheduleId: processSchedule, auditFeasible: true, auditTitle: "Process", status: "Draft",
       leadAuditorId: people["lead-a"], teamMemberIds: [people.department], auditeeId: people.department, auditeeRoleIds: [role],
-      qaqcScope: "Scope", auditTypes: ["Quality Internal Process Audit"], auditLanguage: "English", qaqcReference: "REF",
+      qaqcScope: "Scope", auditTypes: ["Quality Internal Process Audit"], auditObjective: "Verify conformity", auditLanguage: "English", qaqcReference: "REF",
       startDateTime: "2026-10-05T09:00", endDateTime: "2026-10-05T17:00", openingMeetingDateTime: "2026-10-05T09:00",
       closingMeetingDateTime: "2026-10-05T17:00", auditPlanCirculation: "Participants",
       activitySection: "Review", activityRemarks: "Review", activityAuditeeId: people.department,
@@ -169,7 +169,7 @@ describe("Contextual Audit participant API", () => {
   it("rejects out-of-project team and activity users on Plan updates and leaves history intact", async () => {
     const input = { id: historicalPlan, scheduleId: scheduleA, auditFeasible: true, auditTitle: "A", status: "Draft", leadAuditorId: people["lead-a"],
       teamMemberIds: [people.b], auditeeId: people.a, auditeeRoleIds: [role], qaqcScope: "Scope", auditTypes: ["Quality Internal Product Audit"],
-      auditLanguage: "English", qaqcReference: "REF", startDateTime: "2026-10-05T09:00", endDateTime: "2026-10-05T17:00",
+      auditObjective: "Verify conformity", auditLanguage: "English", qaqcReference: "REF", startDateTime: "2026-10-05T09:00", endDateTime: "2026-10-05T17:00",
       openingMeetingDateTime: "2026-10-05T09:00", closingMeetingDateTime: "2026-10-05T17:00", activitySection: "Review",
       activityRemarks: "Review", activityAuditeeId: people.a, auditPlanCirculation: "Participants",
       activities: [{ id: "review", section: "Review", remarks: "Review", auditeeId: people.a, plannedStartDateTime: "2026-10-05T10:00", plannedEndDateTime: "2026-10-05T11:00" }] };

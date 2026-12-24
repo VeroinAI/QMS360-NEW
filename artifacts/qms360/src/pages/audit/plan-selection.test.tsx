@@ -35,13 +35,14 @@ describe("Audit Plan selection fields", () => {
   it("keeps the two questions directly after Audit Type and consistently shifts later questions", () => {
     const source = readFileSync(new URL("./index.tsx", import.meta.url), "utf8");
     const ordered = ["7. Audit Type", 'id="auditMethods" number={8}', 'id="auditCriteria" number={9}',
-      "10. Audit Language", "11. QA/QC References", "12. Description of Audit",
-      'number={13} label="Start Date & Time"', 'number={14} label="End Date & Time"',
-      'number={15} label="Opening Meeting"', 'number={16} label="Closing Meeting"',
-      "17. Activity Details", "18. Audit Plan Circulation"];
+      "10. Objective *", "11. Audit Language", "12. QA/QC References", "13. Description of Audit",
+      'number={14} label="Start Date & Time"', 'number={15} label="End Date & Time"',
+      'number={16} label="Opening Meeting"', 'number={17} label="Closing Meeting"',
+      "18. Activity Details"];
     const positions = ordered.map(text => source.indexOf(text));
     expect(positions.every(at => at >= 0)).toBe(true);
     expect(positions).toEqual([...positions].sort((a, b) => a - b));
+    expect(source).not.toContain("19. Audit Plan Circulation");
   });
   it("does not acknowledge stale offline selections and treats empty legacy data and reordered selections consistently", () => {
     expect(auditPlanReplayMatches({}, { auditMethods: [], auditCriteria: [] })).toBe(true);

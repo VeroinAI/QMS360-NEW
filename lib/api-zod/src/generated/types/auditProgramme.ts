@@ -5,6 +5,7 @@
  * QMS360 Phase 1 foundation API
  * OpenAPI spec version: 0.1.0
  */
+import type { AuditPlanUserOption } from './auditPlanUserOption';
 import type { WorkflowState } from './workflowState';
 
 export interface AuditProgramme {
@@ -15,14 +16,19 @@ export interface AuditProgramme {
   teamLeadIds: string[];
   /** Names of the currently selected Audit Team Leads */
   readonly teamLeadNames: readonly string[];
+  readonly teamLeadUsers?: readonly AuditPlanUserOption[];
   workflowState: WorkflowState;
   childCount: number;
   /** @nullable */
   currentApprovalRole: string | null;
   readonly currentApproverNames: readonly string[];
+  readonly currentApproverUsers?: readonly AuditPlanUserOption[];
   approvalRoles: string[];
   readonly canReview: boolean;
   readonly canSubmit: boolean;
+  readonly canWithdraw?: boolean;
+  /** @nullable */
+  readonly submissionToken?: string | null;
   readonly canManageTeamLeads: boolean;
   /** @nullable */
   ownerId?: string | null;

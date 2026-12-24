@@ -4,7 +4,7 @@ import type { Server } from "node:http";
 import {
   applicationAccess, auditAuditLogEntries, auditNotifications, auditPermissions, auditPlans, auditSchedules, audits, organizationSettings,
   auditUserWorkspaceRoles, auditWorkspaceRolePermissions, auditWorkspaceRoles,
-  correctiveActionReports, auditFindings, db, masterDataGroups, masterDataValues, moduleFieldSettings, organizations, outboundEmails, platformRoles, projects, users,
+  correctiveActionReports, auditFindings, db, emailEventRules, masterDataGroups, masterDataValues, moduleFieldSettings, organizations, outboundEmails, platformRoles, projects, users,
 } from "@workspace/db";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import auditRouter from "../src/routes/audit";
@@ -12,6 +12,7 @@ import { issueToken } from "../src/lib/auth";
 import { writeFieldControls } from "../src/lib/field-controls";
 import { strFromU8, unzipSync } from "fflate";
 import { DOMParser } from "@xmldom/xmldom";
+import { randomUUID } from "node:crypto";
 
 let app: Express;
 let server: Server;
@@ -30,7 +31,7 @@ async function api(method: string, path: string, token: string, body?: unknown) 
       ? { teamLeadIds: [creator.id], ...(body as object) } : body),
   });
   const text = await response.text();
-  return { status: response.status, json: text ? JSON.parse(text) : null };
+  return { status: response.status, json: text && response.headers.get("content-type")?.includes("application/json") ? JSON.parse(text) : null, text };
 }
 
 async function carWord(path: string, token: string) {
@@ -74,11 +75,11 @@ async function assignScope(userId: string, roleId: string, projectIds: string[])
   await db.insert(auditUserWorkspaceRoles).values({ organizationId: orgId, userId, workspaceRoleId: roleId, projectIds });
 }
 
-async function addChild(parentId: string) {
+async function addChild(parentId: string, projectId?: string) {
   const [row] = await db.insert(auditSchedules).values({
     organizationId: orgId, year: 2026, title: `Child ${parentId}`,
-    ownerId: creator.id, workflowState: "draft",
-    status: JSON.stringify({ parentId, projectIds: [], plannedStartDate: "2026-01-01", plannedEndDate: "2026-01-02" }),
+    ownerId: creator.id, projectId, workflowState: "draft",
+    status: JSON.stringify({ parentId, projectIds: projectId ? [projectId] : [], plannedStartDate: "2026-01-01", plannedEndDate: "2026-01-02" }),
   }).returning();
   return row!;
 }
@@ -493,7 +494,7 @@ describe("audit programme parent/child workflow", () => {
       id: crypto.randomUUID(), scheduleId, auditFeasible: true, auditTitle: scheduleInput.title,
       leadAuditorId: creator.id, teamMemberIds: [creator.id], auditeeId: creator.id,
       auditeeRoleIds: [contributor!.id], circulationRoleIds: [contributor!.id],
-      qaqcScope: "ISO 9001", auditTypes: scheduleInput.auditTypes, auditLanguage: "Verbal: English\nWriting: English",
+      qaqcScope: "ISO 9001", auditTypes: scheduleInput.auditTypes, auditObjective: "Verify conformity", auditLanguage: "Verbal: English\nWriting: English",
       qaqcReference: "QAM-IA/26-", startDateTime: "2026-01-01T00:00", endDateTime: "2026-01-02T23:59",
       openingMeetingDateTime: "2026-01-01T08:00", closingMeetingDateTime: "2026-01-02T11:00",
       activitySection: "General Requirement", activityRemarks: "Review", activityAuditeeId: creator.id,
@@ -564,7 +565,7 @@ describe("audit programme parent/child workflow", () => {
       id: crypto.randomUUID(), scheduleId: child.id, auditFeasible: true, auditTitle: child.title,
       leadAuditorId: creator.id, teamMemberIds: [creator.id], auditeeId: creator.id,
       auditeeRoleIds: [workspaceRole!.id], circulationRoleIds: [workspaceRole!.id],
-      qaqcScope: "ISO 9001", auditTypes: ["Quality Internal Process Audit"], auditLanguage: "Verbal: English\nWriting: English",
+      qaqcScope: "ISO 9001", auditTypes: ["Quality Internal Process Audit"], auditObjective: "Verify conformity", auditLanguage: "Verbal: English\nWriting: English",
       qaqcReference: "QAM-IA/26-", startDateTime: "2026-01-01T00:00", endDateTime: "2026-01-02T23:59:59",
       openingMeetingDateTime: "2026-01-01T08:00", closingMeetingDateTime: "2026-01-02T23:59",
       activitySection: "General Requirement", activityRemarks: "Review", activityAuditeeId: creator.id,
@@ -803,7 +804,7 @@ describe("audit programme parent/child workflow", () => {
       auditeeRoleIds: [(await db.select({ id: auditWorkspaceRoles.id }).from(auditWorkspaceRoles)
         .where(and(eq(auditWorkspaceRoles.organizationId, orgId), eq(auditWorkspaceRoles.name, "Audit Contributor"))))[0]!.id],
       qaqcScope: "ISO 9001", auditTypes: ["Quality Internal Process Audit"],
-      auditLanguage: "Verbal: English\nWriting: English", qaqcReference: "QAM-IA/26-",
+      auditObjective: "Verify conformity", auditLanguage: "Verbal: English\nWriting: English", qaqcReference: "QAM-IA/26-",
       startDateTime: "2026-01-01T08:00:00.000Z", endDateTime: "2026-01-01T16:00:00.000Z",
       openingMeetingDateTime: "2026-01-01T08:00:00.000Z", closingMeetingDateTime: "2026-01-01T15:30:00.000Z",
       activitySection: "General Requirement", activityRemarks: "Review controls", activityAuditeeId: creator.id,
@@ -1167,6 +1168,136 @@ describe("audit programme parent/child workflow", () => {
     expect((await api("DELETE", `/programmes/${populated.json.id}`, creator.token)).status).toBe(409);
   });
 
+  it("lets only the creator withdraw before final approval and restores the original workflow state", async () => {
+    const programme = await api("POST", "/programmes", creator.token, {
+      title: "Withdraw a pending schedule", fromDate: "2026-01-01", toDate: "2026-12-31",
+    });
+    expect(programme.status).toBe(201);
+    const url = `/programmes/${programme.json.id}`;
+    const [project] = await db.insert(projects).values({
+      organizationId: orgId, name: "Withdrawal fixture", code: "SCHEDULE-WITHDRAWAL",
+    }).returning();
+    const draft = await addChild(programme.json.id, project!.id);
+    const independent = await addChild(programme.json.id, project!.id);
+    await db.update(auditSchedules).set({ workflowState: "approved" }).where(eq(auditSchedules.id, independent.id));
+    const submit = () => api("POST", `${url}/submit`, creator.token, { subject: "Schedule for approval", mailBody: "Please review." });
+    const review = (token: string, submissionToken: string, decision = "approve", comments?: string) =>
+      api("POST", `${url}/review`, token, { submissionToken, decision, comments });
+    const withdraw = (submissionToken: string, token = creator.token) => api("POST", `${url}/withdraw`, token, { submissionToken });
+
+    const first = await submit();
+    expect(first.status, first.text).toBe(200);
+    expect(first.json).toMatchObject({ canWithdraw: true, workflowState: "Submitted", submissionToken: expect.any(String) });
+    expect((await api("GET", url, l1.token)).json.canWithdraw).toBe(false);
+    expect((await withdraw(first.json.submissionToken, admin.token)).status).toBe(403);
+    expect((await withdraw(first.json.submissionToken, l1.token)).status).toBe(403);
+    expect((await review(l1.token, first.json.submissionToken)).status).toBe(200);
+    const pending = await api("GET", "/my-actions", l2.token);
+    expect(pending.json.items).toContainEqual(expect.objectContaining({ id: programme.json.id, kind: "programme" }));
+    const takenBack = await withdraw(first.json.submissionToken);
+    expect(takenBack.status, takenBack.text).toBe(200);
+    expect(takenBack.json).toMatchObject({ workflowState: "Draft", canWithdraw: false, canSubmit: true, currentApprovalRole: null });
+    expect((await api("GET", `/schedules/${draft.id}`, admin.token)).json.workflowState).toBe("Draft");
+    expect((await api("GET", `/schedules/${independent.id}`, admin.token)).json.workflowState).toBe("Approved");
+    expect((await api("GET", "/my-actions", l2.token)).json.items)
+      .not.toContainEqual(expect.objectContaining({ id: programme.json.id, kind: "programme" }));
+    expect((await api("GET", `${url}/signatories`, creator.token)).json.reviewedBy).toEqual([]);
+    const history = (await api("GET", `${url}/activity`, creator.token)).json.items;
+    expect(history).toContainEqual(expect.objectContaining({ action: "withdraw", actorId: creator.id, status: "draft" }));
+    expect(history).toContainEqual(expect.objectContaining({ action: "programme_withdraw", recordId: draft.id }));
+    const emails = await db.select().from(outboundEmails).where(and(eq(outboundEmails.organizationId, orgId), eq(outboundEmails.entityId, programme.json.id)));
+    expect(emails.some(email => email.deliveryStatus === "cancelled")).toBe(true);
+    expect((await review(l2.token, first.json.submissionToken)).status).toBe(409);
+
+    const next = await submit();
+    expect(next.json.submissionToken).not.toBe(first.json.submissionToken);
+    expect((await withdraw(first.json.submissionToken)).status).toBe(409);
+    expect((await review(l1.token, first.json.submissionToken)).status).toBe(409);
+    expect((await review(l2.token, next.json.submissionToken)).status).toBe(409);
+    expect((await review(l1.token, next.json.submissionToken, "send_back", "Fix the audit scope.")).json.workflowState).toBe("Sent Back");
+
+    // Exercise restoration for a pending resubmission made before the feature
+    // shipped, where the original state exists only in the audit log.
+    const resent = await submit();
+    await db.update(auditSchedules).set({
+      status: sql`(${auditSchedules.status}::jsonb - 'beforeSubmission' - 'submissionToken')::text`,
+    }).where(eq(auditSchedules.id, programme.json.id));
+    expect(resent.status).toBe(200);
+    const oldPending = await api("GET", url, creator.token);
+    const restored = await withdraw(oldPending.json.submissionToken);
+    expect(restored.status, restored.text).toBe(200);
+    expect(restored.json).toMatchObject({ workflowState: "Sent Back", currentApprovalRole: null, canSubmit: true });
+    const [restoredRow] = await db.select().from(auditSchedules).where(eq(auditSchedules.id, programme.json.id));
+    expect(JSON.parse(restoredRow!.status!).reviewComments).toBe("Fix the audit scope.");
+
+    const [rule] = await db.insert(emailEventRules).values({
+      organizationId: orgId, name: "Disable email for withdrawal fixture",
+      eventType: "audit.audit_programme.approved_final", enabled: false,
+    }).returning();
+    try {
+      const latest = await submit();
+      expect((await review(l1.token, latest.json.submissionToken)).status).toBe(200);
+      expect((await review(l2.token, latest.json.submissionToken)).json.workflowState).toBe("Approved");
+      expect((await withdraw(latest.json.submissionToken)).status).toBe(409);
+    } finally {
+      await db.delete(emailEventRules).where(eq(emailEventRules.id, rule!.id));
+    }
+  });
+
+  it("marks only audits added after schedule approval and keeps their original addition details on retry", async () => {
+    const programme = await api("POST", "/programmes", creator.token, {
+      title: "Post-approval additions", fromDate: "2026-01-01", toDate: "2026-12-31",
+    });
+    expect(programme.status).toBe(201);
+    const parentId = programme.json.id;
+    const [project] = await db.insert(projects).values({
+      organizationId: orgId, name: "Post-approval additions fixture", code: "POST-APPROVAL",
+    }).returning();
+    const input = {
+      id: randomUUID(), parentId, year: 2026, title: "Original audit", projectIds: [project!.id], auditCategory: "Internal",
+      plannedStartDate: "2026-11-10", plannedEndDate: "2026-11-11", workflowState: "Draft",
+      currentApprovalRole: null, approvalRoles: [], canReview: false,
+    };
+    const original = await api("POST", "/schedules", admin.token, input);
+    expect(original.status, JSON.stringify(original.json)).toBe(201);
+    expect(original.json.postApprovalAddition).toBeUndefined();
+    expect((await api("POST", `/programmes/${parentId}/submit`, creator.token, {
+      subject: "Schedule for review", mailBody: "Please review this schedule.",
+    })).status).toBe(200);
+    expect((await api("POST", `/programmes/${parentId}/review`, l1.token, { decision: "approve" })).status).toBe(200);
+    // This test exercises audit provenance, not final approval PDF generation.
+    const [rule] = await db.insert(emailEventRules).values({
+      organizationId: orgId, name: "Disable email for post-approval addition fixture",
+      eventType: "audit.audit_programme.approved_final", enabled: false,
+    }).returning();
+    const approved = await api("POST", `/programmes/${parentId}/review`, l2.token, { decision: "approve" })
+      .finally(() => db.delete(emailEventRules).where(eq(emailEventRules.id, rule!.id)));
+    expect(approved.status, approved.text).toBe(200);
+    expect(approved.json.workflowState).toBe("Approved");
+    const lateInput = { ...input, id: randomUUID(), title: "New audit after approval" };
+    const late = await api("POST", "/schedules", admin.token, lateInput);
+    expect(late.status, JSON.stringify(late.json)).toBe(201);
+    expect(late.json.workflowState).toBe("Approved");
+    const addition = late.json.postApprovalAddition;
+    expect(addition).toMatchObject({ addedBy: expect.any(String), addedAt: expect.any(String), scheduleApprovedAt: expect.any(String) });
+    expect(Date.parse(addition.addedAt)).toBeGreaterThanOrEqual(Date.parse(addition.scheduleApprovedAt));
+    const retry = await api("POST", "/schedules", admin.token, lateInput);
+    expect(retry.status, JSON.stringify(retry.json)).toBe(201);
+    expect(retry.json.postApprovalAddition).toEqual(addition);
+    const list = await api("GET", `/schedules?parentId=${parentId}`, admin.token);
+    expect(list.json.items).toContainEqual(expect.objectContaining({ id: lateInput.id, workflowState: "Approved", postApprovalAddition: addition }));
+    expect(list.json.items.find((item: { id: string }) => item.id === input.id)?.postApprovalAddition).toBeUndefined();
+    expect((await api("GET", `/schedules/${lateInput.id}`, admin.token)).json.postApprovalAddition).toEqual(addition);
+
+    // Simulate a row recorded before this feature with the original creation
+    // and approval events still available.
+    await db.update(auditSchedules).set({
+      status: sql`(${auditSchedules.status}::jsonb - 'postApprovalAddition')::text`,
+    }).where(eq(auditSchedules.id, lateInput.id));
+    expect((await api("GET", `/schedules/${lateInput.id}`, admin.token)).json.postApprovalAddition)
+      .toMatchObject({ addedBy: addition.addedBy, scheduleApprovedAt: addition.scheduleApprovedAt });
+  });
+
   it("allows only one active Audit Plan for each Audit Schedule", async () => {
     const programme = await api("POST", "/programmes", creator.token, {
       title: "Single Plan Programme", fromDate: "2026-01-01", toDate: "2026-12-31",
@@ -1185,7 +1316,7 @@ describe("audit programme parent/child workflow", () => {
       id: crypto.randomUUID(), scheduleId: schedule.id, auditFeasible: true, auditTitle: schedule.title,
       leadAuditorId: creator.id, teamMemberIds: [creator.id], auditeeId: creator.id,
       qaqcScope: "ISO 9001", auditTypes: ["Quality Internal Process Audit"],
-      auditLanguage: "Verbal: English\nWriting: English", qaqcReference: "QAM-IA/26-",
+      auditObjective: "Verify conformity", auditLanguage: "Verbal: English\nWriting: English", qaqcReference: "QAM-IA/26-",
       startDateTime: "2026-01-01T08:00:00.000Z", endDateTime: "2026-01-01T16:00:00.000Z",
       openingMeetingDateTime: "2026-01-01T08:00:00.000Z", closingMeetingDateTime: "2026-01-01T15:30:00.000Z",
       activitySection: "General Requirement", activityRemarks: "Review controls",
@@ -1226,7 +1357,7 @@ describe("audit programme parent/child workflow", () => {
       id: crypto.randomUUID(), scheduleId: activeChild.id, auditFeasible: true, auditTitle: activeChild.title,
       leadAuditorId: creator.id, teamMemberIds: [creator.id], auditeeId: creator.id,
       qaqcScope: "ISO 9001", auditTypes: ["Quality Internal Process Audit"],
-      auditLanguage: "Verbal: English\nWriting: English", qaqcReference: "QAM-IA/26-",
+      auditObjective: "Verify conformity", auditLanguage: "Verbal: English\nWriting: English", qaqcReference: "QAM-IA/26-",
       startDateTime: "2026-01-01T08:00:00.000Z", endDateTime: "2026-01-01T16:00:00.000Z",
       openingMeetingDateTime: "2026-01-01T08:00:00.000Z", closingMeetingDateTime: "2026-01-01T15:30:00.000Z",
       activitySection: "General Requirement", activityRemarks: "Review controls",

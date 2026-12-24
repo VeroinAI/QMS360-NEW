@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Check, ChevronDown } from "lucide-react";
 import { meetingAttendeeLabel, notRepresentedClosingAttendees } from "@/lib/meeting-attendees";
+import { auditUserLabel } from "./audit-user-label";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
@@ -10,7 +11,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 export function NotRepresentedClosingAttendees({ opening, closing, users, loading = false, error = false }: {
   opening?: readonly string[];
   closing?: readonly string[];
-  users: ReadonlyArray<{ id: string; fullName: string; designation?: string | null }>;
+  users: ReadonlyArray<{ id: string; fullName: string; email?: string | null; designation?: string | null }>;
   loading?: boolean;
   error?: boolean;
 }) {
@@ -34,8 +35,8 @@ export function NotRepresentedClosingAttendees({ opening, closing, users, loadin
             <CommandEmpty>{missing.length ? "No matching attendees." : "No opening-meeting attendees are missing from the closing meeting."}</CommandEmpty>
             <CommandGroup>
               {missing.map(id => {
-                const name = meetingAttendeeLabel(id, users);
                 const user = users.find(user => user.id.toLowerCase() === id.trim().toLowerCase());
+                const name = user ? auditUserLabel(user.fullName, user.email) : meetingAttendeeLabel(id, users);
                 return <CommandItem key={id} value={`${name} ${user?.designation ?? ""} ${id}`} disabled className="data-[disabled=true]:opacity-100">
                   <Check className="mr-2 size-4" aria-hidden="true"/>
                   <span>{name}{user?.designation ? <span className="text-muted-foreground"> — {user.designation}</span> : null}</span>
@@ -50,7 +51,10 @@ export function NotRepresentedClosingAttendees({ opening, closing, users, loadin
       Read-only. Automatically selected from opening-meeting attendees who are not in the closing-meeting Attendees.
     </p>
     {!loading && !error && missing.length > 0 && <div className="flex flex-wrap gap-2" aria-live="polite">
-      {missing.map(id => <Badge key={id} variant="secondary" className="py-1">{meetingAttendeeLabel(id, users)}</Badge>)}
+      {missing.map(id => {
+        const user = users.find(user => user.id.toLowerCase() === id.trim().toLowerCase());
+        return <Badge key={id} variant="secondary" className="py-1">{user ? auditUserLabel(user.fullName, user.email) : meetingAttendeeLabel(id, users)}</Badge>;
+      })}
     </div>}
   </div>;
 }

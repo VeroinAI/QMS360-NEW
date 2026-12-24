@@ -855,6 +855,38 @@ paths:
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/PlatformDateFormat"}}}}
       responses:
         "200": {description: Saved date format, content: {application/json: {schema: {$ref: "#/components/schemas/PlatformDateFormat"}}}}
+  /platform/signature-policy:
+    get:
+      operationId: getPlatformSignaturePolicy
+      tags: [platform]
+      summary: Get organization self-service user signature upload and missing-signature policy
+      responses:
+        "200": {description: Signature policy, content: {application/json: {schema: {$ref: "#/components/schemas/PlatformSignaturePolicy"}}}}
+    put:
+      operationId: updatePlatformSignaturePolicy
+      tags: [platform]
+      summary: Update organization self-service user signature upload and missing-signature policy (administrator only)
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/PlatformSignaturePolicy"}}}}
+      responses:
+        "200": {description: Saved signature policy, content: {application/json: {schema: {$ref: "#/components/schemas/PlatformSignaturePolicy"}}}}
+        "403": {description: Platform administrator access required}
+  /platform/me/signature:
+    get:
+      operationId: getMySignature
+      tags: [platform]
+      summary: Stream the current signed-in user's signature image
+      responses:
+        "200": {description: Signature image, content: {image/png: {}, image/jpeg: {}, image/webp: {}}}
+        "404": {description: Signature not found}
+    put:
+      operationId: updateMySignature
+      tags: [platform]
+      summary: Upload or replace the current signed-in user's signature image
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/MySignatureInput"}}}}
+      responses:
+        "200": {description: Updated signature status, content: {application/json: {schema: {$ref: "#/components/schemas/MySignatureResult"}}}}
+        "403": {description: Self-service signature upload is disabled}
+        "422": {description: Invalid signature image}
   /platform/organization-settings:
     get:
       operationId: getOrganizationSettings
@@ -1961,7 +1993,18 @@ paths:
   /audit/programmes/{id}/submit:
     post: {operationId: submitAuditProgramme, tags: [audit], summary: Submit programme for sequential approval, parameters: [{$ref: "#/components/parameters/Id"}], requestBody: {$ref: "#/components/requestBodies/AuditProgrammeSubmission"}, responses: {"200": {description: Submitted, content: {application/json: {schema: {$ref: "#/components/schemas/AuditProgramme"}}}}}}
   /audit/programmes/{id}/review:
-    post: {operationId: reviewAuditProgramme, tags: [audit], summary: Review current programme approval step, parameters: [{$ref: "#/components/parameters/Id"}], requestBody: {$ref: "#/components/requestBodies/ApprovalReview"}, responses: {"200": {description: Reviewed, content: {application/json: {schema: {$ref: "#/components/schemas/AuditProgramme"}}}}}}
+    post: {operationId: reviewAuditProgramme, tags: [audit], summary: Review current programme approval step, parameters: [{$ref: "#/components/parameters/Id"}], requestBody: {$ref: "#/components/requestBodies/AuditProgrammeReview"}, responses: {"200": {description: Reviewed, content: {application/json: {schema: {$ref: "#/components/schemas/AuditProgramme"}}}}}}
+  /audit/programmes/{id}/withdraw:
+    post:
+      operationId: withdrawAuditProgramme
+      tags: [audit]
+      summary: Withdraw a pending Audit Schedule as its creator
+      parameters: [{$ref: "#/components/parameters/Id"}]
+      requestBody: {$ref: "#/components/requestBodies/AuditProgrammeWithdrawal"}
+      responses:
+        "200": {description: Restored to its pre-submission status, content: {application/json: {schema: {$ref: "#/components/schemas/AuditProgramme"}}}}
+        "403": {description: Only the schedule creator can withdraw it}
+        "409": {description: The submission has changed or is no longer pending}
   /audit/schedules/{id}:
     get: {operationId: getAuditSchedule, tags: [audit], summary: Get audit schedule, parameters: [{$ref: "#/components/parameters/Id"}], responses: {"200": {description: Schedule, content: {application/json: {schema: {$ref: "#/components/schemas/AuditSchedule"}}}}}}
     put: {operationId: updateAuditSchedule, tags: [audit], summary: Update audit schedule, parameters: [{$ref: "#/components/parameters/Id"}], requestBody: {$ref: "#/components/requestBodies/AuditSchedule"}, responses: {"200": {description: Updated}}}
@@ -2115,6 +2158,34 @@ paths:
       responses:
         "200": {description: Updated audit, content: {application/json: {schema: {$ref: "#/components/schemas/Audit"}}}}
         "422": {description: Invalid report details}
+  /audit/audits/{id}/report-details/ai-summary:
+    post:
+      operationId: generateAuditConclusionSummary
+      tags: [audit]
+      summary: Generate an editable AI draft for the Audit overall conclusion
+      parameters: [{$ref: "#/components/parameters/Id"}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AuditConclusionSummaryInput"}
+      responses:
+        "200": {description: Generated conclusion draft, content: {application/json: {schema: {$ref: "#/components/schemas/AuditConclusionSummary"}}}}
+        "403": {description: Audit edit access required}
+        "404": {description: Audit not found}
+        "409": {description: Audit report is locked for approval}
+        "422": {description: Invalid summary request}
+        "503": {description: AI assistance is temporarily unavailable}
+  /audit/audits/{id}/attendance-register.docx:
+    get:
+      operationId: downloadAuditAttendanceRegister
+      tags: [audit]
+      summary: Download the Word attendance register for an individual audit
+      parameters: [{$ref: "#/components/parameters/Id"}]
+      responses:
+        "200": {description: Word attendance register, content: {application/vnd.openxmlformats-officedocument.wordprocessingml.document: {schema: {type: string, format: binary}}}}
+        "403": {description: Audit read and export permission required}
+        "404": {description: Audit not found}
   /audit/audits/{id}/report/pptx:
     get:
       operationId: downloadAuditReportPptx
@@ -2141,7 +2212,7 @@ paths:
   /audit/audits/{id}/checklist:
     put: {operationId: updateAuditChecklist, tags: [audit], summary: Update audit checklist, parameters: [{$ref: "#/components/parameters/Id"}], requestBody: {$ref: "#/components/requestBodies/Checklist"}, responses: {"200": {description: Updated}}}
   /audit/audits/{id}/checklist/items:
-    post: {operationId: createAuditChecklistItem, tags: [audit], summary: Append a checklist item, parameters: [{$ref: "#/components/parameters/Id"}], requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/AuditChecklistItemInput"}}}}, responses: {"201": {description: Updated audit with new checklist item, content: {application/json: {schema: {$ref: "#/components/schemas/Audit"}}}}}}
+    post: {operationId: createAuditChecklistItem, tags: [audit], summary: Append a checklist item, parameters: [{$ref: "#/components/parameters/Id"}], requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/AuditChecklistItemCreateInput"}}}}, responses: {"201": {description: Updated audit with new checklist item, content: {application/json: {schema: {$ref: "#/components/schemas/Audit"}}}}}}
   /audit/audits/{id}/checklist/items/{itemId}:
     put: {operationId: editAuditChecklistItem, tags: [audit], summary: Edit a checklist item, parameters: [{$ref: "#/components/parameters/Id"}, {name: itemId, in: path, required: true, schema: {type: string}}], requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/AuditChecklistItemInput"}}}}, responses: {"200": {description: Updated audit, content: {application/json: {schema: {$ref: "#/components/schemas/Audit"}}}}}}
     delete:
@@ -2394,6 +2465,13 @@ paths:
     post: {operationId: assignAuditUserRole, tags: [audit-admin], summary: Assign role and scope, parameters: [{$ref: "#/components/parameters/UserId"}], requestBody: {$ref: "#/components/requestBodies/RoleAssignment"}, responses: {"200": {description: Assigned}}}
   /audit/admin/users/{userId}/roles/{id}:
     delete: {operationId: removeAuditUserRole, tags: [audit-admin], summary: Remove an assigned role, parameters: [{$ref: "#/components/parameters/UserId"}, {$ref: "#/components/parameters/Id"}], responses: {"204": {description: Removed}}}
+  /audit/admin/director-assignments:
+    get: {operationId: listAuditDirectorAssignments, tags: [audit-admin], summary: List QA/QC Director assignments and available choices, responses: {"200": {description: Director assignments, content: {application/json: {schema: {$ref: "#/components/schemas/AuditDirectorAssignmentList"}}}}, "403": {description: Audit administrator access required}}}
+    post: {operationId: createAuditDirectorAssignment, tags: [audit-admin], summary: Assign a QA/QC Director to a project or department from an effective date, requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/AuditDirectorAssignmentInput"}}}}, responses: {"201": {description: Assignment created, content: {application/json: {schema: {$ref: "#/components/schemas/AuditDirectorAssignment"}}}}, "403": {description: Audit administrator access required}, "409": {description: Assignment overlaps another director assignment}, "422": {description: "Invalid scope, user, date or missing signature"}}}
+  /audit/admin/director-assignments/bulk:
+    post: {operationId: createAuditDirectorAssignmentsBulk, tags: [audit-admin], summary: Assign a QA/QC Director to multiple projects and/or departments from an effective date, requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/AuditDirectorAssignmentBulkInput"}}}}, responses: {"201": {description: Assignments created, content: {application/json: {schema: {$ref: "#/components/schemas/AuditDirectorAssignmentBulkResult"}}}}, "403": {description: Audit administrator access required}, "409": {description: One or more scopes have overlapping director assignments}, "422": {description: "Invalid scope, user, date or missing signature"}}}
+  /audit/admin/director-assignments/{id}/end:
+    post: {operationId: endAuditDirectorAssignment, tags: [audit-admin], summary: End a QA/QC Director assignment, parameters: [{$ref: "#/components/parameters/Id"}], requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/AuditDirectorAssignmentEndInput"}}}}, responses: {"200": {description: Assignment ended, content: {application/json: {schema: {$ref: "#/components/schemas/AuditDirectorAssignment"}}}}, "403": {description: Audit administrator access required}, "404": {description: Assignment not found}, "422": {description: Invalid end date}}}
   /audit/admin/access-queue:
     get: {operationId: listAuditAccessQueue, deprecated: true, tags: [audit-admin], summary: Retired access queue (always empty; active roles grant entry), parameters: [{$ref: "#/components/parameters/Page"}, {$ref: "#/components/parameters/Limit"}], responses: {"200": {$ref: "#/components/responses/AccessRequestPage"}}}
   /audit/admin/plan-numbering:
@@ -2477,7 +2555,32 @@ paths:
     post: {operationId: decideAuditAccessRequest, deprecated: true, tags: [audit-admin], summary: Retired application approval, parameters: [{$ref: "#/components/parameters/Id"}], requestBody: {$ref: "#/components/requestBodies/AdminDecision"}, responses: {"410": {description: Application entry now follows active role assignments}}}
   /audit/admin/delegations:
     get: {operationId: listAuditDelegations, tags: [audit-admin], summary: List delegations, parameters: [{$ref: "#/components/parameters/Page"}, {$ref: "#/components/parameters/Limit"}], responses: {"200": {$ref: "#/components/responses/DelegationPage"}}}
-    post: {operationId: createAuditDelegation, tags: [audit-admin], summary: Create delegation, requestBody: {$ref: "#/components/requestBodies/Delegation"}, responses: {"201": {description: Created}}}
+    post: {operationId: createAuditDelegation, tags: [audit-admin], summary: Create scoped pending task delegation, requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/AuditTaskDelegationInput"}}}}, responses: {"201": {description: Created}}}
+  /audit/admin/delegation-options:
+    get:
+      operationId: getAuditDelegationOptions
+      tags: [audit-admin]
+      summary: List Audit types, scoped projects, departments and eligible Audit users
+      parameters:
+        - {name: projectId, in: query, required: false, schema: {type: string}}
+        - {name: departmentId, in: query, required: false, schema: {type: string}}
+      responses:
+        "200":
+          description: Delegation options
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AuditDelegationOptions"}
+  /audit/admin/delegation-pending-tasks:
+    get:
+      operationId: listAuditDelegationPendingTasks
+      tags: [audit-admin]
+      parameters:
+        - {name: projectId, in: query, required: false, schema: {type: string}}
+        - {name: departmentId, in: query, required: false, schema: {type: string}}
+        - {name: delegatorId, in: query, required: true, schema: {type: string}}
+        - {name: delegateId, in: query, required: true, schema: {type: string}}
+      responses:
+        "200": {description: Pending delegable tasks, content: {application/json: {schema: {type: array, items: {$ref: "#/components/schemas/AuditDelegationTaskOption"}}}}}
   /audit/admin/delegations/{id}:
     delete: {operationId: revokeAuditDelegation, tags: [audit-admin], summary: Revoke delegation, parameters: [{$ref: "#/components/parameters/Id"}], responses: {"204": {description: Revoked}}}
   /audit/admin/escalation-rules:
@@ -2675,6 +2778,8 @@ components:
     CarPage: {description: Paginated CARs, content: {application/json: {schema: {$ref: "#/components/schemas/CorrectiveActionReportPage"}}}}
   requestBodies:
     ApprovalReview: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/ApprovalReview"}}}}
+    AuditProgrammeReview: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/AuditProgrammeReviewInput"}}}}
+    AuditProgrammeWithdrawal: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/AuditProgrammeWithdrawalInput"}}}}
     SubmitForReview: {required: false, content: {application/json: {schema: {$ref: "#/components/schemas/SubmitForReview"}}}}
     Rephrase: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/RephraseRequest"}}}}
     Prompt: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/PromptRequest"}}}}
@@ -2909,6 +3014,7 @@ components:
       properties:
         from: {type: string, maxLength: 500, description: "Default free-text From heading, not an email address"}
         to: {type: string, maxLength: 500, description: "Default free-text To heading, not email recipients"}
+        memo: {type: string, maxLength: 10000, description: "Default multi-line memo text; omit on update to keep the saved value"}
     PlatformDateFormat:
       type: object
       required: [dateFormat]
@@ -2916,6 +3022,25 @@ components:
         dateFormat:
           type: string
           enum: [DD/MM/YYYY, MM/DD/YYYY, YYYY-MM-DD, DD-MM-YYYY, MM-DD-YYYY]
+    PlatformSignaturePolicy:
+      type: object
+      additionalProperties: false
+      required: [enabled, missingPolicy]
+      properties:
+        enabled: {type: boolean}
+        missingPolicy: {type: string, enum: [warning, error]}
+    MySignatureInput:
+      type: object
+      additionalProperties: false
+      required: [signatureDataUrl]
+      properties:
+        signatureDataUrl: {type: string, minLength: 1}
+    MySignatureResult:
+      type: object
+      required: [hasSignature, signatureUrl]
+      properties:
+        hasSignature: {type: boolean}
+        signatureUrl: {type: [string, "null"]}
     AuthenticationConfiguration:
       type: object
       required: [mode, localLoginAllowed, dronaReady, blockers]
@@ -3130,7 +3255,7 @@ components:
         priority: {type: number}
         eventType: {type: string, pattern: "^[a-z0-9_-]+\\.[a-z0-9_-]+\\.[a-z0-9_-]+$"}
         createdByUserId: {type: [string, "null"]}
-        recipientMode: {type: string, enum: [all_users, internal_user, external_email, workspace_role, project_members, project_role, linked_approver, linked_creator]}
+        recipientMode: {type: string, enum: [all_users, internal_user, external_email, workspace_role, project_members, project_role, linked_approver, linked_creator, audit_reminder_participants]}
         recipientConfig: {$ref: "#/components/schemas/EmailRecipientConfig"}
         receiverUserId: {type: [string, "null"]}
         receiverName: {type: [string, "null"]}
@@ -3144,7 +3269,7 @@ components:
         priority: {type: number, minimum: 0}
         eventType: {type: string, pattern: "^[a-z0-9_-]+\\.[a-z0-9_-]+\\.[a-z0-9_-]+$"}
         createdByUserId: {type: [string, "null"]}
-        recipientMode: {type: string, enum: [all_users, internal_user, external_email, workspace_role, project_members, project_role, linked_approver, linked_creator]}
+        recipientMode: {type: string, enum: [all_users, internal_user, external_email, workspace_role, project_members, project_role, linked_approver, linked_creator, audit_reminder_participants]}
         recipientConfig: {$ref: "#/components/schemas/EmailRecipientConfig"}
         receiverUserId: {type: [string, "null"]}
         receiverName: {type: [string, "null"]}
@@ -3152,6 +3277,7 @@ components:
     EmailRecipientConfig:
       type: object
       properties:
+        reminderDays: {type: number, minimum: 1, maximum: 365, description: Calendar days before the individual audit's planned start}
         ccRecipient: {$ref: "#/components/schemas/EmailCcRecipient"}
         roleName: {type: string}
         roleNames: {type: array, items: {type: string}, uniqueItems: true}
@@ -3162,7 +3288,7 @@ components:
         bodyTemplate: {type: string, maxLength: 20000}
         reportAttachment:
           type: [string, "null"]
-          enum: [null, lesson_pdf, qaqc_report_pdf, qaqc_dashboard_pdf, audit_schedule_pdf, audit_plan_pdf, audit_report_pdf, audit_report_pptx]
+          enum: [null, lesson_pdf, qaqc_report_pdf, qaqc_dashboard_pdf, audit_schedule_pdf, audit_plan_pdf, audit_report_pdf, audit_report_pptx, audit_attendance_register_docx]
           description: Legacy single report selection. Used only when reportAttachments is omitted.
         reportAttachments:
           type: array
@@ -3170,12 +3296,16 @@ components:
           uniqueItems: true
           items:
             type: string
-            enum: [lesson_pdf, qaqc_report_pdf, qaqc_dashboard_pdf, audit_schedule_pdf, audit_plan_pdf, audit_report_pdf, audit_report_pptx]
+            enum: [lesson_pdf, qaqc_report_pdf, qaqc_dashboard_pdf, audit_schedule_pdf, audit_plan_pdf, audit_report_pdf, audit_report_pptx, audit_attendance_register_docx, audit_checklist_xlsx, audit_additional_documents, audit_car_report_docx]
           description: Event-specific generated reports to attach together. An empty array means no attachments and overrides the legacy single selection.
         bodyRichText:
           type: [object, "null"]
           additionalProperties: true
           description: Validated rich email body document, supporting paragraphs, bold, italic, underline and hex text colors. Plain bodyTemplate is derived from this document.
+        templateMode:
+          type: string
+          enum: [standard, lesson_learned_visual]
+          description: Optional email layout mode. lesson_learned_visual is available only on lessons.lesson_form.approve and renders the business-approved HTML Lesson Learned summary with inline logo/photos and AI one-liners.
     EmailCcRecipient:
       type: object
       required: [mode]
@@ -3383,6 +3513,12 @@ components:
               maxItems: 200
               description: Informational role assignments only; do not restrict visibility or grant permissions.
               items: {$ref: "#/components/schemas/MasterDataRoleAssignment"}
+            auditTypeValues:
+              type: array
+              maxItems: 200
+              uniqueItems: true
+              description: Audit Type Master values associated with this master-data value.
+              items: {type: string, minLength: 1}
         - type: object
           additionalProperties: true
     MasterDataValue:
@@ -3535,6 +3671,8 @@ components:
           type: array
           items:
             type: string
+        hasSignature:
+          type: boolean
     PasswordChangeInput:
       type: object
       required: [password]
@@ -4000,6 +4138,17 @@ components:
       type: object
       required: [decision]
       properties: {decision: {type: string, enum: [approve, send_back]}, comments: {type: [string, "null"]}}
+    AuditProgrammeReviewInput:
+      allOf:
+        - $ref: "#/components/schemas/ApprovalReview"
+        - type: object
+          properties:
+            submissionToken: {type: string, minLength: 1, maxLength: 100}
+    AuditProgrammeWithdrawalInput:
+      type: object
+      required: [submissionToken]
+      properties:
+        submissionToken: {type: string, minLength: 1, maxLength: 100}
     SubmitForReview:
       type: object
       properties: {approverId: {type: string, description: Designated approver; defaults to the approver already stored on the record}}
@@ -4217,14 +4366,24 @@ components:
         id: {type: string}
         name: {type: string}
         alreadySelected: {type: boolean}
+    AuditPlanResendUser:
+      type: object
+      required: [id, fullName, email]
+      properties:
+        id: {type: string}
+        fullName: {type: string}
+        email: {type: string}
     AuditPlanResendOptions:
       type: object
-      required: [roles, subject]
+      required: [roles, subject, users]
       properties:
         roles:
           type: array
           items: {$ref: "#/components/schemas/AuditPlanResendRole"}
         subject: {type: string}
+        users:
+          type: array
+          items: {$ref: "#/components/schemas/AuditPlanResendUser"}
     AuditPlanResendInput:
       type: object
       required: [requestId, toEmails, ccEmails, roleIds, subject, message]
@@ -4347,6 +4506,7 @@ components:
       properties:
         id: {type: string}
         name: {type: string}
+        email: {type: [string, "null"]}
     LessonDelegationOptions:
       type: object
       required: [projects, users]
@@ -4522,6 +4682,7 @@ components:
         id: {type: string}
         actorId: {type: [string, "null"]}
         actorName: {type: string}
+        actorEmail: {type: [string, "null"]}
         action: {type: string}
         recordId: {type: string}
         recordTitle: {type: string}
@@ -4542,7 +4703,7 @@ components:
     AuditLogEntry:
       type: object
       required: [id, actorId, action, entityType, entityId, occurredAt]
-      properties: {id: {type: string}, actorId: {type: string}, actorName: {type: [string, "null"]}, delegatedForId: {type: [string, "null"]}, action: {type: string}, entityType: {type: string}, entityId: {type: string}, before: {type: [object, "null"], additionalProperties: true}, after: {type: [object, "null"], additionalProperties: true}, ipAddress: {type: [string, "null"]}, occurredAt: {type: string, format: date-time}}
+      properties: {id: {type: string}, actorId: {type: string}, actorName: {type: [string, "null"]}, actorEmail: {type: [string, "null"]}, delegatedForId: {type: [string, "null"]}, action: {type: string}, entityType: {type: string}, entityId: {type: string}, before: {type: [object, "null"], additionalProperties: true}, after: {type: [object, "null"], additionalProperties: true}, ipAddress: {type: [string, "null"]}, occurredAt: {type: string, format: date-time}}
     AISuggestionLog:
       type: object
       required: [id, userId, feature, prompt, status, createdAt]
@@ -4673,6 +4834,7 @@ components:
         activityRoleAssignments: {type: array, maxItems: 200, items: {$ref: "#/components/schemas/AuditActivityRoleAssignment"}}
         title: {type: string}
         hasPlan: {type: boolean, description: Whether an active Audit Plan already exists for this schedule}
+        postApprovalAddition: {$ref: "#/components/schemas/AuditPostApprovalAddition", readOnly: true}
         feasibilityDecision: {type: [string, "null"], enum: [cancelled, reschedule, null], description: Latest infeasible audit decision}
         feasibilityFeedback: {type: [string, "null"], description: Mandatory remarks or feedback for the infeasible audit decision}
         feasibilityRecordedAt: {type: [string, "null"], format: date-time}
@@ -4707,6 +4869,13 @@ components:
         currentApprovalRole: {type: [string, "null"], readOnly: true}
         approvalRoles: {type: array, items: {type: string}, readOnly: true}
         canReview: {type: boolean, readOnly: true}
+    AuditPostApprovalAddition:
+      type: object
+      required: [addedAt, addedBy, scheduleApprovedAt]
+      properties:
+        addedAt: {type: string, format: date-time}
+        addedBy: {type: [string, "null"]}
+        scheduleApprovedAt: {type: [string, "null"], format: date-time}
     AuditScheduleNumbering:
       type: object
       required: [qaqcReference, auditNumber]
@@ -4738,13 +4907,17 @@ components:
         toDate: {type: string, format: date}
         teamLeadIds: {type: array, items: {type: string}}
         teamLeadNames: {type: array, items: {type: string}, readOnly: true, description: Names of the currently selected Audit Team Leads}
+        teamLeadUsers: {type: array, items: {$ref: "#/components/schemas/AuditPlanUserOption"}, readOnly: true}
         workflowState: {$ref: "#/components/schemas/WorkflowState"}
         childCount: {type: number}
         currentApprovalRole: {type: [string, "null"]}
         currentApproverNames: {type: array, items: {type: string}, readOnly: true}
+        currentApproverUsers: {type: array, items: {$ref: "#/components/schemas/AuditPlanUserOption"}, readOnly: true}
         approvalRoles: {type: array, items: {type: string}}
         canReview: {type: boolean, readOnly: true}
         canSubmit: {type: boolean, readOnly: true}
+        canWithdraw: {type: boolean, readOnly: true}
+        submissionToken: {type: [string, "null"], readOnly: true}
         canManageTeamLeads: {type: boolean, readOnly: true}
         ownerId: {type: [string, "null"]}
         submissionReference: {type: [string, "null"], readOnly: true}
@@ -4787,6 +4960,7 @@ components:
         canSelect: {type: boolean, description: False for retained former meeting attendees shown for display only}
         id: {type: string}
         fullName: {type: string}
+        email: {type: [string, "null"]}
         designation: {type: [string, "null"]}
     AuditTeamLeadOption:
       allOf:
@@ -4803,6 +4977,7 @@ components:
         historicalUsers: {type: array, items: {$ref: "#/components/schemas/AuditPlanUserOption"}}
         leadUsers: {type: array, items: {$ref: "#/components/schemas/AuditPlanUserOption"}}
         teamUsers: {type: array, items: {$ref: "#/components/schemas/AuditPlanUserOption"}}
+        auditeeUsers: {type: array, items: {$ref: "#/components/schemas/AuditPlanUserOption"}, description: Active Audit users scoped to the linked project or department}
     AuditPlanNumberingPattern:
       type: object
       required: [prefix, middle, separator, padding]
@@ -4903,11 +5078,13 @@ components:
         leadAuditorId: {type: string}
         teamMemberIds: {type: array, minItems: 1, items: {type: string}}
         auditeeId: {type: string}
-        auditeeRoleIds: {type: array, items: {type: string}, description: Active Audit workspace roles selected as Auditees}
+        auditeeRoleIds: {type: array, items: {type: string}, description: Historical Audit Plan auditee roles}
+        auditeeUserIds: {type: array, items: {type: string}, description: Named Auditees selected for the linked project or department}
         circulationRoleIds: {type: array, items: {type: string}, description: Active Audit workspace roles selected for Audit Plan Circulation}
         qaqcScope: {type: string}
         auditTypes: {type: array, minItems: 1, items: {type: string}}
         auditLanguage: {type: string}
+        auditObjective: {type: string, maxLength: 4000, description: "Audit objective; mandatory on every new save. Empty only on historical plans."}
         auditMethods:
           type: array
           items:
@@ -4972,7 +5149,7 @@ components:
     ChecklistItem:
       type: object
       required: [id, question]
-      properties: {id: {type: string}, findingDate: {type: [string, "null"]}, clause: {type: [string, "null"]}, auditArea: {type: string}, question: {type: string}, description: {type: [string, "null"]}, auditFinding: {type: string, enum: ["Minor NC", "Moderate NC", "Major NC", OFI, "Not applicable"]}, riskLevel: {type: [string, "null"], enum: [Low, Medium, High, null]}, result: {type: string, description: "Legacy values managed via /platform/master-data/lov/checklist_results"}, notes: {type: [string, "null"]}, evidenceIds: {type: array, items: {type: string}}, source: {type: string, enum: [finding], description: "Finding-only row, excluded from the Checklist tab"}, actionTakerId: {type: string}, recommendedPriorityAction: {$ref: "#/components/schemas/FindingPriorityAction"}, clientReference: {type: string}, findingNumber: {type: string, readOnly: true, description: "Server-issued number assigned on Save Finding; distinct from clientReference"}}
+      properties: {id: {type: string}, findingDate: {type: [string, "null"]}, clause: {type: [string, "null"]}, auditArea: {type: string}, question: {type: string}, description: {type: [string, "null"]}, auditFinding: {type: string, enum: ["Minor NC", "Moderate NC", "Major NC", OFI, "Not applicable", "Good Practices"]}, riskLevel: {type: [string, "null"], enum: [Low, Medium, High, null]}, result: {type: string, description: "Legacy values managed via /platform/master-data/lov/checklist_results"}, notes: {type: [string, "null"]}, evidenceIds: {type: array, items: {type: string}}, source: {type: string, enum: [finding], description: "Finding-only row, excluded from the Checklist tab"}, actionTakerId: {type: string}, recommendedPriorityAction: {$ref: "#/components/schemas/FindingPriorityAction"}, clientReference: {type: string}, findingNumber: {type: string, readOnly: true, description: "Server-issued number assigned on Save Finding; distinct from clientReference"}}
     FindingPriorityAction:
       type: string
       enum: ["Contain the risk now", "Correct and close", "Prevent recurrence"]
@@ -5003,14 +5180,25 @@ components:
         recommendedPriorityAction: {$ref: "#/components/schemas/FindingPriorityAction", description: "Required if the finding has no existing priority action; saved together with the Action Taker"}
     AuditChecklistItemInput:
       type: object
-      required: [clause, auditArea, question, riskLevel]
+      required: [clause, auditArea, riskLevel]
       properties:
         clause: {type: string, minLength: 1}
         auditArea: {type: string, minLength: 1, description: "Value in the Audit Area master-data group"}
         question: {type: string, minLength: 1}
         description: {type: string}
-        auditFinding: {type: string, enum: ["Minor NC", "Moderate NC", "Major NC", OFI, "Not applicable"]}
+        auditFinding: {type: string, enum: ["Minor NC", "Moderate NC", "Major NC", OFI, "Not applicable", "Good Practices"]}
         riskLevel: {type: string, enum: [Low, Medium, High]}
+        evidenceIds: {type: array, items: {type: string}}
+    AuditChecklistItemCreateInput:
+      type: object
+      required: [clause, auditArea, riskLevel]
+      properties:
+        clause: {type: string, minLength: 1}
+        auditArea: {type: string, minLength: 1, description: "Value in the Audit Area master-data group"}
+        question: {type: string, minLength: 1}
+        description: {type: string}
+        auditFinding: {type: string, enum: ["Minor NC", "Moderate NC", "Major NC", OFI, "Not applicable", "Good Practices"]}
+        riskLevel: {type: ["string", "null"], enum: [Low, Medium, High, null]}
         evidenceIds: {type: array, items: {type: string}}
     AuditChecklistImportItem:
       type: object
@@ -5021,7 +5209,7 @@ components:
         auditArea: {type: string, minLength: 1, description: "Value resolved from the Audit Area master-data name"}
         question: {type: string, minLength: 1}
         description: {type: string}
-        auditFinding: {type: string, enum: ["Minor NC", "Moderate NC", "Major NC", OFI, "Not applicable"]}
+        auditFinding: {type: string, enum: ["Minor NC", "Moderate NC", "Major NC", OFI, "Not applicable", "Good Practices"]}
     AuditDocumentStatusRow:
       type: object
       required: [id, label, value, remarks]
@@ -5109,6 +5297,7 @@ components:
         planId: {type: string}
         planNumber: {type: [string, "null"], readOnly: true, description: Saved number of the linked Audit Plan; null when not assigned or the plan is unavailable}
         planAvailable: {type: boolean, readOnly: true, description: Whether the linked non-deleted Audit Plan is available in this organization; supplied on audit detail}
+        planAuditeeUserIds: {type: array, readOnly: true, items: {type: string}, description: Saved user IDs from the linked Audit Plan 5. Auditee field used to pre-fill Opening and Closing Meeting attendees before first save}
         projectName: {type: [string, "null"], readOnly: true, description: Linked project name, not its code; null for projectless audits or unavailable projects; supplied on audit detail}
         reportNumber: {type: [string, "null"], readOnly: true, description: Immutable server-generated Audit Report number issued on first successful report-details save}
         reportApproval: {$ref: "#/components/schemas/AuditReportApproval"}
@@ -5158,12 +5347,13 @@ components:
         riskLevel: {type: [string, "null"]}
         auditTeamLeadId: {type: [string, "null"]}
         auditTeamLeadName: {type: [string, "null"]}
+        auditTeamLeadEmail: {type: [string, "null"]}
         actionTakers:
           type: array
           items:
             type: object
             required: [id, name]
-            properties: {id: {type: string}, name: {type: [string, "null"]}}
+            properties: {id: {type: string}, name: {type: [string, "null"]}, email: {type: [string, "null"]}}
     AuditExecutionSummary:
       type: object
       readOnly: true
@@ -5175,6 +5365,7 @@ components:
         projectDepartment: {type: [string, "null"]}
         auditLeadId: {type: [string, "null"]}
         auditLeadName: {type: [string, "null"]}
+        auditLeadEmail: {type: [string, "null"]}
         findingCount: {type: number, minimum: 0, multipleOf: 1}
         openFindingCount: {type: number, minimum: 0, multipleOf: 1}
     AuditReportApprovalDecisionInput:
@@ -5195,7 +5386,7 @@ components:
           items:
             type: object
             required: [id, name]
-            properties: {id: {type: string}, name: {type: string}}
+            properties: {id: {type: string}, name: {type: string}, email: {type: [string, "null"]}}
         canReview: {type: boolean}
         history:
           type: array
@@ -5205,6 +5396,7 @@ components:
             properties:
               decision: {type: string}
               userName: {type: string}
+              userEmail: {type: [string, "null"]}
               level: {type: number}
               remarks: {type: string}
               at: {type: string}
@@ -5214,6 +5406,101 @@ components:
       properties:
         values: {type: object, maxProperties: 60, additionalProperties: {type: string, maxLength: 10000}}
         rows: {type: object, maxProperties: 10, additionalProperties: {type: array, maxItems: 200, items: {type: object, maxProperties: 10, additionalProperties: {type: string, maxLength: 10000}}}}
+    AuditDirectorAssignment:
+      type: object
+      required: [id, scopeType, scopeId, scopeName, userId, userName, designation, hasSignature, effectiveFrom, effectiveTo, cancelledAt, active, state]
+      properties:
+        id: {type: string}
+        scopeType: {type: string, enum: [project, department]}
+        scopeId: {type: string}
+        scopeName: {type: string}
+        userId: {type: string}
+        userName: {type: string}
+        userEmail: {type: string}
+        designation: {type: [string, "null"]}
+        hasSignature: {type: boolean}
+        effectiveFrom: {type: string, format: date}
+        effectiveTo: {type: [string, "null"], format: date}
+        cancelledAt: {type: [string, "null"], format: date}
+        active: {type: boolean}
+        state: {type: string, enum: [active, scheduled, ended, cancelled]}
+    AuditDirectorAssignmentInput:
+      type: object
+      additionalProperties: false
+      required: [scopeType, scopeId, userId, effectiveFrom]
+      properties:
+        scopeType: {type: string, enum: [project, department]}
+        scopeId: {type: string, minLength: 1}
+        userId: {type: string, minLength: 1}
+        effectiveFrom: {type: string, format: date}
+    AuditDirectorAssignmentScopeTarget:
+      type: object
+      additionalProperties: false
+      required: [scopeType, scopeId]
+      properties:
+        scopeType: {type: string, enum: [project, department]}
+        scopeId: {type: string, minLength: 1}
+    AuditDirectorAssignmentBulkInput:
+      type: object
+      additionalProperties: false
+      required: [scopes, userId, effectiveFrom]
+      properties:
+        scopes:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items: {$ref: "#/components/schemas/AuditDirectorAssignmentScopeTarget"}
+        userId: {type: string, minLength: 1}
+        effectiveFrom: {type: string, format: date}
+    AuditDirectorAssignmentBulkResult:
+      type: object
+      required: [items, createdCount]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/AuditDirectorAssignment"}}
+        createdCount: {type: number}
+    AuditDirectorAssignmentEndInput:
+      type: object
+      additionalProperties: false
+      required: [effectiveTo]
+      properties:
+        effectiveTo: {type: string, format: date}
+    AuditDirectorAssignmentChoice:
+      type: object
+      required: [id, name, code]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        code: {type: string}
+    AuditDirectorUserChoice:
+      type: object
+      required: [id, name, email, designation, hasSignature]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        email: {type: string}
+        designation: {type: [string, "null"]}
+        hasSignature: {type: boolean}
+    AuditDirectorAssignmentList:
+      type: object
+      required: [items, projects, departments, users, today, dateFormat]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/AuditDirectorAssignment"}}
+        projects: {type: array, items: {$ref: "#/components/schemas/AuditDirectorAssignmentChoice"}}
+        departments: {type: array, items: {$ref: "#/components/schemas/AuditDirectorAssignmentChoice"}}
+        users: {type: array, items: {$ref: "#/components/schemas/AuditDirectorUserChoice"}}
+        today: {type: string, format: date}
+        dateFormat: {type: string}
+    AuditConclusionSummaryInput:
+      type: object
+      additionalProperties: false
+      required: [existingConclusion]
+      properties:
+        existingConclusion: {type: string, maxLength: 10000, description: Current editable conclusion text, including unsaved edits}
+    AuditConclusionSummary:
+      type: object
+      required: [summary]
+      properties:
+        summary: {type: string, minLength: 1, maxLength: 10000}
     AuditReportSection:
       type: object
       required: [key, title, fields, tables, notes, photos]
@@ -5244,6 +5531,7 @@ components:
             properties:
               decision: {type: string}
               userName: {type: string}
+              userEmail: {type: [string, "null"]}
               level: {type: number}
               remarks: {type: string}
               at: {type: string}
@@ -5310,6 +5598,7 @@ components:
               id: {type: string}
               action: {type: string}
               actorName: {type: string}
+              actorEmail: {type: [string, "null"]}
               createdAt: {type: string, format: date-time}
               status: {type: [string, "null"]}
               comments: {type: [string, "null"]}
@@ -5319,6 +5608,7 @@ components:
       properties:
         id: {type: string}
         name: {type: string}
+        email: {type: [string, "null"]}
     CarRegisterEntry:
       type: object
       required: [id, auditId, itemId, auditTitle, clause, auditArea, description, classification, actionTakerName, status, canRespond, canReview, evidenceIds]
@@ -5347,6 +5637,7 @@ components:
         dueDate: {type: [string, "null"], format: date}
         canNumber: {type: boolean}
         actionTakerName: {type: string}
+        actionTakerEmail: {type: [string, "null"]}
         evidenceIds: {type: array, items: {type: string}}
         status: {type: string}
         canRespond: {type: boolean}
@@ -5452,6 +5743,40 @@ components:
     AuditSchedulePage: {allOf: [{$ref: "#/components/schemas/PageMeta"}, {type: object, required: [items], properties: {items: {type: array, items: {$ref: "#/components/schemas/AuditSchedule"}}}}]}
     AuditProgrammePage: {allOf: [{$ref: "#/components/schemas/PageMeta"}, {type: object, required: [items], properties: {items: {type: array, items: {$ref: "#/components/schemas/AuditProgramme"}}}}]}
     AuditPlanPage: {allOf: [{$ref: "#/components/schemas/PageMeta"}, {type: object, required: [items], properties: {items: {type: array, items: {$ref: "#/components/schemas/AuditPlan"}}}}]}
+    AuditDelegationTypeOption:
+      type: object
+      required: [value, label, isProcessAudit]
+      properties:
+        value: {type: string}
+        label: {type: string}
+        isProcessAudit: {type: boolean}
+    AuditDelegationOptions:
+      type: object
+      required: [auditTypes, projects, departments, users]
+      properties:
+        auditTypes: {type: array, items: {$ref: "#/components/schemas/AuditDelegationTypeOption"}}
+        projects: {type: array, items: {$ref: "#/components/schemas/LessonDelegationOption"}}
+        departments: {type: array, items: {$ref: "#/components/schemas/LessonDelegationOption"}}
+        users: {type: array, items: {$ref: "#/components/schemas/LessonDelegationOption"}}
+    AuditTaskDelegationInput:
+      type: object
+      required: [delegatorId, delegateId, taskKeys, startDate, endDate]
+      properties:
+        auditType: {type: string}
+        projectId: {type: string}
+        departmentId: {type: string}
+        delegatorId: {type: string}
+        delegateId: {type: string}
+        taskKeys: {type: array, minItems: 1, maxItems: 200, items: {type: string}}
+        startDate: {type: string}
+        endDate: {type: string}
+    AuditDelegationTaskOption:
+      type: object
+      required: [key, title, action]
+      properties:
+        key: {type: string}
+        title: {type: string}
+        action: {type: string}
     AuditMyAction:
       type: object
       required: [kind, id, title, action, status, href, dueDate]

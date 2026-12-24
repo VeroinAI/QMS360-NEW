@@ -87,7 +87,7 @@ export type EmailDeliveryInput = {
   subject: string;
   text: string;
   html?: string;
-  /** Private PDF files are loaded from object storage when the queue processes the delivery. */
+  /** Private report and evidence files are loaded from object storage when the queue processes delivery. */
   attachments?: EmailReportAttachment[];
   context?: Record<string, unknown>;
 };

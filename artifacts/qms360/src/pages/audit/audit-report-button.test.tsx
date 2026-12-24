@@ -1,8 +1,9 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { ReportButton, isAuditReportEligible } from "./audit-complete";
+import { AttendanceRegisterButton, ReportButton, isAuditReportEligible } from "./audit-complete";
+const permissions = vi.hoisted(() => ({ canExport: vi.fn(() => true) }));
 vi.mock("@/lib/use-audit-capabilities", () => ({
-  useAuditCapabilities: () => ({ canExport: () => true }),
+  useAuditCapabilities: () => permissions,
 }));
 
 describe("Audit workspace PowerPoint report button", () => {
@@ -19,5 +20,19 @@ describe("Audit workspace PowerPoint report button", () => {
     expect(html).toMatch(/\sdisabled(?:=|\s|>)/);
     expect(html).toContain("Report is available once the audit is marked Complete");
     expect(isAuditReportEligible(status)).toBe(false);
+  });
+});
+
+describe("Audit workspace attendance register button", () => {
+  it("allows a permitted download without requiring completion", () => {
+    const html = renderToStaticMarkup(<AttendanceRegisterButton auditId="audit-1"/>);
+    expect(html).toContain("Download Attendance Register");
+    expect(html).not.toMatch(/\sdisabled(?:=|\s|>)/);
+  });
+  it("disables the download without Audits export permission", () => {
+    permissions.canExport.mockReturnValueOnce(false);
+    const html = renderToStaticMarkup(<AttendanceRegisterButton auditId="audit-1"/>);
+    expect(permissions.canExport).toHaveBeenCalledWith("audits");
+    expect(html).toMatch(/\sdisabled(?:=|\s|>)/);
   });
 });

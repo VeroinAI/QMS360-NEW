@@ -25,13 +25,13 @@ Approval email audiences follow the existing role and participant policy.
 read-only while that popup is open, and keep approval email delivery and saved memo snapshots
 independent from subsequent configuration changes.
 
-Editable Subject and Memo reuse the most recent saved submission on reopening;
-unlike From/To, they do not take live organization defaults. New or legacy gaps
-fall back independently to the schedule title and an empty memo. Cancelled edits
-are not retained.
+Organization administrators also configure a default multi-line Memo. It prefills
+the editable Memo on every Submit and Resubmit opening, and a button restores it
+after edits. With no default, the last saved memo is reused. Subject still reuses
+the last saved submission. Cancelled edits are not retained.
 
-**Why:** Resubmission should let users amend the last submitted content rather than
-retype it, without mixing unsaved drafts or another schedule's memo.
+**Why:** The user asked for the default memo on both submit and resubmit, replacing
+the earlier reuse-last-memo behaviour whenever a default is configured.
 
-**How to apply:** Initialize editable content once per popup opening, separately
-from asynchronous heading loading; only a successful submission replaces saved content.
+**How to apply:** Initialize editable content once per popup opening; only a
+successful submission replaces saved content.

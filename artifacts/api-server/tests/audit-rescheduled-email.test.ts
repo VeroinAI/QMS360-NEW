@@ -220,4 +220,34 @@ describe("Audit Rescheduled configured email delivery", () => {
     expect((await reschedule(absent.id)).status).toBe(200);
     expect((await queued()).filter(message => message.entityId === absent.id)).toEqual([]);
   });
+
+  it("exposes audit.audit_schedule.cancel_audit in the catalog and queues email on cancellation", async () => {
+    const catalog = await request("/email-rules/catalog");
+    expect(catalog.status).toBe(200);
+    expect(catalog.data).toContainEqual({
+      value: "audit.audit_schedule.cancel_audit",
+      label: "Audit · Individual Audit · Audit Cancelled",
+    });
+    const created = await request("/email-rules", "POST", {
+      ...input,
+      name: "Cancelled audit",
+      eventType: "audit.audit_schedule.cancel_audit",
+      recipientConfig: {
+        ...input.recipientConfig,
+        subjectTemplate: "{audit_name} – Cancelled",
+        bodyTemplate: "Dear {recipient_name},\nAudit {record_reference} was cancelled.",
+      },
+    });
+    expect(created.status).toBe(201);
+    const row = await schedule();
+    expect((await reschedule(row.id, { decision: "cancelled", feedback: "Scope withdrawn", fromDate: null, toDate: null })).status).toBe(200);
+    await settleDispatch();
+    const messages = await db.select().from(outboundEmails).where(and(
+      eq(outboundEmails.organizationId, orgId),
+      eq(outboundEmails.eventType, "audit.audit_schedule.cancel_audit"),
+      eq(outboundEmails.entityId, row.id),
+    ));
+    expect(messages).toHaveLength(1);
+    expect(messages[0]!.subject).toContain("Cancelled");
+  });
 });

@@ -1,4 +1,5 @@
 # Memory Index
+- [Daily Pending Days statuses](daily-pending-status-policy.md) — Client uses Under Review; Algihaz/Supplier use A–E; preserve excluded historical counts and align submission requirements.
 
 - [Monthly NCR ageing](monthly-ncr-ageing-policy.md) — one BU/Department and bucket pair per External/Internal NCR breakdown; disable used choices and reject duplicates.
 
@@ -32,6 +33,7 @@
 - [VerionAI transaction preflight](verionai-transaction-preflight.md) — transactional AI must independently validate target-form requirements and offer clarification or form continuation.
 - [Legacy notification navigation fields](legacy-notification-navigation-fields.md) — production-like app notification tables may lack record_type/record_id; preserve compatibility without blocking workflows.
 - [Admin bulk workflow transfers](admin-bulk-workflow-transfers.md) — admin queues use admin-role scope, not broader view scope; bulk transfers must be atomic before audit or notification.
+- [Audit task delegation](audit-task-delegation.md) — Lessons-style temporary delegation is project- and stage-bound; preserve the actual actor and do not convert legacy scope text into grants.
 - [Two-phase attachment retries](two-phase-attachment-retries.md) — parent creation and evidence uploads must be independently idempotent to survive lost responses.
 - [Audit schedule programme guards](audit-schedule-programme-guards.md) — parent programmes share schedule storage; child endpoints must reject them and await every project-scope check.
 - [Audit Schedule event history](audit-schedule-event-history.md) — scoped, retained, read-only history; canonical events also drive approval cycles and PDF signatories.
@@ -61,6 +63,7 @@
 - [Audit Team Lead marker](audit-team-lead-marker.md) — marker is not a general action grant; legacy pending CAR reviews retain the assigned Lead workflow.
 - [CAR approval policy](car-approval-policy.md) — explicit independent CAR roles; preserve legacy pending Lead reviews and close routed responses only after final acceptance.
 - [Audit Program Manager marker](audit-program-manager-marker.md) — permits only post-approval Team Lead changes on scoped Audit Schedules, not general edit or approval.
+- [Missing Audit Plan reminders](audit-plan-reminder-policy.md) — daily from the lead date, including overdue audits; stop when a plan exists, even in draft.
 - [Audit Schedule data-entry scope](audit-schedule-data-entry-scope.md) — legacy Audit “Create / edit” grants are schedule-only; do not turn them into global Audit write rights.
 - [Audit module access](audit-module-access.md) — module grants are additive; narrow global grants explicitly and preserve Programme creation, approval levels and assignment scope.
 - [Application settings navigation](application-settings-navigation.md) — each application's Settings pages retain that application's sidebar, including Audit.
@@ -132,3 +135,7 @@
 - [Recharts component boundaries](recharts-component-boundaries.md) — forward measured dimensions through wrappers; keep axes as direct chart children and test real bars, labels and finite coordinates.
 - [CSAT reference numbering](csat-reference-numbering-policy.md) — prefix + Contract / project no. + middle + sequence; continuous project counters; allocate on Create Draft and retain issued references.
 - [CSAT project team](csat-project-team-policy.md) — resolve Project Master roles through active QA/QC assignments for all three team fields, not legacy direct-user settings.
+- [QMS Audit user labels](qms-audit-user-labels.md) — show user names with email in parentheses on Audit screens and selectors; keep exported documents unchanged.
+- [Live Audit date validation](audit-live-date-validation.md) — show date order and parent-range errors during entry, while retaining save-time validation.
+- [Audit Checklist Risk Level](audit-checklist-risk-level.md) — disable and clear Risk Level for Not applicable / Good Practices (with confirmation if already set); lock NA rows read-only.
+- [QA/QC director assignments](qaqc-director-assignment-policy.md) — reuse user profiles, assign directors by project or department and effective dates, and freeze signatory details per report cycle.

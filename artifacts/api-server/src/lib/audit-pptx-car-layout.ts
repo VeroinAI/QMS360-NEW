@@ -1,4 +1,5 @@
 import type { Element } from "@xmldom/xmldom";
+import { wrapAuditTableText } from "./audit-pptx-ofi-layout";
 
 const A = "http://schemas.openxmlformats.org/drawingml/2006/main";
 const P = "http://schemas.openxmlformats.org/presentationml/2006/main";
@@ -13,25 +14,9 @@ const BUDGET = 4352544 - HEADER;
 type CarRow = { cells: string[]; height: number };
 export type CarPage = CarRow[];
 
-/** Preserve whitespace and unbroken identifiers, allowing for italic/wide glyphs. */
+/** Preserve whitespace and unbroken identifiers, using full available cell width. */
 function wrap(text: string, width: number): string[] {
-  const capacity = (width - INSET * 4) / 127000;
-  const units = (char: string) => /\s/u.test(char) ? 0.35 : /[MW@%]|[^\u0000-\u024f]/u.test(char) ? 1.2 : 0.7;
-  return text.split(/\r?\n/).flatMap(paragraph => {
-    const lines: string[] = [];
-    let line = "", used = 0;
-    for (const char of paragraph) {
-      if (line && used + units(char) > capacity) {
-        const space = line.lastIndexOf(" ");
-        if (space > line.length / 2) {
-          lines.push(line.slice(0, space + 1)); line = line.slice(space + 1);
-          used = Array.from(line).reduce((sum, c) => sum + units(c), 0);
-        } else { lines.push(line); line = ""; used = 0; }
-      }
-      line += char; used += units(char);
-    }
-    return [...lines, line];
-  });
+  return wrapAuditTableText(text, width, 10, INSET);
 }
 
 export function carPages(rows: string[][]): CarPage[] {

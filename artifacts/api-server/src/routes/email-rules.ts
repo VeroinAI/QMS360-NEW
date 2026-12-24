@@ -11,12 +11,13 @@ import { resolveEmailRule } from "../lib/email-rules";
 import { emailCcTargetError } from "../lib/email-cc-validation";
 import { listPlaceholderDefinitions, mutatePlaceholderRegistry, validateCustomRuleTemplate } from "../lib/email-placeholder-registry";
 import { CreateEmailPlaceholderBody, UpdateEmailPlaceholderBody, SetEmailPlaceholderActivationBody } from "@workspace/api-zod";
-import { emailRichTextToPlain, validEmailReportSelection, validEmailReportSelections } from "@workspace/field-controls";
+import { AUDIT_PLAN_REMINDER_EVENT, AUDIT_PLAN_REMINDER_DAYS, isAuditPlanReminderCustomMode, validAuditPlanReminderDays, emailRichTextToPlain, validEmailReportSelection, validEmailReportSelections } from "@workspace/field-controls";
 import { finalApprovalEmailEvents, qaqcReportEmailEvents } from "../lib/approval-email-events";
 
 const router = Router();
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const knownEvents = [
+  AUDIT_PLAN_REMINDER_EVENT,
   ...Object.keys(finalApprovalEmailEvents),
   ...Object.keys(qaqcReportEmailEvents),
   "qaqc.qaqc_report.create", "qaqc.qaqc_report.update", "qaqc.qaqc_report.delete",
@@ -25,8 +26,8 @@ const knownEvents = [
   "audit.audit.create", "audit.audit.delete", "audit.audit.update", "audit.audit.update_checklist",
   "audit.audit_finding.create", "audit.audit_finding.delete", "audit.audit_finding.update",
   "audit.audit_plan.create", "audit.audit_plan.delete", "audit.audit_plan.send_for_audit", "audit.audit_plan.share", "audit.audit_plan.update",
-  "audit.audit_programme.approve", "audit.audit_programme.approved_final", "audit.audit_programme.create", "audit.audit_programme.delete", "audit.audit_programme.reject", "audit.audit_programme.send_back", "audit.audit_programme.submit",
-  "audit.audit_schedule.approve", "audit.audit_schedule.approved_final", "audit.audit_schedule.create", "audit.audit_schedule.delete", "audit.audit_schedule.reject", "audit.audit_schedule.reschedule_audit", "audit.audit_schedule.send_back", "audit.audit_schedule.submit", "audit.audit_schedule.update",
+  "audit.audit_programme.approve", "audit.audit_programme.approved_final", "audit.audit_programme.create", "audit.audit_programme.delete", "audit.audit_programme.reject", "audit.audit_programme.send_back", "audit.audit_programme.submit", "audit.audit_programme.withdraw",
+  "audit.audit_schedule.approve", "audit.audit_schedule.approved_final", "audit.audit_schedule.cancel_audit", "audit.audit_schedule.create", "audit.audit_schedule.delete", "audit.audit_schedule.reject", "audit.audit_schedule.reschedule_audit", "audit.audit_schedule.send_back", "audit.audit_schedule.submit", "audit.audit_schedule.update",
   "audit.corrective_action_report.cancel_extension", "audit.corrective_action_report.close", "audit.corrective_action_report.create",
   "audit.corrective_action_report.request_extension", "audit.corrective_action_report.submit", "audit.corrective_action_report.update",
   "audit.delegation.create", "audit.delegation.revoke", "audit.escalation_rules.replace",
@@ -55,6 +56,12 @@ const knownEvents = [
 function bodyValue(value: unknown): string | null { return typeof value === "string" ? value.trim() || null : null; }
 async function validate(input: any, organizationId: string) {
   const template = input.recipientConfig ?? {};
+  if (template.templateMode !== undefined && template.templateMode !== "standard" && template.templateMode !== "lesson_learned_visual") {
+    throw new HttpError(422, "Invalid email template mode");
+  }
+  if (template.templateMode === "lesson_learned_visual" && input.eventType !== "lessons.lesson_form.approve") {
+    throw new HttpError(422, "Lesson Learned Visual Summary template is only available for Lesson Learned final approval");
+  }
   if (!validEmailReportSelection(input.eventType, template.reportAttachment)
     || !validEmailReportSelections(input.eventType, template.reportAttachments))
     throw new HttpError(422, "Select reports belonging to this email event, or choose No attachment");
@@ -71,12 +78,22 @@ async function validate(input: any, organizationId: string) {
   await validateCustomRuleTemplate(db, organizationId, input.eventType, template);
   if (!input || typeof input.name !== "string" || !input.name.trim() || typeof input.eventType !== "string" || !/^[a-z0-9_-]+\.[a-z0-9_-]+\.[a-z0-9_-]+$/.test(input.eventType)) throw new HttpError(422, "Invalid rule name or canonical eventType");
   if (!Number.isInteger(input.priority) || input.priority < 0) throw new HttpError(422, "Rule priority must be a non-negative whole number");
-  if (!["all_users", "internal_user", "external_email", "workspace_role", "project_members", "project_role", "linked_approver", "linked_creator"].includes(input.recipientMode)) throw new HttpError(422, "Select a recipient mode");
+  const isReminder = input.eventType === AUDIT_PLAN_REMINDER_EVENT;
+  if (isReminder) {
+    if (input.recipientMode !== "audit_reminder_participants" && !isAuditPlanReminderCustomMode(input.recipientMode))
+      throw new HttpError(422, "Select automatic participants, a specific user or email, or Audit workspace roles.");
+    if (input.createdByUserId) throw new HttpError(422, "Scheduled reminders cannot be triggered by a specific user.");
+    if (!validAuditPlanReminderDays(template.reminderDays ?? AUDIT_PLAN_REMINDER_DAYS))
+      throw new HttpError(422, "Reminder lead time must be a whole number from 1 to 365.");
+  } else if (!["all_users", "internal_user", "external_email", "workspace_role", "project_members", "project_role", "linked_approver", "linked_creator"].includes(input.recipientMode)) {
+    throw new HttpError(422, "Select a recipient mode");
+  }
   const isLessonsFormEvent = input.eventType.startsWith("lessons.lesson_form.");
   if (input.recipientMode === "linked_approver" && !isLessonsFormEvent) throw new HttpError(422, "Linked Lessons approver is only available for Lessons Learned form events");
   if (input.recipientMode === "linked_creator" && !isLessonsFormEvent) throw new HttpError(422, "Linked Lessons creator is only available for Lessons Learned form events");
   if (input.recipientMode === "internal_user" && !input.receiverUserId) throw new HttpError(422, "Select an internal recipient");
-  if (input.recipientMode === "external_email" && (!input.receiverName?.trim() || !emailPattern.test(input.receiverEmail ?? ""))) throw new HttpError(422, "Enter a valid external recipient name and email");
+  if (input.recipientMode === "external_email" && ((!isReminder && !input.receiverName?.trim()) || !emailPattern.test(input.receiverEmail ?? "")))
+    throw new HttpError(422, isReminder ? "Enter a valid To email address." : "Enter a valid external recipient name and email");
   const roleNames = [...new Set([
     ...(input.recipientConfig?.roleNames ?? []),
     ...(input.recipientConfig?.roleName ? [input.recipientConfig.roleName] : []),
@@ -119,6 +136,13 @@ async function ensureWorkspaceRoles(org: string, app: string, names: string[]) {
   ));
   if (rows.length !== wanted.length) throw new HttpError(422, "Selected workspace roles must belong to this organization and application");
 }
+
+router.get("/email-rules/lesson-visual-preview", requireAuth, requireAdmin, asyncHandler(async (req, res) => {
+  const raw = typeof req.query.variant === "string" ? req.query.variant : "negative";
+  const variant = raw === "positive" || raw === "no_photos" ? raw : "negative";
+  const { renderLessonEmailPreview } = await import("../lib/lesson-learned-email");
+  res.json(renderLessonEmailPreview(variant));
+}));
 
 router.get("/email-rules", requireAuth, requireAdmin, asyncHandler(async (req, res) => {
   const rows = await db.select().from(emailEventRules).where(and(eq(emailEventRules.organizationId, req.currentUser!.organizationId), isNull(emailEventRules.deletedAt))).orderBy(asc(emailEventRules.priority), asc(emailEventRules.createdAt));
@@ -236,11 +260,16 @@ async function registeredEmailEvents(organizationId: string) {
   }
   return [...values].sort().map((value) => ({
     value,
-    label: value === "qaqc.qaqc_report.submit" ? "Retired · Shared QA/QC submission · No emails sent"
+    label: value === AUDIT_PLAN_REMINDER_EVENT ? "Audit Schedule — Audit Plan Not Created Reminder"
+      : value === "qaqc.qaqc_report.submit" ? "Retired · Shared QA/QC submission · No emails sent"
       : qaqcReportEmailEvents[value] ?? finalApprovalEmailEvents[value as keyof typeof finalApprovalEmailEvents] ?? (value.startsWith("qaqc.qaqc_report.")
       ? `QA/QC · Shared legacy report event · ${value.split(".")[2]!.replaceAll("_", " ")}`
       : value === "audit.audit_programme.submit"
       ? "Audit · Audit Schedule · Submit / Resubmit"
+      : value === "audit.audit_programme.withdraw"
+        ? "Audit · Audit Schedule · Withdrawn from approval"
+      : value === "audit.audit_schedule.cancel_audit"
+        ? "Audit · Individual Audit · Audit Cancelled"
       : value === "audit.audit_schedule.reschedule_audit"
         ? "Audit · Individual Audit · Audit Rescheduled"
       : value.split(".").map((part) => part.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase())).join(" · ")),
@@ -277,6 +306,7 @@ router.delete("/email-placeholders/:id", requireAuth, requireAdmin, asyncHandler
 router.post("/email-rules/simulate", requireAuth, requireAdmin, asyncHandler(async (req, res) => {
   const parsed = SimulateEmailRuleBody.safeParse(req.body);
   if (!parsed.success) throw new HttpError(422, "eventType is required");
+  if (parsed.data.eventType === AUDIT_PLAN_REMINDER_EVENT) throw new HttpError(422, "This scheduled reminder depends on the individual audit and cannot be simulated without it.");
   const parts = parsed.data.eventType.split(".");
   if (parts.length !== 3) throw new HttpError(422, "eventType must be app.entityType.action");
   const result = await resolveEmailRule(db, { organizationId: req.currentUser!.organizationId, app: parts[0]!, entityType: parts[1]!, action: parts[2]!, actorId: parsed.data.createdByUserId });

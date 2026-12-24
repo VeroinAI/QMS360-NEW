@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { customFetch, useCompleteAudit, type AuditReportApproval } from "@workspace/api-client-react";
+import { customFetch, downloadAuditAttendanceRegister, useCompleteAudit, type AuditReportApproval } from "@workspace/api-client-react";
 import { AuditReportApprovalControls } from "./audit-report-approval";
 import { CheckCircle2, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,32 @@ import { useFieldControls } from "@/lib/field-controls";
 import { useAuditCapabilities } from "@/lib/use-audit-capabilities";
 
 export const isAuditReportEligible = (status?: string) => status === "Complete" || status === "Closed";
+
+export function AttendanceRegisterButton({ auditId }: { auditId: string }) {
+  const permissions = useAuditCapabilities();
+  const [busy, setBusy] = useState(false);
+  const { toast } = useToast();
+  const canExport = permissions.canExport("audits");
+  const download = async () => {
+    if (!canExport || busy) return;
+    setBusy(true);
+    try {
+      const blob = await downloadAuditAttendanceRegister(auditId, { responseType: "blob" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `audit-attendance-register-${auditId}.docx`;
+      document.body.appendChild(link); link.click(); link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      toast({ title: "Unable to download attendance register", description: error instanceof Error ? error.message : "Please try again.", variant: "destructive" });
+    } finally { setBusy(false); }
+  };
+  return <Button variant="outline" disabled={!canExport || busy} onClick={() => void download()}
+    aria-busy={busy} title={canExport ? undefined : "Audit export permission is required"}>
+    <Download className="mr-2 size-4"/>{busy ? "Preparing…" : "Download Attendance Register"}
+  </Button>;
+}
 
 // Record-level capability from the backend plus platform field access for the given execution field.
 export function useAuditEditAccess(audit: { canEdit?: boolean }, fieldKey?: "status" | "reportDetails") {

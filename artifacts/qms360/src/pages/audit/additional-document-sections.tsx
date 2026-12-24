@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useAuditCapabilities } from "@/lib/use-audit-capabilities";
 import { useQueryClient } from "@tanstack/react-query";
 import { Download, Plus, Trash2, Upload } from "lucide-react";
@@ -10,14 +10,14 @@ import {
   useReplaceAuditOrganizationChart,
   useUpdateAuditDocumentStatus,
 } from "@workspace/api-client-react";
-import type { Audit, AuditAdditionalDocuments, AuditDocumentStatusRow } from "@workspace/api-client-react";
+import type { Audit, AuditAdditionalDocuments, AuditDocumentStatusRow, ChecklistItem } from "@workspace/api-client-react";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
-import { GoodPracticesEditor } from "./good-practices-editor";
+import { ChecklistGoodPractices } from "./checklist-good-practices";
 import { OverallProjectProgress } from "./overall-project-progress";
 
 const designLabels = [
@@ -259,7 +259,9 @@ function StatusRows({ auditId, section, saved, savedRemarks, onUpdated }: {
   </div>;
 }
 
-export function AdditionalDocumentSections({ auditId, documents }: { auditId: string; documents?: AuditAdditionalDocuments }) {
+export function AdditionalDocumentSections({ auditId, documents, checklist, addGoodPractice, isProcessAudit = false }: {
+  auditId: string; documents?: AuditAdditionalDocuments; checklist: ChecklistItem[]; addGoodPractice: ReactNode; isProcessAudit?: boolean;
+}) {
   const qc = useQueryClient();
   const onUpdated = (audit: Audit) => {
     qc.setQueryData(getGetAuditQueryKey(auditId), audit);
@@ -270,21 +272,26 @@ export function AdditionalDocumentSections({ auditId, documents }: { auditId: st
       <AccordionTrigger className="py-5 text-base hover:no-underline">Organization chart</AccordionTrigger>
       <AccordionContent className="border-t pt-4"><OrganizationChart auditId={auditId} documents={documents} onUpdated={onUpdated}/></AccordionContent>
     </AccordionItem>
-    <AccordionItem value="design-status" className="rounded-lg border bg-card px-5 shadow-sm">
-      <AccordionTrigger className="py-5 text-base hover:no-underline">Design Status</AccordionTrigger>
-      <AccordionContent className="border-t pt-4"><StatusRows auditId={auditId} section="design-status" saved={documents?.designStatus} savedRemarks={documents?.designRemarks} onUpdated={onUpdated}/></AccordionContent>
-    </AccordionItem>
-    <AccordionItem value="procurement-status" className="rounded-lg border bg-card px-5 shadow-sm">
-      <AccordionTrigger className="py-5 text-base hover:no-underline">Procurement Status</AccordionTrigger>
-      <AccordionContent className="border-t pt-4"><StatusRows auditId={auditId} section="procurement-status" saved={documents?.procurementStatus} savedRemarks={documents?.procurementRemarks} onUpdated={onUpdated}/></AccordionContent>
-    </AccordionItem>
-    <AccordionItem value="overall-project-progress" className="rounded-lg border bg-card px-5 shadow-sm">
-      <AccordionTrigger className="py-5 text-base hover:no-underline">Overall project progress</AccordionTrigger>
-      <AccordionContent className="border-t pt-4"><OverallProjectProgress auditId={auditId} saved={documents?.overallProjectProgress} onUpdated={onUpdated}/></AccordionContent>
-    </AccordionItem>
+    {!isProcessAudit && <>
+      <AccordionItem value="design-status" className="rounded-lg border bg-card px-5 shadow-sm">
+        <AccordionTrigger className="py-5 text-base hover:no-underline">Design Status</AccordionTrigger>
+        <AccordionContent className="border-t pt-4"><StatusRows auditId={auditId} section="design-status" saved={documents?.designStatus} savedRemarks={documents?.designRemarks} onUpdated={onUpdated}/></AccordionContent>
+      </AccordionItem>
+      <AccordionItem value="procurement-status" className="rounded-lg border bg-card px-5 shadow-sm">
+        <AccordionTrigger className="py-5 text-base hover:no-underline">Procurement Status</AccordionTrigger>
+        <AccordionContent className="border-t pt-4"><StatusRows auditId={auditId} section="procurement-status" saved={documents?.procurementStatus} savedRemarks={documents?.procurementRemarks} onUpdated={onUpdated}/></AccordionContent>
+      </AccordionItem>
+      <AccordionItem value="overall-project-progress" className="rounded-lg border bg-card px-5 shadow-sm">
+        <AccordionTrigger className="py-5 text-base hover:no-underline">Overall project progress</AccordionTrigger>
+        <AccordionContent className="border-t pt-4"><OverallProjectProgress auditId={auditId} saved={documents?.overallProjectProgress} onUpdated={onUpdated}/></AccordionContent>
+      </AccordionItem>
+    </>}
     <AccordionItem value="good-practices" className="rounded-lg border bg-card px-5 shadow-sm">
       <AccordionTrigger className="py-5 text-base hover:no-underline">Conforming and Good Practices</AccordionTrigger>
-      <AccordionContent className="border-t pt-4"><GoodPracticesEditor auditId={auditId} saved={documents?.goodPractices} onUpdated={onUpdated}/></AccordionContent>
+      <AccordionContent className="space-y-3 border-t pt-4">
+        <div className="flex justify-end">{addGoodPractice}</div>
+        <ChecklistGoodPractices auditId={auditId} checklist={checklist}/>
+      </AccordionContent>
     </AccordionItem>
   </Accordion>;
 }

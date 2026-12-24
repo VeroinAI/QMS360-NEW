@@ -1,13 +1,16 @@
+import algihazLogo from '@/assets/algihaz-logo.png';
+import algihazEmblem from '@/assets/algihaz-emblem.png';
 import { useEffect, useMemo, useState, type ChangeEvent, type ReactNode } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useQueryClient } from '@tanstack/react-query';
 import {
-  BarChart3, Bell, Blocks, ChevronDown, ClipboardCheck, Download, FileText,
+  BarChart3, Bell, Blocks, ChevronDown, ClipboardCheck, Download, FileSignature, FileText,
   Gauge, Globe2, LayoutDashboard, Lightbulb, LogOut, Menu, MessageSquarePlus, Network,
-  PanelLeftClose, PanelLeftOpen, Settings, X,
+  PanelLeftClose, PanelLeftOpen, Settings, ShieldAlert, X,
 } from 'lucide-react';
 import {
-  useGetOrganizationSettings, useListAuditMyActions, useListAuditNotifications, useListLessonsNotifications,
+  getGetPlatformSignaturePolicyQueryKey,
+  useGetOrganizationSettings, useGetPlatformSignaturePolicy, useListAuditMyActions, useListAuditNotifications, useListLessonsNotifications,
   useListPlatformProjects, useListQaqcNotifications, useSearchLessonsLog, useListQaqcSowReports
 } from '@workspace/api-client-react';
 import type { CurrentUser } from '@workspace/api-client-react';
@@ -15,6 +18,7 @@ import { useQaqcCapabilities } from '@/lib/use-qaqc-capabilities';
 import { useAuditCapabilities } from '@/lib/use-audit-capabilities';
 import { Button } from '@/components/ui/button';
 import { FeedbackWidget } from '@/components/feedback-widget';
+import { UserSignatureDialog } from '@/components/user-signature-dialog';
 import { applicationSection } from './application-section';
 import { LessonsProjectFilterContext } from '@/lib/lessons-project-filter';
 import { NativeSelection } from '@/components/ui/native-selection';
@@ -55,8 +59,19 @@ export function AppShell({ children, user }: { children: ReactNode; user: Curren
   const auditCapabilities = useAuditCapabilities(section === 'audit');
   const [collapsed, setCollapsed] = useState(false);
   const [userOpen, setUserOpen] = useState(false);
+  const [signatureDialogOpen, setSignatureDialogOpen] = useState(false);
   const [installEvent, setInstallEvent] = useState<InstallEvent | null>(null);
   const organization = useGetOrganizationSettings();
+  const signaturePolicy = useGetPlatformSignaturePolicy({
+    query: { queryKey: getGetPlatformSignaturePolicyQueryKey() },
+  });
+  const signatureSelfServiceEnabled = signaturePolicy.data?.enabled === true;
+  const signatureEntryBlocked = Boolean(
+    section
+    && signatureSelfServiceEnabled
+    && signaturePolicy.data?.missingPolicy === 'error'
+    && user.hasSignature === false,
+  );
   const projects = useListPlatformProjects({ page: 1, limit: 200 });
   const qaqcNotifications = useListQaqcNotifications({ page: 1, limit: 200 });
   const lessonNotifications = useListLessonsNotifications({ page: 1, limit: 200 });
@@ -132,8 +147,12 @@ export function AppShell({ children, user }: { children: ReactNode; user: Curren
       {mobileOpen && <button aria-label="Close navigation" className="fixed inset-0 z-30 bg-foreground/30 md:hidden" onClick={() => setMobileOpen(false)} />}
       <aside className={`fixed inset-y-0 left-0 z-40 flex flex-col bg-sidebar text-sidebar-foreground transition-all md:sticky md:top-0 md:h-dvh ${collapsed ? 'w-20' : 'w-64'} ${mobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}`}>
         <div className="flex h-16 items-center justify-between border-b border-sidebar-border px-4">
-          <Link href="/" className="flex items-center gap-3 font-bold">
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">Q</span>
+          <Link href="/" className="flex items-center gap-2 font-bold">
+            <span className="flex shrink-0 items-center rounded-lg bg-white p-1">
+              {collapsed
+                ? <img src={algihazEmblem} alt="Algihaz Holding" className="h-9 w-9 object-contain" />
+                : <img src={algihazLogo} alt="Algihaz Holding" className="h-10 w-auto" />}
+            </span>
             {!collapsed && <span>QMS360</span>}
           </Link>
           <button className="md:hidden" onClick={() => setMobileOpen(false)}><X className="h-5 w-5" /></button>
@@ -188,13 +207,55 @@ export function AppShell({ children, user }: { children: ReactNode; user: Curren
             </button>
             {userOpen && <div className="absolute right-0 mt-2 w-64 rounded-lg border border-border bg-popover p-2 shadow-lg">
               <div className="border-b border-border p-2"><p className="text-sm font-semibold">{user.fullName}</p><p className="truncate text-xs text-muted-foreground">{user.email}</p></div>
+              {signatureSelfServiceEnabled && (
+                <Button
+                  variant="ghost"
+                  className="mt-1 w-full justify-start"
+                  onClick={() => {
+                    setUserOpen(false);
+                    setSignatureDialogOpen(true);
+                  }}
+                  data-testid="button-menu-upload-signature"
+                >
+                  <FileSignature className="h-4 w-4" />
+                  {user.hasSignature ? 'Update signature' : 'Upload signature'}
+                </Button>
+              )}
               {installEvent && <Button variant="ghost" className="mt-1 w-full justify-start" onClick={() => void install()}><Download className="h-4 w-4" />Install app</Button>}
               <Button variant="ghost" className="w-full justify-start text-destructive" onClick={logout}><LogOut className="h-4 w-4" />Sign out</Button>
             </div>}
           </div>
         </header>
-        <main className="mx-auto max-w-[1440px] p-4 md:p-8"><LessonsProjectFilterContext.Provider value={section === 'lessons' ? lessonsProjectId || undefined : undefined}>{children}</LessonsProjectFilterContext.Provider></main>
+        <main className="mx-auto max-w-[1440px] p-4 md:p-8">
+          {signatureEntryBlocked ? (
+            <div className="mx-auto max-w-lg rounded-2xl border border-destructive/40 bg-card p-8 text-center shadow-sm" role="alert" data-testid="card-signature-required-block">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-destructive/10 text-destructive">
+                <ShieldAlert className="h-6 w-6" />
+              </div>
+              <h2 className="mt-4 text-xl font-semibold">Signature required</h2>
+              <p className="mt-2 text-sm text-muted-foreground">
+                You have not uploaded your signature yet. Please upload your signature before continuing with this application.
+              </p>
+              <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+                <Button variant="outline" onClick={() => setLocation('/')}>Back to System Overview</Button>
+                <Button onClick={() => setSignatureDialogOpen(true)} data-testid="button-block-upload-signature">
+                  <FileSignature className="mr-2 h-4 w-4" />
+                  Upload signature
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <LessonsProjectFilterContext.Provider value={section === 'lessons' ? lessonsProjectId || undefined : undefined}>{children}</LessonsProjectFilterContext.Provider>
+          )}
+        </main>
       </div>
+      {signatureSelfServiceEnabled && (
+        <UserSignatureDialog
+          open={signatureDialogOpen}
+          onOpenChange={setSignatureDialogOpen}
+          hasSignature={Boolean(user.hasSignature)}
+        />
+      )}
       <FeedbackWidget />
     </div>
   );

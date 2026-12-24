@@ -4,9 +4,10 @@ import { CreateAuditChecklistItemBody, EditAuditChecklistItemBody, CreateAuditFi
 
 const context = (extra: Partial<FindingRegisterContext> = {}): FindingRegisterContext => ({
   auditExecutionId: "execution", auditId: "QREF-01", auditTitle: "Audit title",
-  projectDepartment: "Civil Department", auditTeamLeadId: "lead", auditTeamLeadName: "Lead name",
+  projectDepartment: "Civil Department", auditTeamLeadId: "lead", auditTeamLeadName: "Lead name", auditTeamLeadEmail: "lead@example.test",
   fullVisibility: true, viewerId: "viewer", teamIds: [],
   names: new Map([["current", "Current assignee"], ["old", "Old assignee"]]),
+  emails: new Map([["current", "current@example.test"], ["old", "old@example.test"]]),
   owners: new Map([["legacy", ["current", "old"]]]),
   label: (group, value) => group === "Audit Area" && value === "design_engg" ? "Design and engineering" : value,
   ...extra,
@@ -35,7 +36,8 @@ describe("Audit Finding register projection", () => {
       description: "Saved description", auditFinding: "Major NC", actionTakerId: "current" }], [], context());
     expect(row).toMatchObject({ findingNumber: "NCR-01", auditId: "QREF-01", clauseReference: "8.2",
       auditArea: "Design and engineering", findingType: "Major NC", riskLevel: null,
-      actionTakers: [{ id: "current", name: "Current assignee" }] });
+      auditTeamLeadEmail: "lead@example.test",
+      actionTakers: [{ id: "current", name: "Current assignee", email: "current@example.test" }] });
   });
   it("deduplicates checklist mirrors and excludes inapplicable/removed sources without deleting history", () => {
     const result = map([{ id: "a", auditFinding: "OFI" }, { id: "a", auditFinding: "OFI" },

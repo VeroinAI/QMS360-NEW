@@ -1,8 +1,15 @@
 import { formatDate, formatDateInTimeZone } from "@workspace/spreadsheet-dates";
 import { validFindingDate } from "./car-dates";
 import { auditReportDetailGroups, datedActivities, plannedDate, type AuditReportDetailsData } from "@workspace/field-controls";
-import { fillAuditPptxWorkbookFields, recordedGoodPractice } from "./audit-pptx-workbook-fields";
-import { meetingAttendeeLabel, notRepresentedClosingAttendees, NOT_REPRESENTED_CLOSING } from "@workspace/field-controls";
+import { fillAuditPptxWorkbookFields } from "./audit-pptx-workbook-fields";
+import { CONFORMING_HEADERS } from "./audit-pptx-conforming-layout";
+import {
+  meetingAttendeeLabel,
+  notRepresentedClosingAttendees,
+  notRepresentedOpeningAttendees,
+  NOT_REPRESENTED_CLOSING,
+  NOT_REPRESENTED_OPENING,
+} from "@workspace/field-controls";
 
 type Row = Record<string, any>;
 export type ReportSectionData = {
@@ -22,7 +29,9 @@ export function buildConsolidatedAuditReport(input: {
   pptxWorkbookMappings?: boolean;
   pptxProcessOwnerNames?: string[];
   pptxActionTakerNames?: Map<string, string>;
+  pptxAuditAreaLabels?: Map<string, string>;
   generatedAt?: Date;
+  isProcessAudit?: boolean;
 }): ReportSectionData[] {
   const { audit, plan, project, names, roleNames, evidence, legacyFindings, cars } = input;
   // All these report fields have a source mapping. Keep PDF/JSON wording unchanged.
@@ -37,7 +46,8 @@ export function buildConsolidatedAuditReport(input: {
     return Number.isFinite(d.getTime()) ? formatDateInTimeZone(d, input.timeZone ?? "Asia/Riyadh") : missing;
   };
   const name = (id?: string) => value(id ? names.get(id) ?? (/^[0-9a-f-]{36}$/i.test(id) ? undefined : id) : undefined);
-  const namesOf = (ids: string[] = []) => ids.length ? ids.map(name).join(", ") : missing;
+  const namesOf = (ids: string[] = [], separator = ", ") => ids.length ? ids.map(name).join(separator) : missing;
+  const participantSeparator = input.pptxWorkbookMappings ? "\n" : ", ";
   const projectField = (...keys: string[]) => {
     const fields = project?.customFields ?? {};
     for (const key of keys) {
@@ -85,6 +95,7 @@ export function buildConsolidatedAuditReport(input: {
     ["Location / department", recorded("location", plan?.location ?? input.schedule?.department)],
     ["Lead auditor", name(plan?.leadAuditorId)], ["Audit team", namesOf(plan?.teamMemberIds)],
     ["Auditee representatives", audit.openingMeeting?.attendees?.length ? namesOf(audit.openingMeeting.attendees)
+      : plan?.auditeeUserIds !== undefined ? namesOf(plan.auditeeUserIds)
       : plan?.auditeeRoleIds?.map((id: string) => value(roleNames.get(id))).join(", ")],
     ["Client", recorded("client", projectField("client", "clientName"))],
     ["Contractor", recorded("contractor", projectField("contractor", "contractorName"))],
@@ -96,7 +107,7 @@ export function buildConsolidatedAuditReport(input: {
   ]);
   const scope = section("scope", "Objective, scope, criteria and method");
   fields(scope, [
-    ["Objective", recorded("objective", plan?.objectives)], ["In scope", recorded("inScope", plan?.qaqcScope ?? plan?.scope)],
+    ["Objective", recorded("objective", plan?.auditObjective?.trim() || plan?.objectives)], ["In scope", recorded("inScope", plan?.qaqcScope ?? plan?.scope)],
     ["Not in scope / not audited, and why", recorded("notInScope")], ["Period and sample covered", recorded("samplePeriod")],
     ["Project phases covered", recorded("projectPhases")], ["Audit criteria", recorded("criteria", plan?.criteria?.join("\n") || input.schedule?.qaqcClauses)],
     ["Method", recorded("method")], ["Sampling basis", recorded("samplingBasis")],
@@ -112,12 +123,18 @@ export function buildConsolidatedAuditReport(input: {
       `${planned(a.plannedStartDateTime)}${a.legacyDateTimeDerived && !["-", "To Be Mapped"].includes(planned(a.plannedStartDateTime)) ? " (derived legacy)" : ""}`,
       `${planned(a.plannedEndDateTime)}${a.legacyDateTimeDerived && !["-", "To Be Mapped"].includes(planned(a.plannedEndDateTime)) ? " (derived legacy)" : ""}`,
       value(a.section), value(a.remarks), a.auditeeIds !== undefined ? namesOf(a.auditeeIds) : name(a.auditeeId)]) });
+  const namedAttendees = Array.from(names, ([id, fullName]) => ({ id, fullName }));
   fields(programme, [
     ["Opening meeting", date(audit.openingMeeting?.heldAt)], ["Opening minutes", audit.openingMeeting?.minutes],
-    ["Audit team", namesOf(plan?.teamMemberIds)], ["Auditees present", namesOf(audit.openingMeeting?.attendees)],
+    ["Audit team", namesOf(plan?.teamMemberIds, participantSeparator)],
+    ["Auditees present", namesOf(audit.openingMeeting?.attendees, participantSeparator)],
+    [NOT_REPRESENTED_OPENING, Array.isArray(plan?.auditeeUserIds) && plan.auditeeUserIds.length > 0 && Array.isArray(audit.openingMeeting?.attendees)
+      ? notRepresentedOpeningAttendees(plan.auditeeUserIds, audit.openingMeeting.attendees)
+        .map(id => meetingAttendeeLabel(id, namedAttendees)).join(participantSeparator) || "None"
+      : missing],
     [NOT_REPRESENTED_CLOSING, Array.isArray(audit.openingMeeting?.attendees) && Array.isArray(audit.closingMeeting?.attendees)
       ? notRepresentedClosingAttendees(audit.openingMeeting.attendees, audit.closingMeeting.attendees)
-        .map(id => meetingAttendeeLabel(id, Array.from(names, ([id, fullName]) => ({ id, fullName })))).join(", ") || "None"
+        .map(id => meetingAttendeeLabel(id, namedAttendees)).join(", ") || "None"
       : missing], ["Closing meeting", date(audit.closingMeeting?.heldAt)],
     ["Closing minutes", audit.closingMeeting?.minutes],
   ]);
@@ -151,41 +168,69 @@ export function buildConsolidatedAuditReport(input: {
   const summaryAreas = input.pptxWorkbookMappings
     ? [...new Set([...checklist.map(row => value(row.auditArea)), ...areaNumbers.keys()])]
     : [...areaNumbers.keys()];
+  const goodPracticesByArea = new Map<string, number>();
+  let goodPracticesTotal = 0;
+  if (input.pptxWorkbookMappings) {
+    for (const row of checklist) {
+      if (row.source === "finding" || row.auditFinding !== "Good Practices") continue;
+      const auditArea = value(row.auditArea);
+      goodPracticesByArea.set(auditArea, (goodPracticesByArea.get(auditArea) ?? 0) + 1);
+      goodPracticesTotal++;
+    }
+  }
+  const columns = ["Major", "Moderate", "Minor", "OFI",
+    ...(input.pptxWorkbookMappings ? ["Good Practice"] : []), "Unclassified NC"];
   const areaRows = summaryAreas.map(a => {
     const items = findings.filter(f => f.area === a);
-    return [a, ...["Major", "Moderate", "Minor", "OFI", "Unclassified NC"].map(grade => String(items.filter(f => f.grade === grade).length)), String(items.length)];
+    const goodPractices = goodPracticesByArea.get(a) ?? 0;
+    return [a, ...columns.map(grade => String(grade === "Good Practice" ? goodPractices : items.filter(f => f.grade === grade).length)),
+      String(items.length + goodPractices)];
   });
-  area.tables.push({ title: "Findings by audit area", columns: ["Audit area", "Major", "Moderate", "Minor", "OFI", "Unclassified NC", "Total"],
-    rows: [...areaRows, ["Total", ...["Major", "Moderate", "Minor", "OFI", "Unclassified NC"].map(grade => String(counts(grade))), String(findings.length)]] });
+  area.tables.push({ title: "Findings by audit area", columns: ["Audit area", ...columns, "Total"],
+    rows: [...areaRows, ["Total", ...columns.map(grade => String(grade === "Good Practice" ? goodPracticesTotal : counts(grade))),
+      String(findings.length + goodPracticesTotal)]] });
   collection(area, "recurringThemes");
-  const progress = section("project-progress", "Overall project progress");
-  const phaseRows = details.rows.progress ?? [];
-  const percent = (v: string | undefined) => v?.trim() ? `${v}%` : missing;
-  const validOverall = phaseRows.length > 0 && phaseRows.every(r => ["weight", "plan", "actual"].every(k => r[k]?.trim() && Number.isFinite(Number(r[k]))))
-    && Math.abs(phaseRows.reduce((n, r) => n + Number(r.weight), 0) - 100) < 0.01;
-  const weighted = (key: string) => phaseRows.reduce((n, r) => n + Number(r.weight) * Number(r[key]) / 100, 0);
-  progress.tables.push({ title: "Project progress", columns: ["Phase", "Weight", "Plan", "Actual", "Variance (pp)", "Prior period"],
-    rows: [...phaseRows.map(r => [value(r.phase), percent(r.weight), percent(r.plan), percent(r.actual),
-      r.plan?.trim() && r.actual?.trim() ? (Number(r.actual) - Number(r.plan)).toFixed(2) : missing, percent(r.priorPeriod)]),
-    ...(validOverall ? [["Overall", "100%", `${weighted("plan").toFixed(2)}%`, `${weighted("actual").toFixed(2)}%`, (weighted("actual") - weighted("plan")).toFixed(2), missing]] : [])] });
-  fields(progress, [["Data as at", recorded("progressDataAsAt")], ["Source", recorded("progressSource")], ["Auditor comment", recorded("progressComment")]]);
-  if (!phaseRows.length) progress.notes.push("Not applicable / no project progress data recorded.");
   const documents = audit.additionalDocuments ?? {};
-  const designProcurement = section("design-procurement", "Design and procurement status");
-  const designRows: Row[] = documents.designStatus ?? [], procurementRows: Row[] = documents.procurementStatus ?? [];
-  const designTotal = designRows.reduce((n, row) => n + Number(row.value ?? 0), 0);
-  designProcurement.tables.push({ title: "Design submittals (DTS)", columns: ["Status", "Count", "%"],
-    rows: [...designRows.map(row => [value(row.label), value(row.value), row.value == null || designRows.some(r => r.value == null) ? missing : designTotal ? `${(Number(row.value) * 100 / designTotal).toFixed(2)}%` : "0%"]),
-      ...(designRows.length ? [["Total submittals", String(designTotal), designTotal ? "100%" : "0%"]] : [])] });
-  designProcurement.tables.push({ title: "Procurement", columns: ["Item", "Count"], rows: procurementRows.map(row => [value(row.label), value(row.value)]) });
-  fields(designProcurement, [["Design comment", documents.designRemarks], ["Procurement comment", documents.procurementRemarks]]);
+  if (!input.isProcessAudit) {
+    const progress = section("project-progress", "Overall project progress");
+    const phaseRows = details.rows.progress ?? [];
+    const percent = (v: string | undefined) => v?.trim() ? `${v}%` : missing;
+    const validOverall = phaseRows.length > 0 && phaseRows.every(r => ["weight", "plan", "actual"].every(k => r[k]?.trim() && Number.isFinite(Number(r[k]))))
+      && Math.abs(phaseRows.reduce((n, r) => n + Number(r.weight), 0) - 100) < 0.01;
+    const weighted = (key: string) => phaseRows.reduce((n, r) => n + Number(r.weight) * Number(r[key]) / 100, 0);
+    progress.tables.push({ title: "Project progress", columns: ["Phase", "Weight", "Plan", "Actual", "Variance (pp)", "Prior period"],
+      rows: [...phaseRows.map(r => [value(r.phase), percent(r.weight), percent(r.plan), percent(r.actual),
+        r.plan?.trim() && r.actual?.trim() ? (Number(r.actual) - Number(r.plan)).toFixed(2) : missing, percent(r.priorPeriod)]),
+      ...(validOverall ? [["Overall", "100%", `${weighted("plan").toFixed(2)}%`, `${weighted("actual").toFixed(2)}%`, (weighted("actual") - weighted("plan")).toFixed(2), missing]] : [])] });
+    fields(progress, [["Data as at", recorded("progressDataAsAt")], ["Source", recorded("progressSource")], ["Auditor comment", recorded("progressComment")]]);
+    if (!phaseRows.length) progress.notes.push("Not applicable / no project progress data recorded.");
+    const designProcurement = section("design-procurement", "Design and procurement status");
+    const designRows: Row[] = documents.designStatus ?? [], procurementRows: Row[] = documents.procurementStatus ?? [];
+    const designTotal = designRows.reduce((n, row) => n + Number(row.value ?? 0), 0);
+    designProcurement.tables.push({ title: "Design submittals (DTS)", columns: ["Status", "Count", "%"],
+      rows: [...designRows.map(row => [value(row.label), value(row.value), row.value == null || designRows.some(r => r.value == null) ? missing : designTotal ? `${(Number(row.value) * 100 / designTotal).toFixed(2)}%` : "0%"]),
+        ...(designRows.length ? [["Total submittals", String(designTotal), designTotal ? "100%" : "0%"]] : [])] });
+    designProcurement.tables.push({ title: "Procurement", columns: ["Item", "Count"], rows: procurementRows.map(row => [value(row.label), value(row.value)]) });
+    fields(designProcurement, [["Design comment", documents.designRemarks], ["Procurement comment", documents.procurementRemarks]]);
+  }
   const conforming = section("conforming", "Areas verified as conforming and good practices");
+  if (input.pptxWorkbookMappings) {
+    const evidenceNames = new Map(evidence.map(file => [file.id, file.fileName]));
+    conforming.tables.push({
+      title: "Conforming and Good Practices", columns: CONFORMING_HEADERS,
+      rows: checklist.filter(row => row.source !== "finding" && row.auditFinding === "Good Practices")
+        .map(row => [value(row.clause), value(input.pptxAuditAreaLabels?.get(row.auditArea) ?? row.auditArea),
+          value(row.description || row.notes),
+          (row.evidenceIds ?? []).map((id: string) => evidenceNames.get(id) || "File unavailable").join("\n") || missing]),
+    });
+  } else {
   conforming.tables.push({ title: "Conforming areas", columns: ["Area / process", "What was verified", "Record / evidence reference"],
     rows: checklist.filter(row => /^(pass|conform|satisfactory|compliant)$/i.test(row.result ?? "") && !row.auditFinding)
       .map(row => [value(row.auditArea), value(row.description ?? row.question), (row.evidenceIds ?? []).map((id: string) => value(evidence.find(e => e.id === id)?.fileName)).join(", ") || missing]) });
   conforming.tables.push({ title: "Good practices and positive observations", columns: ["Area / process", "What was verified and found conforming", "Record / evidence reference", "Reference number"],
-    rows: (documents.goodPractices ?? []).filter((row: Row) => !input.pptxWorkbookMappings || recordedGoodPractice(row))
+    rows: (documents.goodPractices ?? [])
       .map((row: Row) => [value(row.areaProcess), value(row.verifiedConforming), value(row.evidenceReference), value(row.referenceNumber)]) });
+  }
   const register = (key: string, title: string, items: Row[]) => {
     const s = section(key, title);
     const ofiPptx = input.pptxWorkbookMappings && key === "ofi";

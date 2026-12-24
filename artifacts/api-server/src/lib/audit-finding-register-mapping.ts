@@ -2,12 +2,12 @@ export type RegisterFinding = {
   id: string; auditId: string; classification: string; riskLevel?: string | null;
   description?: string | null; status?: string | null; evidence?: Record<string, unknown> | null;
 };
-type Taker = { id: string; name: string | null };
+type Taker = { id: string; name: string | null; email: string | null };
 export type FindingRegisterContext = {
   auditExecutionId: string; auditId: string | null; auditTitle: string;
-  projectDepartment: string | null; auditTeamLeadId: string | null; auditTeamLeadName: string | null;
+  projectDepartment: string | null; auditTeamLeadId: string | null; auditTeamLeadName: string | null; auditTeamLeadEmail?: string | null;
   fullVisibility: boolean; viewerId: string; teamIds: string[];
-  names: Map<string, string>; owners: Map<string, string[]>;
+  names: Map<string, string>; emails?: Map<string, string | null>; owners: Map<string, string[]>;
   label: (group: string, value: string | null) => string | null;
 };
 export const registerText = (value: unknown) => typeof value === "string" && value.trim() ? value.trim() : null;
@@ -25,11 +25,13 @@ export function mapAuditFindingRegister(checklist: unknown, findings: RegisterFi
   const rows = [];
   const items: Record<string, unknown>[] = Array.isArray(checklist)
     ? checklist.filter(item => item && typeof item === "object" && !Array.isArray(item)) : [];
-  const people = (ids: string[]): Taker[] => [...new Set(ids)].map(id => ({ id, name: context.names.get(id) ?? null }));
+  const people = (ids: string[]): Taker[] => [...new Set(ids)].map(id => ({
+    id, name: context.names.get(id) ?? null, email: context.emails?.get(id) ?? null,
+  }));
   const common = {
     auditExecutionId: context.auditExecutionId, auditId: context.auditId, auditTitle: context.auditTitle,
     projectDepartment: context.projectDepartment, auditTeamLeadId: context.auditTeamLeadId,
-    auditTeamLeadName: context.auditTeamLeadName,
+    auditTeamLeadName: context.auditTeamLeadName, auditTeamLeadEmail: context.auditTeamLeadEmail ?? null,
   };
   const visible = (takers: Taker[]) => context.fullVisibility || context.auditTeamLeadId === context.viewerId
     || context.teamIds.includes(context.viewerId) || takers.some(person => person.id === context.viewerId);

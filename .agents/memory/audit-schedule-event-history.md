@@ -14,3 +14,9 @@ Audit events are operational inputs, not only display text. Preserve canonical w
 **Why:** Renaming a resubmission event caused existing approval-cycle readers to select the wrong cycle and omit intermediate PDF signatories.
 
 **How to apply:** Derive richer labels from recorded before/after transitions; verify final signatories and review-cycle boundaries alongside event-history tests.
+
+While an annual Audit Schedule is pending, only its creator may withdraw it, even after an intermediate approval. Return it to the actual pre-submit state (Draft or Sent Back), and return only automatically promoted, still-submitted children to Draft. Preserve earlier comments, numbers, and audit history.
+
+**Why:** Withdrawal ends the current approval cycle; it does not erase actions already taken or revoke a final approval.
+
+**How to apply:** Serialize withdrawal against review on the parent row and reject stale requests from an earlier submission cycle. Recover historical pre-submit status from recorded events, not assumptions. Keep withdrawn reviewers out of the active signatory view.

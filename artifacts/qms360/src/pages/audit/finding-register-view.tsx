@@ -14,6 +14,7 @@ import { useAuditCapabilities } from "@/lib/use-audit-capabilities";
 import { loadPlanOptionPages } from "./plan-schedule-options";
 import type { Option } from "./schedule-register";
 import { EMPTY_FINDING_FILTERS, filterFindingRows, findingFilterOptions, type FindingFilters, type FindingRegisterItem } from "./finding-register";
+import { auditUserLabel } from "./audit-user-label";
 
 const ALL = "__all__";
 const PAGE_SIZE = 20;
@@ -61,8 +62,8 @@ export function FindingRegisterTable({ rows, canOpenAudit }: { rows: FindingRegi
         <TableCell className="min-w-72 max-w-md whitespace-pre-wrap">{v(r.description)}</TableCell>
         <TableCell className="min-w-32">{r.findingType ? <Badge variant="secondary">{r.findingType}</Badge> : dash}</TableCell>
         <TableCell className="min-w-24">{r.riskLevel ? <Badge variant="outline">{r.riskLevel}</Badge> : dash}</TableCell>
-        <TableCell className="min-w-36">{v(r.auditTeamLeadName)}</TableCell>
-        <TableCell className="min-w-40">{r.actionTakers.length ? r.actionTakers.map(a => a.name || "Unnamed user").join(", ") : dash}</TableCell>
+        <TableCell className="min-w-36">{v(auditUserLabel(r.auditTeamLeadName, r.auditTeamLeadEmail))}</TableCell>
+        <TableCell className="min-w-40">{r.actionTakers.length ? r.actionTakers.map(a => auditUserLabel(a.name, a.email) || "Unnamed user").join(", ") : dash}</TableCell>
         {canOpenAudit && <TableCell className="text-right"><Button size="sm" variant="outline" asChild><Link href={`/audit/audits/${r.auditExecutionId}`} data-testid={`link-open-audit-${r.id}`}><Eye className="mr-1 size-4"/>Open audit</Link></Button></TableCell>}
       </TableRow>)}</TableBody>
     </table>

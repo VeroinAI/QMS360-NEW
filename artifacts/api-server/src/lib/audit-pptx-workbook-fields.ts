@@ -5,11 +5,6 @@ import { mappedText, PPTX_EMPTY, PPTX_UNMAPPED } from "./audit-pptx-mapping";
 
 type Row = Record<string, any>;
 
-/** Ignore unused form rows before missing cells are converted to report placeholders. */
-export const recordedGoodPractice = (row: Row) =>
-  ["areaProcess", "verifiedConforming", "evidenceReference", "referenceNumber"]
-    .some(key => row[key] != null && String(row[key]).trim() !== "");
-
 /** PPTX-only enrichment. Explicit live-source mappings override stale report-detail values. */
 export function fillAuditPptxWorkbookFields(sections: ReportSectionData[], input: {
   audit: Row; plan?: Row | null; schedule?: Row | null; project?: Row | null;
@@ -66,15 +61,22 @@ export function fillAuditPptxWorkbookFields(sections: ReportSectionData[], input
   const coverContract = field("cover", "Contract / project number");
   if (coverContract) coverContract.value = typeof additional.contractProjectNumber === "string"
     ? additional.contractProjectNumber.trim() || PPTX_EMPTY : PPTX_EMPTY;
-  fill("scope", "Objective", plan?.description);
+  // Plans saved before the Objective field existed keep their previous source.
+  fill("scope", "Objective", plan?.auditObjective?.trim() || plan?.description);
   fill("scope", "In scope", list((plan?.activities ?? []).map((row: Row) => row.section)));
   fill("scope", "Period and sample covered", list(evidence.map(file => file.fileName)));
   fill("scope", "Project phases covered", list((audit.checklist ?? []).map((row: Row) => row.auditArea)));
-  fill("scope", "Method", plan?.auditMethod || plan?.method);
-  // This workbook explicitly maps participation to the Plan's Auditee Roles,
-  // independently of the meeting's attendee user selection.
+  // The Plan's numbered multi-selects are authoritative, not legacy report
+  // details, Audit Types (aliased as criteria), or Schedule clauses.
+  for (const [label, key] of [["Audit criteria", "auditCriteria"], ["Method", "auditMethods"]] as const) {
+    const target = field("scope", label);
+    if (target) target.value = list(Array.isArray(plan?.[key]) ? plan[key] : []) || PPTX_EMPTY;
+  }
+  // The workbook maps this field to Plan Auditees, not meeting attendance.
   const auditees = field("programme", "Auditees present");
-  if (auditees) auditees.value = list((plan?.auditeeRoleIds ?? []).map((id: string) => roleNames.get(id))) || "Not recorded";
+  if (auditees) auditees.value = (plan?.auditeeUserIds !== undefined
+    ? list(plan.auditeeUserIds.map((id: string) => names.get(id)))
+    : list((plan?.auditeeRoleIds ?? []).map((id: string) => roleNames.get(id)))) || "Not recorded";
 
   const documents = audit.additionalDocuments ?? {};
   const progress = sections.find(section => section.key === "project-progress")?.tables[0];
@@ -90,15 +92,6 @@ export function fillAuditPptxWorkbookFields(sections: ReportSectionData[], input
     else for (const row of progress.rows) {
       const source = progressRows.find((source: string[]) => source[0] === row[0]);
       if (source) row.forEach((value, index) => { if (empty(value) && !empty(source[index])) row[index] = source[index]!; });
-    }
-  }
-  const conforming = sections.find(section => section.key === "conforming")?.tables[0];
-  if (conforming) {
-    const practices = (documents.goodPractices ?? []).filter(recordedGoodPractice).map((row: Row) => [
-      row.areaProcess, row.verifiedConforming, row.evidenceReference,
-    ].map(value => empty(value) ? "Not recorded" : String(value)));
-    for (const row of practices) {
-      if (!conforming.rows.some(existing => existing.join("\0") === row.join("\0"))) conforming.rows.push(row);
     }
   }
   const tracker = sections.find(section => section.key === "corrective-actions")?.tables[0];

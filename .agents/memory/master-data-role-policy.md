@@ -31,6 +31,17 @@ The user subsequently explicitly requested Audit activity roles to default from 
 
 **How to apply:** Use Audit role references as editable activity defaults. Schedule assignments do not assign organization roles to their users. Preserve saved Plan overrides on reload and background changes; allow explicit reapplication of current master or schedule defaults.
 
+The Activities value editor no longer exposes Assigned Roles. Preserve previously
+saved role metadata and its existing Audit Plan default behavior when editing
+activity values; do not erase or reinterpret those assignments as part of removing
+the editor control.
+
+**Why:** The user requested removal of the Activities editor input, not a change
+to saved Audit Plan role defaults or authorization behavior.
+
+**How to apply:** Do not offer role selection for Activities values. Keep the
+metadata untouched on saves and leave other master groups' role controls unchanged.
+
 Individual Audit creation, edit and read-only forms must not expose schedule
 activity role/auditee assignments. Existing assignments remain historical Plan
 defaults; this is a form simplification, not a data or API removal.

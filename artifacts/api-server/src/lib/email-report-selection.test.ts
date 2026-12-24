@@ -36,13 +36,19 @@ describe("Email report event boundaries", () => {
     const body = CreateEmailRuleBody.parse({
       name: "Audit final reports", enabled: true, priority: 1, eventType: "audit.audit.approved_final",
       recipientMode: "external_email", receiverEmail: "recipient@example.test",
-      recipientConfig: { reportAttachments: ["audit_report_pdf", "audit_report_pptx"] },
+      recipientConfig: { reportAttachments: ["audit_report_pdf", "audit_report_pptx", "audit_attendance_register_docx"] },
     });
-    expect(body.recipientConfig?.reportAttachments).toEqual(["audit_report_pdf", "audit_report_pptx"]);
+    expect(body.recipientConfig?.reportAttachments).toEqual(["audit_report_pdf", "audit_report_pptx", "audit_attendance_register_docx"]);
   });
   it("offers only matching reports and none for events without a report", () => {
     expect(emailReportOptions("lessons.lesson_form.approve").map(x => x.value)).toEqual(["lesson_pdf"]);
-    expect(emailReportOptions("audit.audit.complete").map(x => x.value)).toEqual(["audit_report_pdf", "audit_report_pptx"]);
+    expect(emailReportOptions("audit.audit.complete").map(x => x.value)).toEqual([
+      "audit_report_pdf", "audit_report_pptx", "audit_attendance_register_docx", "audit_checklist_xlsx", "audit_additional_documents",
+    ]);
+    for (const action of ["approve_report", "approved_final", "send_back_report"]) {
+      expect(emailReportOptions(`audit.audit.${action}`).map(x => x.value)).toContain("audit_additional_documents");
+      expect(emailReportOptions(`audit.audit.${action}`).map(x => x.value)).toContain("audit_checklist_xlsx");
+    }
     expect(emailReportOptions("audit.audit_plan.send_for_audit").map(x => x.value)).toEqual(["audit_plan_pdf"]);
     expect(emailReportOptions("qaqc.qaqc_report.submit").map(x => x.value)).toEqual(["qaqc_report_pdf"]);
     expect(emailReportOptions("lessons.lesson_form.delete")).toEqual([]);
@@ -77,11 +83,12 @@ describe("Email report event boundaries", () => {
   it("queues all selected reports together, once each", async () => {
     const { database, inserted } = fixture();
     await enqueueEmail(database, { ...input, context: { ...input.context, app: "audit", eventType: "audit.audit.approved_final" },
-      ruleTemplate: { reportAttachments: ["audit_report_pdf", "audit_report_pptx", "audit_report_pdf"] } });
+      ruleTemplate: { reportAttachments: ["audit_report_pdf", "audit_report_pptx", "audit_attendance_register_docx", "audit_report_pdf"] } });
     expect(inserted).toHaveLength(1);
     expect(inserted[0].context.emailReportRequests).toEqual([
       { selection: "audit_report_pdf", eventType: "audit.audit.approved_final", entityId },
       { selection: "audit_report_pptx", eventType: "audit.audit.approved_final", entityId },
+      { selection: "audit_attendance_register_docx", eventType: "audit.audit.approved_final", entityId },
     ]);
     expect(inserted[0].context.emailReportRequest).toBeUndefined();
   });
@@ -189,6 +196,39 @@ describe("Queued selected-report delivery", () => {
     await processClaimedEmail(database, row);
     expect(mocks.generate).toHaveBeenCalledTimes(2);
     expect(mocks.deliver.mock.calls[1][1].attachments).toEqual([attachment, ppt]);
+  });
+  it("delivers the Word attendance register and Audit PDF in one email", async () => {
+    const { database } = fixture(), row = queued();
+    delete (row.context as any).emailReportRequest;
+    (row.context as any).emailReportRequests = ["audit_attendance_register_docx", "audit_report_pdf"]
+      .map(selection => ({ selection, eventType: "audit.audit.approved_final", entityId }));
+    const docx = { filename: "attendance.docx", objectPath: "/private/attendance.docx",
+      contentType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" };
+    mocks.generate.mockResolvedValueOnce(docx).mockResolvedValueOnce(attachment);
+    await processClaimedEmail(database, row);
+    expect(mocks.deliver).toHaveBeenCalledTimes(1);
+    expect(mocks.deliver.mock.calls[0][1].attachments).toEqual([docx, attachment]);
+  });
+  it("stores and reuses every Additional Documents file after an email retry", async () => {
+    const { database, updates } = fixture(), row = queued();
+    row.context.emailReportRequests = [{
+      selection: "audit_additional_documents", eventType: "audit.audit.complete", entityId,
+    }];
+    delete row.context.emailReportRequest;
+    const files = [
+      { filename: "evidence-a.pdf", objectPath: "/private/evidence-a.file", contentType: "application/pdf", sizeBytes: 10 },
+      { filename: "evidence-b.xlsx", objectPath: "/private/evidence-b.file",
+        contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", sizeBytes: 20 },
+    ];
+    mocks.generate.mockResolvedValueOnce(files);
+    mocks.deliver.mockResolvedValueOnce({ attempted: true, sent: 0, failed: 1, failedRecipients: to, error: "SMTP unavailable" });
+    await processClaimedEmail(database, row);
+    expect(updates[0].context.emailAttachments).toEqual(files);
+    expect(mocks.deliver.mock.calls[0][1].attachments).toEqual(files);
+
+    await processClaimedEmail(database, row);
+    expect(mocks.generate).toHaveBeenCalledTimes(1);
+    expect(mocks.deliver.mock.calls[1][1].attachments).toEqual(files);
   });
   it("retains the first snapshot when the second report fails and never sends a partial email", async () => {
     const { database, updates } = fixture(), row = queued();

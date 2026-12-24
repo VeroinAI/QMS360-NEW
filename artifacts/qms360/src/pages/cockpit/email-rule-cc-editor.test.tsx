@@ -2,8 +2,18 @@ import {describe,it,expect} from 'vitest';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {CC_MODES,initialCcDraft,ccModeError,ccRecipientFromDraft,recipientModeForDraft,EmailRuleCcEditor} from './email-rule-cc-editor';
 import {isReportAssignedToUser} from '../qaqc/reporting/approval-summary';
+import {AUDIT_PLAN_REMINDER_EVENT} from '@workspace/field-controls';
 
 describe('CC recipient mode editor',()=>{
+  it('reopens the reminder with its saved CC address and allows an address in To as well',()=>{
+    const value=initialCcDraft({ccRecipient:{mode:'external_email',email:'copy@example.test'}});
+    const html=renderToStaticMarkup(<EmailRuleCcEditor value={value} onChange={()=>{}}
+      toMode="external_email" eventType={AUDIT_PLAN_REMINDER_EVENT} users={[]} projects={[]} roles={[]}/>);
+    expect(ccModeError('external_email','external_email',AUDIT_PLAN_REMINDER_EVENT)).toBeUndefined();
+    expect(ccModeError('all_users','external_email',AUDIT_PLAN_REMINDER_EVENT)).toBeTruthy();
+    expect(html).toContain('copy@example.test');
+    expect(html).toContain('CC recipient name (optional)');
+  });
   it.each(CC_MODES)('allows shared workspace-role mode and excludes other matching To modes: $value',({value})=>{
     for(const option of CC_MODES)
       expect(!!ccModeError(option.value,value,'lessons.lesson_form.approve')).toBe(option.value===value&&value!=='workspace_role');

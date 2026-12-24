@@ -4,11 +4,13 @@ import { useListAuditProgrammeActivity, useListAuditScheduleActivity, getListAud
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {auditUserLabel} from "./audit-user-label";
 
 const PAGE_SIZE = 20;
 const actions: Record<string, string> = {
   create: "Created", restore: "Restored", update: "Updated", delete: "Deleted",
   submit: "Submitted", resubmit: "Resubmitted", approve: "Approval recorded", send_back: "Sent back",
+  withdraw: "Withdrawn by creator", programme_withdraw: "Returned to Draft after schedule withdrawal",
   update_team_leads: "Team Leads changed", assign_reference: "QA/QC reference assigned",
   programme_submit: "Submitted with schedule", programme_send_back: "Returned to Draft with schedule",
   programme_approve: "Approved with schedule", cancel_audit: "Audit cancelled", reschedule_audit: "Rescheduling requested",
@@ -50,7 +52,7 @@ function ScheduleActivityDialog({ id, title, programme, onClose }: { id: string;
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div><div className="flex flex-wrap items-center gap-2"><Badge variant="outline">{actions[entry.action] ?? entry.action.replaceAll("_", " ")}</Badge>
               <span className="text-sm font-medium">{entry.recordKind === "programme" ? "Schedule" : entry.recordKind === "attachment" ? "Attachment" : "Audit"}: {entry.recordTitle}</span></div>
-              <p className="mt-2 text-sm">By <span className="font-medium">{entry.actorName}</span></p></div>
+              <p className="mt-2 text-sm">By <span className="font-medium">{auditUserLabel(entry.actorName,entry.actorEmail)}</span></p></div>
             <time dateTime={entry.occurredAt} className="text-xs text-muted-foreground">{timestamp(entry.occurredAt)}</time>
           </div>
           {(entry.previousStatus || entry.status) && <p className="text-sm capitalize">{entry.previousStatus ?? "Not recorded"} → {entry.status ?? "Not recorded"}</p>}

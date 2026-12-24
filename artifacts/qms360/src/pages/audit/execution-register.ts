@@ -26,6 +26,7 @@ export function buildExecutionRow(audit: Audit): ExecutionRow {
     projectDepartment: clean(raw.projectDepartment),
     auditLeadId: clean(raw.auditLeadId),
     auditLeadName: clean(raw.auditLeadName),
+    auditLeadEmail: clean(raw.auditLeadEmail),
     findingCount: raw.findingCount,
     openFindingCount: raw.openFindingCount,
   } : null;
@@ -56,7 +57,8 @@ export function executionFilterOptions(rows: ExecutionRow[]) {
     const s = r.summary;
     if (s?.auditId) ids.set(s.auditId, s.auditId);
     if (s?.projectDepartment) scopes.set(s.projectDepartment, s.projectDepartment);
-    if (s?.auditLeadId) leads.set(s.auditLeadId, s.auditLeadName ?? s.auditLeadId);
+    if (s?.auditLeadId) leads.set(s.auditLeadId,
+      s.auditLeadName ? `${s.auditLeadName}${s.auditLeadEmail ? ` (${s.auditLeadEmail})` : ""}` : s.auditLeadId);
     audit.set(r.auditStatus, r.auditStatus);
     if (r.reportStatus) report.set(r.reportStatus, r.reportStatus);
   }

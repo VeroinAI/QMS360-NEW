@@ -67,11 +67,11 @@ describe("Requested Audit PowerPoint report corrections", () => {
     // Physical parts use source slide4 followed by newly allocated continuation parts.
     for (const id of [6, 11, 16, 21]) {
       const retained = docs.map(doc => text(shape(doc, id))).join(" ");
-      expect(noSpaces(retained)).toBe(noSpaces(mappings.get(4)!.shapes[id]!));
+      expect(noSpaces(retained)).toBe(noSpaces(mappings.get(4)!.shapes[id]!.replace(/• /g, "")));
       for (const doc of docs) {
         const box = shape(doc, id)!;
         expect(els(box, A, "p").length).toBeLessThanOrEqual(id === 6 ? 2 : 16);
-        expect(els(box, A, "buChar")).toHaveLength(0);
+        if (id === 6) expect(els(box, A, "buChar")).toHaveLength(0);
         expect(els(box, A, "buAutoNum")).toHaveLength(0);
         expect(els(box, A, "buNone").length).toBeGreaterThan(0);
         const body = els(box, A, "bodyPr")[0]!;
@@ -81,9 +81,15 @@ describe("Requested Audit PowerPoint report corrections", () => {
       }
     }
     const programme = parse(files["ppt/slides/slide5.xml"]!);
+    const openingHeading = shape(programme, 42)!, openingNames = shape(programme, 43)!;
     const heading = shape(programme, 37)!, names = shape(programme, 38)!;
+    expect(text(openingHeading)).toBe("Not represented in the Opening meeting");
     expect(text(heading)).toBe("Not represented in Closing meeting");
-    expect(Number(els(heading, A, "ext")[0]!.getAttribute("cy"))).toBeGreaterThanOrEqual(2 * 1250 * 127);
+    expect(Number(els(openingHeading, A, "off")[0]!.getAttribute("y")))
+      .toBeLessThan(Number(els(heading, A, "off")[0]!.getAttribute("y")));
+    expect(Number(els(heading, A, "ext")[0]!.getAttribute("cy"))).toBeGreaterThanOrEqual(1250 * 127);
+    const openingNamesY = Number(els(openingNames, A, "off")[0]!.getAttribute("y"));
+    expect(openingNamesY).toBeGreaterThan(Number(els(openingHeading, A, "off")[0]!.getAttribute("y")) + Number(els(openingHeading, A, "ext")[0]!.getAttribute("cy")));
     const namesY = Number(els(names, A, "off")[0]!.getAttribute("y"));
     expect(namesY).toBeGreaterThan(Number(els(heading, A, "off")[0]!.getAttribute("y")) + Number(els(heading, A, "ext")[0]!.getAttribute("cy")));
     expect(namesY + Number(els(names, A, "ext")[0]!.getAttribute("cy"))).toBeLessThanOrEqual(6217920);

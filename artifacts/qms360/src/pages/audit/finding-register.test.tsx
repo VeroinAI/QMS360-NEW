@@ -32,6 +32,14 @@ describe("finding register filtering", () => {
     expect(new Set(o.leads.map(x => x.label)).size).toBe(2);
     expect(new Set(o.actionTakers.map(x => x.label)).size).toBe(2);
   });
+  it("shows emails in the lead and action-taker filter labels", () => {
+    const o = findingFilterOptions([row({
+      auditTeamLeadId: "lead", auditTeamLeadName: "Sam", auditTeamLeadEmail: "sam@example.test",
+      actionTakers: [{ id: "owner", name: "Lee", email: "lee@example.test" }],
+    })]);
+    expect(o.leads).toEqual([{ value: "lead", label: "Sam (sam@example.test)" }]);
+    expect(o.actionTakers).toEqual([{ value: "owner", label: "Lee (lee@example.test)" }]);
+  });
 });
 
 describe("finding register scrolling", () => {

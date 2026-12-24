@@ -2,7 +2,19 @@ import * as XLSX from "xlsx";
 import type { ChecklistItem } from "@workspace/api-client-react";
 
 export const checklistHeaders = ["Clause", "Audit Area", "Audit Question", "Description", "Audit Findings"] as const;
-export const checklistFindings = ["Minor NC", "Moderate NC", "Major NC", "OFI", "Not applicable"] as const;
+export const checklistFindings = ["Minor NC", "Moderate NC", "Major NC", "OFI", "Not applicable", "Good Practices"] as const;
+
+/** Yes and No limit the findings; an unanswered or NA question does not. */
+export function findingsForAnswer(yesNoNa?: string | null): readonly (typeof checklistFindings)[number][] {
+  if (yesNoNa === "Yes") return ["Good Practices", "Not applicable"];
+  if (yesNoNa === "No") return ["Minor NC", "Moderate NC", "Major NC", "OFI"];
+  return checklistFindings;
+}
+
+export function findingConflictsWithAnswer(yesNoNa: string, finding?: string | null): boolean {
+  return Boolean(finding) && (yesNoNa === "Yes" || yesNoNa === "No")
+    && !(findingsForAnswer(yesNoNa) as readonly string[]).includes(finding!);
+}
 export type AuditAreaOption = { value: string; label: string };
 export type ChecklistImportRow = {
   id?: string;

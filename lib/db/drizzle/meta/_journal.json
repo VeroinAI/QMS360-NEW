@@ -197,6 +197,20 @@
       "when": 1792910491866,
       "tag": "0027_department_role_scopes",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1796801097001,
+      "tag": "0028_ordinary_wallow",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796801766671,
+      "tag": "0029_lowly_gamora",
+      "breakpoints": true
     }
   ]
 }

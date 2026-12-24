@@ -54,9 +54,9 @@ const saved = {
   plannedStartDate: "2026-10-01", plannedEndDate: "2026-10-02",
   workflowState: "Draft", activityRoleAssignments: [{ roleId: "old-role", userIds: ["unavailable-user"] }],
 } as AuditSchedule;
-function show(initial?: AuditSchedule) {
+function show(initial?: AuditSchedule, parentRange?: { fromDate: string; toDate: string }) {
   return render(<QueryClientProvider client={new QueryClient()}>
-    <ScheduleForm initial={initial} onClose={vi.fn()} parentId="programme"/>
+    <ScheduleForm initial={initial} onClose={vi.fn()} parentId="programme" parentRange={parentRange}/>
   </QueryClientProvider>);
 }
 function expectNoAssignments() {
@@ -105,6 +105,44 @@ describe("Individual Audit form without activity assignments", () => {
     expect(mocks.update.mock.calls[0][0]).toMatchObject({ id: saved.id, data: { title: "Renamed audit" } });
     expect(mocks.update.mock.calls[0][0].data).not.toHaveProperty("activityRoleAssignments");
     expect(saved.activityRoleAssignments).toEqual([{ roleId: "old-role", userIds: ["unavailable-user"] }]);
+  });
+  it("shows a reversed date-range error as soon as the dates are entered and keeps save validation", () => {
+    const { container } = show();
+    const changeDate = (selector: string, value: string) => {
+      const input = container.querySelector(selector)!;
+      fireEvent.change(input, { target: { value: formatDate(value) } });
+      fireEvent.blur(input);
+    };
+
+    changeDate('#schedule-plannedStartDate input[type="text"]', "2026-10-10");
+    changeDate('#schedule-plannedEndDate input[type="text"]', "2026-10-09");
+    expect(screen.getByText("To Date must be on or after From Date.")).toBeTruthy();
+    expect(mocks.create).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Save audit" }));
+    expect(screen.getByText("To Date must be on or after From Date.")).toBeTruthy();
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
+  it("shows parent schedule date-bound errors while entering dates and still validates on save", () => {
+    const { container } = show(undefined, { fromDate: "2026-01-01", toDate: "2026-12-31" });
+    const formattedParentEnd = formatDate("2026-12-31");
+    const changeDate = (selector: string, value: string) => {
+      const input = container.querySelector(selector)!;
+      fireEvent.change(input, { target: { value: formatDate(value) } });
+      fireEvent.blur(input);
+    };
+
+    changeDate('#schedule-plannedStartDate input[type="text"]', "2028-01-01");
+    expect(screen.getByText(`From Date must be on or before ${formattedParentEnd}.`)).toBeTruthy();
+    changeDate('#schedule-plannedEndDate input[type="text"]', "2028-12-31");
+    expect(screen.getByText(`To Date must be on or before ${formattedParentEnd}.`)).toBeTruthy();
+    expect(screen.getByText(`From Date must be on or before ${formattedParentEnd}.`)).toBeTruthy();
+    expect(mocks.create).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Save audit" }));
+    expect(screen.getByText(`To Date must be on or before ${formattedParentEnd}.`)).toBeTruthy();
+    expect(screen.getByText(`From Date must be on or before ${formattedParentEnd}.`)).toBeTruthy();
+    expect(mocks.create).not.toHaveBeenCalled();
   });
   it("does not restore the section in the shared read-only form", () => {
     mocks.canEdit = false;

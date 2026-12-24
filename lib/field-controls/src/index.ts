@@ -1,3 +1,4 @@
+export { dailyPendingStatusApplies } from "./daily-pending-status";
 export * from "./email-report-catalog";
 export * from "./daily-discipline-input";
 export * from "./ncr-ageing";
@@ -8,6 +9,8 @@ export * from "./reference-number-fields";
 export * from "./audit-plan-dates";
 export * from "./meeting-attendees";
 export * from "./audit-activity-auditees";
+export * from "./audit-plan-activity-rules";
+export * from "./audit-plan-reminder";
 // Shared registry of admin-controllable forms and fields per application.
 // This is the single source of truth for which form/field keys are valid in
 // the organization_settings.branding.fieldControls matrix: the qms360 admin
@@ -195,6 +198,7 @@ export const fieldControlRegistry: Record<FieldControlAppKey, FormDefinition[]> 
         { key: "criteria", label: "Criteria" },
         { key: "auditMethods", label: "Audit Method" },
         { key: "auditCriteria", label: "Audit Criteria" },
+        { key: "auditObjective", label: "Objective" },
         { key: "auditDate", label: "Audit date" },
         { key: "location", label: "Location" },
         { key: "leadAuditorId", label: "Lead auditor" },

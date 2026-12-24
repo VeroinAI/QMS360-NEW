@@ -1,4 +1,4 @@
-import { emailReportOptions, selectedEmailReports } from '@workspace/field-controls';
+import { AUDIT_PLAN_REMINDER_DAYS, AUDIT_PLAN_REMINDER_EVENT, isAuditPlanReminderCustomMode, validAuditPlanReminderDays, emailReportOptions, selectedEmailReports } from '@workspace/field-controls';
 import { EmailRuleAttachmentEditor } from './email-rule-attachment-editor';
 import { NativeSelection } from '@/components/ui/native-selection';
 import { SearchableSelectionList } from '@/components/ui/selection-search';
@@ -232,14 +232,18 @@ function EmailRulesList() {
                     <p className="text-xs text-muted-foreground font-mono mt-0.5">{rule.eventType}</p>
                   </TableCell>
                   <TableCell>
-                    {rule.createdByUserId ? (
+                    {rule.eventType === AUDIT_PLAN_REMINDER_EVENT ? (
+                      <span className="text-sm">Daily until a plan is created, starting {rule.recipientConfig?.reminderDays ?? AUDIT_PLAN_REMINDER_DAYS} days before planned start</span>
+                    ) : rule.createdByUserId ? (
                       <span className="text-sm">If created by specific user</span>
                     ) : (
                       <span className="text-sm text-muted-foreground italic">Any creator</span>
                     )}
                   </TableCell>
                   <TableCell>
-                     {rule.eventType === FINAL_AUDIT_SCHEDULE_EVENT && rule.recipientMode === 'workspace_role' ? (
+                     {rule.eventType === AUDIT_PLAN_REMINDER_EVENT && rule.recipientMode === 'audit_reminder_participants' ? (
+                      <span className="text-sm">Scoped Audit Program Managers and Programme Team Leads</span>
+                    ) : rule.eventType === FINAL_AUDIT_SCHEDULE_EVENT && rule.recipientMode === 'workspace_role' ? (
                       <span className="text-sm">Final approval email to selected workspace roles: {(rule.recipientConfig?.roleNames ?? (rule.recipientConfig?.roleName ? [rule.recipientConfig.roleName] : [])).join(', ')}</span>
                     ) : isAuditApprovalEvent(rule.eventType) ? (
                       <span className="text-sm">{isAuditSendBackEvent(rule.eventType) ? 'Schedule creator; CC: approvers who acted in this submission (including sender)' : 'Approval workflow participants'} (recipient mode ignored)</span>
@@ -248,7 +252,9 @@ function EmailRulesList() {
                     ) : rule.recipientMode === 'linked_creator' ? (
                       <span className="text-sm">Send from approving user to form creator</span>
                      ) : rule.recipientMode === 'workspace_role' ? (
-                       <span className="text-sm">Send to roles: {(rule.recipientConfig?.roleNames ?? (rule.recipientConfig?.roleName ? [rule.recipientConfig.roleName] : [])).join(', ')}</span>
+                       <span className="text-sm">{rule.eventType.startsWith('audit.')
+                         ? 'Send to selected Audit roles scoped to linked project(s) or department: '
+                         : 'Send to roles: '}{(rule.recipientConfig?.roleNames ?? (rule.recipientConfig?.roleName ? [rule.recipientConfig.roleName] : [])).join(', ')}</span>
                     ) : rule.recipientMode === 'project_members' ? (
                       <span className="text-sm">Send to project members</span>
                     ) : rule.recipientMode === 'project_role' ? (
@@ -303,8 +309,10 @@ function RuleEditor({ rule, onClose }: { rule: EmailEventRule | null, onClose: (
     name: rule?.name ?? '',
     enabled: rule?.enabled ?? true,
     eventType: rule?.eventType ?? '',
+    reminderDays: String(rule?.recipientConfig?.reminderDays ?? AUDIT_PLAN_REMINDER_DAYS),
     createdByUserId: rule?.createdByUserId ?? '',
-    receiverMode: rule?.recipientMode === 'linked_approver' ? 'linked_approver'
+    receiverMode: rule?.eventType === AUDIT_PLAN_REMINDER_EVENT && !isAuditPlanReminderCustomMode(rule.recipientMode) ? ''
+      : rule?.recipientMode === 'linked_approver' ? 'linked_approver'
       : rule?.recipientMode === 'linked_creator' ? 'linked_creator'
       : rule?.recipientMode === 'workspace_role' ? 'role'
       : rule?.recipientMode === 'project_members' ? 'project'
@@ -321,21 +329,35 @@ function RuleEditor({ rule, onClose }: { rule: EmailEventRule | null, onClose: (
     bodyTemplate: rule?.recipientConfig?.bodyTemplate ?? '',
     reportAttachments: selectedEmailReports(rule?.recipientConfig),
     bodyRichText: (rule?.recipientConfig?.bodyRichText ?? null) as EmailRichDocument | null,
+    templateMode: (rule?.recipientConfig?.templateMode === 'lesson_learned_visual' && rule?.eventType === 'lessons.lesson_form.approve'
+      ? 'lesson_learned_visual' : 'standard') as 'standard' | 'lesson_learned_visual',
   });
 
   const set = (patch: Partial<typeof draft>) => setDraft(d => ({ ...d, ...patch }));
   const eventApp = draft.eventType.split('.')[0] ?? '';
+  const isPlanReminder = draft.eventType === AUDIT_PLAN_REMINDER_EVENT;
+  const reminderDaysValid = validAuditPlanReminderDays(Number(draft.reminderDays));
   const hasRoleApplication = ['audit', 'lessons', 'qaqc'].includes(eventApp);
   const roleOptionsQuery = useEmailRuleRoleOptions(
     { app: (hasRoleApplication ? eventApp : 'qaqc') as 'audit' | 'lessons' | 'qaqc' },
     { query: { enabled: hasRoleApplication, queryKey: ['email-rules-role-options', eventApp] } },
   );
+  const toMode = recipientModeForDraft(draft.receiverMode);
   const ccRolesError = ccRoleSelectionError(
     draft.cc, roleOptionsQuery.data ?? [], roleOptionsQuery.isLoading, !!roleOptionsQuery.error,
   );
+  const ccSelectionError = ccModeError(draft.cc.mode, toMode, draft.eventType);
+  const validEmail = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+  const reminderToError = !isPlanReminder ? undefined
+    : !isAuditPlanReminderCustomMode(toMode) ? 'Choose a specific user, email address, or Audit workspace role for To.'
+    : draft.receiverMode === 'external' && !validEmail(draft.receiverEmail) ? 'Enter a valid To email address.'
+    : draft.receiverMode === 'user' && !draft.receiverUserId ? 'Select a To user.' : undefined;
+  const reminderCcError = !isPlanReminder ? undefined
+    : draft.cc.mode === 'external_email' && !validEmail(draft.cc.email) ? 'Enter a valid CC email address.'
+    : draft.cc.mode === 'internal_user' && !draft.cc.userId ? 'Select a CC user.' : undefined;
 
   const save = () => {
-    if (ccModeError(draft.cc.mode, recipientModeForDraft(draft.receiverMode), draft.eventType)) return;
+    if (ccSelectionError || (isPlanReminder && (!reminderDaysValid || reminderToError || reminderCcError))) return;
     if (ccRolesError) {
       toast({ title: 'Review CC roles', description: ccRolesError, variant: 'destructive' });
       return;
@@ -345,25 +367,21 @@ function RuleEditor({ rule, onClose }: { rule: EmailEventRule | null, onClose: (
       enabled: draft.enabled,
       priority: rule?.priority ?? 999,
       eventType: draft.eventType,
-      createdByUserId: draft.createdByUserId || null,
-      recipientMode: draft.receiverMode === 'user' ? 'internal_user' as const
-        : draft.receiverMode === 'external' ? 'external_email' as const
-          : draft.receiverMode === 'role' ? 'workspace_role' as const
-            : draft.receiverMode === 'project' ? 'project_members' as const
-              : draft.receiverMode === 'project_role' ? 'project_role' as const
-                : draft.receiverMode === 'linked_approver' ? 'linked_approver' as const
-                  : draft.receiverMode === 'linked_creator' ? 'linked_creator' as const : 'all_users' as const,
+      createdByUserId: isPlanReminder ? null : draft.createdByUserId || null,
+      recipientMode: toMode,
       receiverUserId: draft.receiverMode === 'user' && draft.receiverUserId ? draft.receiverUserId : null,
       receiverName: draft.receiverMode === 'external' ? draft.receiverName.trim() : null,
       receiverEmail: draft.receiverMode === 'external' ? draft.receiverEmail.trim() : null,
       recipientConfig: {
         ccRoleNames: [],
         ccRecipient: ccRecipientFromDraft(draft.cc),
+        ...(isPlanReminder ? { reminderDays: Number(draft.reminderDays) } : {}),
         subjectTemplate: draft.subjectTemplate,
         bodyTemplate: draft.bodyTemplate,
         reportAttachment: null,
         reportAttachments: emailReportOptions(draft.eventType).filter(option => draft.reportAttachments.includes(option.value)).map(option => option.value),
         bodyRichText: draft.bodyRichText,
+        templateMode: draft.eventType === 'lessons.lesson_form.approve' ? draft.templateMode : 'standard',
         ...(draft.receiverMode === 'linked_approver' ? { senderMode: 'form_creator' as const } : {}),
         ...(draft.receiverMode === 'linked_creator' ? { senderMode: 'approving_user' as const } : {}),
         ...(draft.receiverMode === 'role' ? { roleNames: [...new Set(draft.roleNames)] } : {}),
@@ -373,7 +391,7 @@ function RuleEditor({ rule, onClose }: { rule: EmailEventRule | null, onClose: (
       },
     };
     
-    if (draft.receiverMode === 'external' && (!payload.receiverEmail || !payload.receiverName)) {
+    if (!isPlanReminder && draft.receiverMode === 'external' && (!payload.receiverEmail || !payload.receiverName)) {
       toast({ title: 'Validation error', description: 'External recipient requires both name and email.', variant: 'destructive' });
       return;
     }
@@ -458,9 +476,11 @@ function RuleEditor({ rule, onClose }: { rule: EmailEventRule | null, onClose: (
                       eventType,
                       reportAttachments: draft.reportAttachments.filter(value => emailReportOptions(eventType).some(option => option.value === value)),
                       ...(eventType.split('.')[0] !== eventApp ? { roleNames: [], roleName: '', cc: {...draft.cc, roleNames: [], roleName: ''} } : {}),
-                      ...(eventType === FINAL_AUDIT_SCHEDULE_EVENT
+                      ...(eventType === AUDIT_PLAN_REMINDER_EVENT
+                        ? { receiverMode: '' as const, createdByUserId: '', cc: initialCcDraft(undefined) }
+                        : eventType === FINAL_AUDIT_SCHEDULE_EVENT
                         ? { receiverMode: 'role' as const }
-                        : (isAuditApprovalEvent(eventType) || (linkedModeSelected && !eventType.startsWith('lessons.lesson_form.')))
+                        : (isPlanReminder || isAuditApprovalEvent(eventType) || (linkedModeSelected && !eventType.startsWith('lessons.lesson_form.')))
                           ? { receiverMode: 'default' as const } : {}),
                     });
                   }}
@@ -493,7 +513,13 @@ function RuleEditor({ rule, onClose }: { rule: EmailEventRule | null, onClose: (
                   </div>
                 )}
               </div>
-              <div>
+              {isPlanReminder ? <div>
+                <Label htmlFor="audit-plan-reminder-days">Calendar days before planned start</Label>
+                <Input id="audit-plan-reminder-days" type="number" min={1} max={365} step={1} value={draft.reminderDays}
+                  aria-invalid={!reminderDaysValid} onChange={event => set({ reminderDays: event.target.value })} />
+                <p className="mt-1 text-xs text-muted-foreground">Sends once a day from 9:00 AM in your organization’s time zone for approved individual audits without a plan, including after the planned start. Creating a plan, even a draft, stops reminders.</p>
+                {!reminderDaysValid && <p className="text-xs text-destructive">Enter a whole number from 1 to 365.</p>}
+              </div> : <div>
                 <Label>Triggered by user (Optional)</Label>
                 <Select value={draft.createdByUserId || 'any'} onValueChange={v => set({ createdByUserId: v === 'any' ? '' : v })}>
                   <SelectTrigger><SelectValue placeholder="Any user" /></SelectTrigger>
@@ -505,7 +531,7 @@ function RuleEditor({ rule, onClose }: { rule: EmailEventRule | null, onClose: (
                   </SelectContent>
                 </Select>
                 <p className="mt-1 text-xs text-muted-foreground">Only match this rule if the event was triggered by this specific person.</p>
-              </div>
+              </div>}
             </div>
           </div>
 
@@ -524,21 +550,23 @@ function RuleEditor({ rule, onClose }: { rule: EmailEventRule | null, onClose: (
                 <p className="text-sm text-muted-foreground">With no matching rule or any recipient mode other than workspace roles, the final approval email keeps its workflow participant audience. Selecting workspace roles replaces that audience for this event only; submit, approve, and send-back recipients are unchanged.</p>
               )}
               <div>
-                <Label>Recipient mode</Label>
+                <Label>{isPlanReminder ? 'To recipient mode' : 'Recipient mode'}</Label>
                 <Select value={draft.receiverMode} onValueChange={v => set({ receiverMode: v as typeof draft.receiverMode })}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectTrigger aria-label={isPlanReminder ? 'To recipient mode' : 'Recipient mode'}><SelectValue placeholder="Select recipient mode" /></SelectTrigger>
                   <SelectContent>
-                     <SelectItem value="default">{draft.eventType === FINAL_AUDIT_SCHEDULE_EVENT ? 'Workflow participants (default)' : 'All active users'}</SelectItem>
+                    {!isPlanReminder && <SelectItem value="default">{draft.eventType === FINAL_AUDIT_SCHEDULE_EVENT ? 'Workflow participants (default)' : 'All active users'}</SelectItem>}
                     <SelectItem value="user">Specific internal user</SelectItem>
                      <SelectItem value="role">Application workspace roles (select multiple)</SelectItem>
+                    {!isPlanReminder && <>
                     <SelectItem value="project">All members of a project</SelectItem>
                     <SelectItem value="project_role">Role members in a project</SelectItem>
                     <SelectItem value="linked_approver" disabled={!draft.eventType.startsWith('lessons.lesson_form.')}>Linked Lessons approver</SelectItem>
                     <SelectItem value="linked_creator" disabled={!draft.eventType.startsWith('lessons.lesson_form.')}>Linked Lessons creator</SelectItem>
-                    <SelectItem value="external">Specific external address</SelectItem>
+                    </>}
+                    <SelectItem value="external">{isPlanReminder ? 'Specific email address' : 'Specific external address'}</SelectItem>
                   </SelectContent>
                 </Select>
-                {draft.receiverMode === 'default' && (
+                {!isPlanReminder && draft.receiverMode === 'default' && (
                    <p className="mt-1 text-xs text-muted-foreground">{draft.eventType === FINAL_AUDIT_SCHEDULE_EVENT
                      ? 'Sends the final approval email to the submitter and people who actually approved.'
                      : 'Leaves recipient fields blank. The system will send this email to every active user in your organization.'}</p>
@@ -546,6 +574,8 @@ function RuleEditor({ rule, onClose }: { rule: EmailEventRule | null, onClose: (
                 {draft.receiverMode === 'linked_approver' && <p className="mt-1 text-xs text-muted-foreground">Uses the approver linked to this Lessons Learned form. The form creator is used as the Reply-To address; From is the configured SMTP address.</p>}
                 {draft.receiverMode === 'linked_creator' && <p className="mt-1 text-xs text-muted-foreground">Uses the creator of this Lessons Learned form as recipient. The approving user is used as the Reply-To address; From is the configured SMTP address.</p>}
               </div>
+              {isPlanReminder && rule?.recipientMode === 'audit_reminder_participants' && <p className="text-xs text-muted-foreground">This saved rule uses automatic recipients. Choose a new To option to replace them when you save.</p>}
+              {reminderToError && <p role="alert" className="text-sm text-destructive">{reminderToError}</p>}
               
               {draft.receiverMode === 'user' && (
                 <div>
@@ -564,7 +594,7 @@ function RuleEditor({ rule, onClose }: { rule: EmailEventRule | null, onClose: (
               {draft.receiverMode === 'external' && (
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div>
-                    <Label>Receiver name</Label>
+                    <Label>Receiver name{isPlanReminder ? ' (optional)' : ''}</Label>
                     <Input value={draft.receiverName} onChange={e => set({ receiverName: e.target.value })} placeholder="John Doe" />
                   </div>
                   <div>
@@ -594,7 +624,11 @@ function RuleEditor({ rule, onClose }: { rule: EmailEventRule | null, onClose: (
                       </label>
                     ))}
                   </SearchableSelectionList>
-                  <p className="text-xs text-muted-foreground">Users assigned any selected active role in the event’s application will receive the email.</p>
+                   <p className="text-xs text-muted-foreground">{isPlanReminder
+                     ? 'Only role members whose assignment covers the audit’s project or department receive the email.'
+                     : eventApp === 'audit'
+                       ? 'Only Audit role members whose assignment covers the linked project(s) or department receive the email. Organization-wide assignments remain eligible.'
+                       : 'Users assigned any selected active role in the event’s application will receive the email.'}</p>
                 </div>
               )}
               {draft.receiverMode === 'project_role' && (
@@ -608,13 +642,14 @@ function RuleEditor({ rule, onClose }: { rule: EmailEventRule | null, onClose: (
             </div>
           </div>
           <EmailRuleCcEditor value={draft.cc} onChange={patch=>set({cc:{...draft.cc,...patch}})}
-            toMode={recipientModeForDraft(draft.receiverMode)} eventType={draft.eventType} users={users} projects={projects}
+            toMode={toMode} eventType={draft.eventType} users={users} projects={projects}
             roles={roleOptionsQuery.data??[]} rolesLoading={roleOptionsQuery.isLoading} rolesError={roleOptionsQuery.error?message(roleOptionsQuery.error):undefined}/>
+          {reminderCcError && <p role="alert" className="text-sm text-destructive">{reminderCcError}</p>}
           <EmailRuleTemplateEditor template={draft} onChange={set} eventType={draft.eventType} definitions={placeholdersQuery.data ?? []} definitionsLoading={placeholdersQuery.isLoading} definitionsError={!!placeholdersQuery.error} />
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button disabled={!draft.name.trim() || !draft.eventType || busy || !!ccRolesError || !!ccModeError(draft.cc.mode, recipientModeForDraft(draft.receiverMode), draft.eventType)} onClick={save}>
+          <Button disabled={!draft.name.trim() || !draft.eventType || busy || !!ccRolesError || !!ccSelectionError || (isPlanReminder && (!reminderDaysValid || !!reminderToError || !!reminderCcError))} onClick={save}>
             <Save className="mr-2 h-4 w-4" />
             {draft.subjectTemplate.trim() || draft.bodyTemplate.trim() ? 'Save rule & template' : isNew ? 'Create rule' : 'Save changes'}
           </Button>
@@ -637,6 +672,7 @@ function EmailSimulator() {
   
   const result = simulate.data;
   const isScheduleSendBack = isAuditSendBackEvent(eventType);
+  const isScheduledReminder = eventType === AUDIT_PLAN_REMINDER_EVENT;
 
   const runSimulation = () => {
     simulate.mutate({
@@ -676,22 +712,23 @@ function EmailSimulator() {
               </SelectContent>
             </Select>
           </div>
-           <Button onClick={runSimulation} disabled={!eventType || isScheduleSendBack || simulate.isPending}>
+           <Button onClick={runSimulation} disabled={!eventType || isScheduleSendBack || isScheduledReminder || simulate.isPending}>
             <Search className="mr-2 h-4 w-4" />
             Simulate
           </Button>
         </div>
 
          {isScheduleSendBack && <p className="text-sm text-muted-foreground">Schedule send-back recipients depend on the actual schedule and its approval history. The email goes to its creator and CCs only approvers who acted on the current submission, including the reviewer who sent it back. This event cannot be previewed without a schedule.</p>}
+         {isScheduledReminder && <p className="text-sm text-muted-foreground">This scheduled event checks the audit’s date, linked plan and scoped recipients. It cannot be simulated without an individual audit.</p>}
 
-        {simulate.isError && (
+        {!isScheduledReminder && simulate.isError && (
           <div className="mt-4 rounded-lg border border-destructive/50 bg-destructive/5 p-4 text-sm text-destructive">
             <p className="font-semibold">Simulation failed</p>
             <p className="mt-1">{message(simulate.error)}</p>
           </div>
         )}
 
-         {!isScheduleSendBack && simulate.isSuccess && result && (
+         {!isScheduleSendBack && !isScheduledReminder && simulate.isSuccess && result && (
           <div className={`mt-4 rounded-lg border p-5 ${result.matched ? 'bg-primary/5 border-primary/20' : 'bg-muted/30 border-muted'}`}>
             <div className="grid md:grid-cols-2 gap-6">
               <div>

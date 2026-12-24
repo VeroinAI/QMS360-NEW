@@ -266,3 +266,45 @@ revision placeholders with the report's factual approval workflow details.
 original branding. Use missing-value dashes, retain recorded approval remarks
 and dates, and continue lengthy history in matching slides without losing text.
 Do not change PDF/JSON, report completion guards or the separate CAR workflow.
+
+The PowerPoint Findings summary by audit area counts saved Good Practices checklist
+entries in a Good Practice column immediately after OFI and includes them in its
+row and grand totals. This is a slide-only count, not a new NC or OFI category.
+
+**Why:** The request is specific to the PowerPoint summary; other classifications
+and the PDF/JSON counts must remain unchanged.
+
+The PowerPoint Objective/scope/criteria/method slide uses numbered bold Scope
+headings with normal-weight bulleted data, omitting Not in scope. Criteria and
+Method come exclusively from Audit Plan selections 9 and 8, one bullet per
+selection; never substitute Audit Types, Schedule clauses or old Report Details.
+
+**Why:** The user explicitly corrected these sources and the hierarchy of this
+slide. A mapped but empty Plan selection must remain missing, not show stale data.
+
+**How to apply:** Keep these overrides PowerPoint-only, preserve full content on
+continuations and leave PDF/JSON, saved records and unrelated slides unchanged.
+
+For the Audit email events `audit.audit.complete`, `audit.audit.approve_report`,
+and `audit.audit.send_back_report`, the “Completed Audit report (PDF)” attachment
+must use the same PowerPoint report output and convert that deck to PDF. Keep the
+workspace's direct PDF download and the `audit.audit.approved_final` email PDF on
+their existing PDF renderer unless the user asks to change them.
+
+**Why:** The user requested the PowerPoint report's data, layout and colors in
+email as a PDF, while limiting the replacement to the three named email events.
+
+**How to apply:** Reuse the PowerPoint report generation path before PDF
+conversion; do not create a second visual mapping or broaden the event scope.
+
+The Audit Report Details AI summary is a draft for the Overall conclusion field.
+Generate it from authorized saved audit data plus the field's current client value,
+including unsaved edits. Keep it editable and do not save it automatically.
+
+**Why:** The user asked AI to consider text already entered in Overall conclusion
+alongside other audit information, while retaining manual control of the final text.
+
+**How to apply:** Pass only the current conclusion from the client; load all other
+evidence server-side within the current audit's organization and access scope.
+Treat narrative input as untrusted, avoid unsupported compliance/effectiveness
+claims, and persist the final text only through Save Report Details.

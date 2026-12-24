@@ -15,7 +15,7 @@ const nodes = (node: Document | Element, ns: string, tag: string) => Array.from(
 const contents = (row: Element) => nodes(row, A, "tc").map(cell => nodes(cell, A, "t").map(t => t.textContent).join(""));
 const fixture = (areas: string[], themes = 0) => buildConsolidatedAuditReport({
   audit: { title: "Saved audit", checklist: areas.map((auditArea, i) => ({
-    id: `row-${i}`, auditArea, auditFinding: ["Major NC", "Moderate NC", "Minor NC", "OFI", ""][i % 5],
+    id: `row-${i}`, auditArea, auditFinding: ["Major NC", "Moderate NC", "Minor NC", "OFI", "Good Practices"][i % 5],
   })), reportDetails: { values: {}, rows: {
     recurringThemes: Array.from({ length: themes }, (_, i) => ({ theme: `Saved theme ${i}`, indication: `Cause ${i}`, references: `REF-${i}` })),
   } } },
@@ -91,7 +91,12 @@ describe("Findings-by-audit-area exported summary", () => {
         continue;
       }
       const rows = nodes(table, A, "tr");
-      expect(contents(rows[0]!)).toEqual(contents(templateRows[0]!));
+      expect(nodes(rows[0]!, A, "tc").map(cell => nodes(cell, A, "t").map(t => t.textContent).join(" ")))
+        .toEqual(["Audit area", "Major", "Moderate", "Minor", "OFI", "Good Practice", "Total"]);
+      const grid = nodes(table, A, "gridCol");
+      expect(grid).toHaveLength(7);
+      expect(new Set(grid.flatMap(col => Array.from(col.getElementsByTagName("*"))
+        .filter(node => node.localName === "colId").map(node => node.getAttribute("val")))).size).toBe(7);
       for (const row of rows.slice(1)) {
         const cells = contents(row);
         const index = rendered.length;
@@ -100,7 +105,8 @@ describe("Findings-by-audit-area exported summary", () => {
         expect(cells).not.toContain("To be mapped");
         const isTotal = index === expected.length - 1;
         const prototype = isTotal ? templateRows.at(-1)! : templateRows[2]!;
-        expect(nodes(row, A, "tcPr").map(n => n.toString())).toEqual(nodes(prototype, A, "tcPr").map(n => n.toString()));
+        const styles = nodes(prototype, A, "tcPr").map(n => n.toString());
+        expect(nodes(row, A, "tcPr").map(n => n.toString())).toEqual([...styles.slice(0, 5), styles[4], styles[5]]);
         const cellsInRow = nodes(row, A, "tc");
         expect(nodes(cellsInRow[0]!, A, "rPr")[0]!.toString()).toBe(nodes(prototype, A, "rPr")[0]!.toString());
         for (const run of nodes(row, A, "rPr")) {
@@ -113,6 +119,8 @@ describe("Findings-by-audit-area exported summary", () => {
       const frame = nodes(doc, P, "graphicFrame")[0]!;
       const top = Number(nodes(frame, A, "off")[0]!.getAttribute("y"));
       const height = Number(nodes(frame, A, "ext")[0]!.getAttribute("cy"));
+      expect(grid.reduce((sum, col) => sum + Number(col.getAttribute("w")), 0))
+        .toBe(Number(nodes(frame, A, "ext")[0]!.getAttribute("cx")));
       expect(height).toBe(rows.reduce((sum, row) => sum + Number(row.getAttribute("h")), 0));
       expect(top + height).toBeLessThanOrEqual(6035040);
       expect(Number(nodes(frame, A, "off")[0]!.getAttribute("x")) + Number(nodes(frame, A, "ext")[0]!.getAttribute("cx"))).toBeLessThan(7863840);
@@ -120,7 +128,7 @@ describe("Findings-by-audit-area exported summary", () => {
     expect(rendered).toEqual(expected);
     expect(rendered.filter(row => row[0] === "Total")).toHaveLength(1);
     expect(rendered.at(-1)?.slice(1).every(cell => /^\d+$/.test(cell))).toBe(true);
-    if (!count) expect(rendered).toEqual([["Total", "0", "0", "0", "0", "0"]]);
+    if (!count) expect(rendered).toEqual([["Total", "0", "0", "0", "0", "0", "0"]]);
     assertPackage(files);
     // Optional local export fixtures for office rendering; excluded from source control.
     if (process.env.AUDIT_SUMMARY_FIXTURES && [6, 24].includes(count) && !themes) {
@@ -129,22 +137,35 @@ describe("Findings-by-audit-area exported summary", () => {
     }
   });
 
-  it("keeps the screenshot's saved classification counts, including zeros", async () => {
-    const data = fixture([]);
-    const summary = data.find(s => s.key === "findings-summary")!;
-    summary.tables[0]!.rows = [
-      ["Project management and organization", "0", "1", "1", "0", "0", "2"],
-      ["Design and engineering", "2", "0", "0", "0", "0", "2"],
-      ["QMS and documentation", "0", "3", "1", "0", "0", "4"],
-      ["Storage and material control", "0", "0", "0", "1", "0", "1"],
-      ["Construction and site works", "2", "1", "0", "2", "0", "5"],
-      ["Testing and commissioning", "1", "0", "0", "1", "0", "2"],
-      ["Total", "5", "5", "2", "4", "0", "16"],
-    ];
+  it("counts Good Practices from Checklist only, alongside existing findings without changing other summaries", async () => {
+    const checklist = [
+      { auditArea: "Area A", auditFinding: "Good Practices" },
+      { auditArea: "Area A", auditFinding: "Good Practices" },
+      { auditArea: "Area A", auditFinding: "OFI" },
+      { auditArea: "Area A", auditFinding: "Good Practices", source: "finding" },
+      { auditArea: "Area B", auditFinding: "Major NC" },
+      { auditArea: "Area C", auditFinding: "Good Practices" },
+      { auditArea: "Area D", auditFinding: "Not applicable" },
+    ].map((row, id) => ({ ...row, id: `checklist-${id}` }));
+    const input = { audit: { title: "Saved audit", checklist }, legacyFindings: [], cars: [], evidence: [],
+      names: new Map(), roleNames: new Map() };
+    const data = buildConsolidatedAuditReport({ ...input, pptxWorkbookMappings: true });
     const files = unzipSync(await renderConsolidatedAuditPptx({ sections: data }));
     const rows = nodes(summaryDocs(files)[0]!, A, "tr").slice(1).map(contents);
-    expect(rows).toEqual(summary.tables[0]!.rows.map(r => [r[0], r[1], r[2], r[3], r[4], r[6]]));
-    expect(rows.at(-1)).toEqual(["Total", "5", "5", "2", "4", "16"]);
+    expect(rows).toEqual([
+      ["Area A", "0", "0", "0", "1", "2", "3"],
+      ["Area B", "1", "0", "0", "0", "0", "1"],
+      ["Area C", "0", "0", "0", "0", "1", "1"],
+      ["Area D", "0", "0", "0", "0", "0", "0"],
+      ["Total", "1", "0", "0", "1", "3", "5"],
+    ]);
+    const original = buildConsolidatedAuditReport(input);
+    expect(original.find(section => section.key === "findings-summary")?.tables[0]?.rows.at(-1))
+      .toEqual(["Total", "1", "0", "0", "1", "0", "2"]);
+    for (const label of ["Non-conformities", "Opportunities for improvement"]) {
+      const count = (sections: typeof data) => sections.find(section => section.key === "executive-summary")?.fields.find(field => field.label === label)?.value;
+      expect(count(data)).toBe(count(original));
+    }
   });
 
   it("preserves long names in taller rows without repeating entries or their counts", async () => {
@@ -155,7 +176,7 @@ describe("Findings-by-audit-area exported summary", () => {
     const rows = docs.flatMap(doc => nodes(doc, A, "tr").slice(1));
     expect(rows).toHaveLength(12);
     expect(contents(rows[0]!)[0]!.replaceAll("\n", "")).toBe(longName);
-    expect(contents(rows[0]!).slice(1)).toEqual(["1", "0", "0", "0", "1"]);
+    expect(contents(rows[0]!).slice(1)).toEqual(["1", "0", "0", "0", "0", "1"]);
     expect(Number(rows[0]!.getAttribute("h"))).toBeGreaterThan(457200);
     expect(contents(rows.at(-1)!)[0]).toBe("Total");
     for (const doc of docs) {
@@ -168,7 +189,7 @@ describe("Findings-by-audit-area exported summary", () => {
   it("does not treat a genuine audit area named Total as the grand Total", async () => {
     const files = unzipSync(await renderConsolidatedAuditPptx({ sections: fixture(["Total"]) }));
     const rows = nodes(summaryDocs(files)[0]!, A, "tr").slice(1);
-    expect(rows.map(contents)).toEqual([["Total", "1", "0", "0", "0", "1"], ["Total", "1", "0", "0", "0", "1"]]);
+    expect(rows.map(contents)).toEqual([["Total", "1", "0", "0", "0", "0", "1"], ["Total", "1", "0", "0", "0", "0", "1"]]);
     expect(nodes(rows[0]!, A, "tcPr")[0]!.toString()).not.toContain("F3EEFA");
     expect(nodes(rows[1]!, A, "tcPr")[0]!.toString()).toContain("F3EEFA");
   });

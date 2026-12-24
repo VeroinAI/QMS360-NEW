@@ -99,6 +99,12 @@ export async function enqueueEmail(database: Database, input: EmailDeliveryInput
   const eventType = typeof context.eventType === "string" ? context.eventType : null;
   const ruleId = context.kind === "email_event_rule" && typeof context.ruleId === "string" ? context.ruleId : null;
   const entityId = typeof context.entityId === "string" ? context.entityId : null;
+  if (eventType === "lessons.lesson_form.approve" && input.ruleTemplate?.templateMode === "lesson_learned_visual" && entityId) {
+    context.lessonVisualEmail = {
+      lessonId: entityId,
+      actorId: typeof context.actorId === "string" ? context.actorId : null,
+    };
+  }
   const customValues = input.ruleTemplate && eventType
     ? await prepareCustomPlaceholderValues(database, input.organizationId, input.placeholderEvent ?? {
       eventType, entityId, actorId: typeof context.actorId === "string" ? context.actorId : null,
@@ -164,37 +170,83 @@ export async function processClaimedEmail(database: Database, row: typeof outbou
     : undefined;
   let result: EmailDeliveryResult;
   try {
-    // Persist each generated report before starting the next, so a failed report
-    // or SMTP retry reuses completed private snapshots and never sends a partial set.
+    // Persist each generated selection before starting the next, so SMTP retries
+    // reuse private snapshots and a failed multi-file selection is never partial.
     while (Array.isArray(row.context.emailReportRequests) && row.context.emailReportRequests.length) {
       const requests = row.context.emailReportRequests as EmailReportRequest[];
       const { generateEmailReport } = await import("./email-report-generator");
-      const attachment = await generateEmailReport(row.organizationId, requests[0]!);
+      const generated = await generateEmailReport(row.organizationId, requests[0]!);
+      const attachments = Array.isArray(generated) ? generated : [generated];
       const context = { ...row.context,
-        emailAttachments: [...(row.context.emailAttachments as EmailReportAttachment[] ?? []), attachment],
+        emailAttachments: [...(row.context.emailAttachments as EmailReportAttachment[] ?? []), ...attachments],
         emailReportRequests: requests.slice(1),
       };
       try {
         await database.update(outboundEmails).set({ context, updatedAt: new Date() })
           .where(and(eq(outboundEmails.id, row.id), eq(outboundEmails.organizationId, row.organizationId)));
       } catch (error) {
-        await removeEmailPdfAttachment(row.organizationId, attachment.objectPath);
+        await Promise.allSettled(attachments.map(attachment => removeEmailPdfAttachment(row.organizationId, attachment.objectPath)));
         throw error;
       }
       row.context = context;
     }
     if (row.context.emailReportRequest && !row.context.emailAttachments) {
       const { generateEmailReport } = await import("./email-report-generator");
-      const attachment = await generateEmailReport(row.organizationId, row.context.emailReportRequest as EmailReportRequest);
-      const context = { ...row.context, emailAttachments: [attachment] };
+      const generated = await generateEmailReport(row.organizationId, row.context.emailReportRequest as EmailReportRequest);
+      const attachments = Array.isArray(generated) ? generated : [generated];
+      const context = { ...row.context, emailAttachments: attachments };
       try {
         await database.update(outboundEmails).set({ context, updatedAt: new Date() })
           .where(and(eq(outboundEmails.id, row.id), eq(outboundEmails.organizationId, row.organizationId)));
       } catch (error) {
-        await removeEmailPdfAttachment(row.organizationId, attachment.objectPath);
+        await Promise.allSettled(attachments.map(attachment => removeEmailPdfAttachment(row.organizationId, attachment.objectPath)));
         throw error;
       }
       row.context = context;
+    }
+    if (row.context.lessonVisualEmail && !row.context.lessonVisualEmailPrepared) {
+      const visualReq = row.context.lessonVisualEmail as { lessonId?: string; actorId?: string | null };
+      if (typeof visualReq.lessonId === "string") {
+        const { prepareLessonLearnedVisualEmail } = await import("./lesson-learned-email");
+        const prepared = await prepareLessonLearnedVisualEmail(
+          database,
+          row.organizationId,
+          visualReq.lessonId,
+          visualReq.actorId ?? null,
+        );
+        if (prepared) {
+          const existingAttachments = (row.context.emailAttachments as EmailReportAttachment[] | undefined) ?? [];
+          const mergedAttachments = [...prepared.inlineAttachments, ...existingAttachments];
+          const context = {
+            ...row.context,
+            emailAttachments: mergedAttachments,
+            lessonVisualEmailPrepared: true,
+            lessonVisualEmailFallbacks: prepared.fallbacks,
+          };
+          try {
+            await database.update(outboundEmails).set({
+              subject: prepared.subject,
+              bodyHtml: prepared.html,
+              bodyText: prepared.text,
+              context,
+              updatedAt: new Date(),
+            }).where(and(eq(outboundEmails.id, row.id), eq(outboundEmails.organizationId, row.organizationId)));
+          } catch (error) {
+            await Promise.allSettled(prepared.inlineAttachments.map((att) => removeEmailPdfAttachment(row.organizationId, att.objectPath)));
+            throw error;
+          }
+          row.subject = prepared.subject;
+          row.bodyHtml = prepared.html;
+          row.bodyText = prepared.text;
+          row.context = context;
+        } else {
+          // Render failed due to missing required record field: fall back to the rule's plain email + PDF.
+          const context = { ...row.context, lessonVisualEmailPrepared: true, lessonVisualEmailFallbackToPlain: true };
+          await database.update(outboundEmails).set({ context, updatedAt: new Date() })
+            .where(and(eq(outboundEmails.id, row.id), eq(outboundEmails.organizationId, row.organizationId)));
+          row.context = context;
+        }
+      }
     }
     result = await deliverEmail(database, {
     organizationId: row.organizationId,
@@ -214,7 +266,7 @@ export async function processClaimedEmail(database: Database, row: typeof outbou
   } catch (error) {
     // Never send an incomplete email when its selected report cannot be built.
     result = { attempted: true, sent: 0, failed: 1, failedRecipients: queuedToRecipients(row),
-      error: `Report attachment / email preparation failed: ${error instanceof Error ? error.message : String(error)}` };
+      error: `Selected attachment / email preparation failed: ${error instanceof Error ? error.message : String(error)}` };
   }
   const attemptCount = row.attemptCount + 1;
   const succeeded = result.attempted && result.failed === 0;

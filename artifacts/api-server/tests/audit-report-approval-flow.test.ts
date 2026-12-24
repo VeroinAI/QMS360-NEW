@@ -5,7 +5,7 @@ import {writeFile} from "node:fs/promises";
 import {eq} from "drizzle-orm";
 import {db,organizations,projects,platformRoles,users,audits,auditPlans,auditSchedules,
   auditWorkspaceRoles,auditPermissions,auditWorkspaceRolePermissions,auditUserWorkspaceRoles,auditAuditLogEntries,
-  auditNotifications,organizationSettings,auditFindings,correctiveActionReports} from "@workspace/db";
+  auditNotifications,organizationSettings,auditFindings,correctiveActionReports,auditDelegations} from "@workspace/db";
 import app from "../src/app";
 import {issueToken} from "../src/lib/auth";
 import {strFromU8,unzipSync} from "fflate";
@@ -15,7 +15,10 @@ const tokens:string[]=[],personIds:string[]=[];
 async function call(method:string,path:string,who=0,data?:unknown){
   const response=await fetch(`${base}/api/audit${path}`,{method,headers:{authorization:`Bearer ${tokens[who]}`,"content-type":"application/json"},
     body:data===undefined?undefined:JSON.stringify(data)});
-  return {status:response.status,body:await response.json()};
+  if (response.status >= 500 && !response.headers.get("content-type")?.includes("application/json")) {
+    throw new Error(`${method} ${path}: ${response.status} ${await response.text()}`);
+  }
+  return {status:response.status,body:response.status === 204 ? null : await response.json()};
 }
 beforeAll(async()=>{
   await new Promise<void>(resolve=>{server=app.listen(0,"127.0.0.1",resolve);});
@@ -60,13 +63,65 @@ afterAll(async()=>{
     return;
   }
   if(!orgId)return;
-  for(const table of [auditNotifications,auditAuditLogEntries,correctiveActionReports,auditFindings,audits,auditPlans,auditSchedules,auditUserWorkspaceRoles,
+  for(const table of [auditNotifications,auditAuditLogEntries,auditDelegations,correctiveActionReports,auditFindings,audits,auditPlans,auditSchedules,auditUserWorkspaceRoles,
     auditWorkspaceRolePermissions,auditWorkspaceRoles,auditPermissions,users,platformRoles,projects,organizationSettings]){
     await db.delete(table).where(eq(table.organizationId,orgId));
   }
   await db.delete(organizations).where(eq(organizations.id,orgId));
 });
 describe("Audit Report approval API",()=>{
+  it("delegates a selected current approval to a project-scoped reviewer without changing the actor or the next stage", async () => {
+    const [source] = await db.select().from(audits).where(eq(audits.id, browserAuditId));
+    const [record] = await db.insert(audits).values({
+      organizationId: orgId, projectId, auditPlanId: source!.auditPlanId, referenceNumber: `Delegation-${suffix}`,
+      workflowState: "planned",
+      status: JSON.stringify({ title: "Delegation approval fixture", reportNumber: `DELEGATION-${suffix}`,
+        reportDetails: { values: { overallConclusion: "Verified" }, rows: {} } }),
+    }).returning();
+    const id = record!.id, key = `audit:${id}`;
+    expect((await call("POST", `/audits/${id}/complete`)).status).toBe(200);
+    // The delegate has the module grant but wasn't included in this saved approval cycle.
+    const [permission] = await db.select().from(auditPermissions).where(eq(auditPermissions.organizationId, orgId)).then(rows => rows.filter(row => row.key === "audit.audits.approve_reject"));
+    const [role] = await db.insert(auditWorkspaceRoles).values({ organizationId: orgId, name: "Temporary delegate eligibility", roleAuthorizationLevel: 1 }).returning();
+    await db.insert(auditWorkspaceRolePermissions).values({ organizationId: orgId, workspaceRoleId: role!.id, permissionId: permission!.id, grant: "full" });
+    await db.insert(auditUserWorkspaceRoles).values({ organizationId: orgId, workspaceRoleId: role!.id, userId: personIds[4]!, projectIds: [projectId] });
+    try {
+      const options = await call("GET", "/admin/delegation-options");
+      expect(options.status).toBe(200);
+      expect(options.body.projects).toContainEqual({ id: projectId, name: "Approval project" });
+      const params = new URLSearchParams({ projectId, delegatorId: personIds[1]!, delegateId: personIds[4]! });
+      const tasks = await call("GET", `/admin/delegation-pending-tasks?${params}`);
+      expect(tasks.status).toBe(200);
+      expect(tasks.body).toContainEqual(expect.objectContaining({ key }));
+      const today = new Date().toISOString().slice(0, 10);
+      const tomorrow = new Date(Date.now() + 864e5).toISOString().slice(0, 10);
+      const request = { projectId, delegatorId: personIds[1], delegateId: personIds[4], taskKeys: [key], startDate: today, endDate: tomorrow };
+      expect((await call("POST", `/audits/${id}/review`, 4, { decision: "approve" })).status).toBe(403);
+      expect((await call("POST", "/admin/delegations", 0, { ...request, delegateId: personIds[3] })).status).toBe(409);
+      const future = await call("POST", "/admin/delegations", 0, { ...request, startDate: tomorrow });
+      expect(future.status).toBe(201);
+      expect(future.body.status).toBe("pending");
+      expect((await call("GET", "/my-actions", 4)).body.items).not.toContainEqual(expect.objectContaining({ id }));
+      const delegation = await call("POST", "/admin/delegations", 0, request);
+      expect(delegation.status).toBe(201);
+      expect((await call("GET", "/my-actions", 4)).body.items).toContainEqual(expect.objectContaining({ id, action: expect.stringContaining("(delegated)") }));
+      expect((await call("GET", `/audits/${id}`, 4)).body.reportApproval.canReview).toBe(true);
+      expect((await call("DELETE", `/admin/delegations/${delegation.body.id}`)).status).toBe(204);
+      expect((await call("POST", `/audits/${id}/review`, 4, { decision: "approve" })).status).toBe(403);
+      expect((await call("POST", "/admin/delegations", 0, request)).status).toBe(201);
+      expect((await call("POST", `/audits/${id}/review`, 4, { decision: "approve" })).status).toBe(200);
+      const reviewed = (await call("GET", `/audits/${id}`, 4)).body.reportApproval;
+      expect(reviewed.pendingLevel).toBe(2);
+      expect(reviewed.history).toContainEqual(expect.objectContaining({ userName: "Schedule reviewer" }));
+      expect((await call("GET", "/my-actions", 4)).body.items).not.toContainEqual(expect.objectContaining({ id }));
+      const auditLog = await db.select().from(auditAuditLogEntries).where(eq(auditAuditLogEntries.entityId, id));
+      expect(auditLog).toContainEqual(expect.objectContaining({ actorId: personIds[4], after: expect.objectContaining({ _delegatedForId: personIds[1] }) }));
+    } finally {
+      await db.delete(auditUserWorkspaceRoles).where(eq(auditUserWorkspaceRoles.workspaceRoleId, role!.id));
+      await db.delete(auditWorkspaceRolePermissions).where(eq(auditWorkspaceRolePermissions.workspaceRoleId, role!.id));
+      await db.delete(auditWorkspaceRoles).where(eq(auditWorkspaceRoles.id, role!.id));
+    }
+  }, 20000);
   it("requires an explicit approval module on role saves",async()=>{
     const result=await call("POST","/admin/roles",0,{id:randomUUID(),name:"Missing module",description:"",active:true,
       roleAuthorizationLevel:1,permissions:[{key:"approve_reject",name:"Approve"}]});

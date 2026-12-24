@@ -20,14 +20,21 @@ export interface AuditPlan {
   /** @minItems 1 */
   teamMemberIds: string[];
   auditeeId: string;
-  /** Active Audit workspace roles selected as Auditees */
+  /** Historical Audit Plan auditee roles */
   auditeeRoleIds?: string[];
+  /** Named Auditees selected for the linked project or department */
+  auditeeUserIds?: string[];
   /** Active Audit workspace roles selected for Audit Plan Circulation */
   circulationRoleIds?: string[];
   qaqcScope: string;
   /** @minItems 1 */
   auditTypes: string[];
   auditLanguage: string;
+  /**
+     * Audit objective; mandatory on every new save. Empty only on historical plans.
+     * @maxLength 4000
+     */
+  auditObjective?: string;
   auditMethods?: AuditPlanAuditMethodsItem[];
   /** Dedicated criteria selections, independent of legacy criteria and Audit Type */
   auditCriteria?: AuditPlanAuditCriteriaItem[];

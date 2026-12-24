@@ -1,6 +1,6 @@
-import { boolean, date, integer, jsonb, pgSchema, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, date, index, integer, jsonb, pgSchema, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
-import { organizations, projects, users } from "./shared";
+import { masterDataValues, organizations, projects, users } from "./shared";
 import { createAppAdministration } from "./app-common";
 
 export const app3AuditSchema = pgSchema("app3_audit");
@@ -74,6 +74,26 @@ export const audits = app3AuditSchema.table("audits", {
   workflowState: text("workflow_state").notNull().default("scheduled"),
   ...auditColumns,
 }, (table) => [uniqueIndex("audit_reference_active_idx").on(table.organizationId, table.referenceNumber).where(sql`${table.deletedAt} IS NULL`)]);
+
+export const auditDirectorAssignments = app3AuditSchema.table("audit_director_assignments", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  organizationId: uuid("organization_id").notNull().references(() => organizations.id),
+  projectId: uuid("project_id").references(() => projects.id),
+  departmentId: uuid("department_id").references(() => masterDataValues.id),
+  userId: uuid("user_id").notNull().references(() => users.id),
+  effectiveFrom: date("effective_from", { mode: "string" }).notNull(),
+  effectiveTo: date("effective_to", { mode: "string" }),
+  cancelledAt: date("cancelled_at", { mode: "string" }),
+  createdById: uuid("created_by_id").references(() => users.id),
+  endedById: uuid("ended_by_id").references(() => users.id),
+  ...auditColumns,
+}, (table) => [
+  check("audit_director_assignments_scope_xor_check", sql`(${table.projectId} IS NOT NULL) <> (${table.departmentId} IS NOT NULL)`),
+  check("audit_director_assignments_date_order_check", sql`${table.effectiveTo} IS NULL OR ${table.effectiveTo} >= ${table.effectiveFrom}`),
+  index("audit_director_assignments_org_project_dates_idx").on(table.organizationId, table.projectId, table.effectiveFrom),
+  index("audit_director_assignments_org_department_dates_idx").on(table.organizationId, table.departmentId, table.effectiveFrom),
+  index("audit_director_assignments_user_idx").on(table.organizationId, table.userId),
+]);
 
 export const auditFindings = app3AuditSchema.table("audit_findings", {
   id: uuid("id").defaultRandom().primaryKey(),

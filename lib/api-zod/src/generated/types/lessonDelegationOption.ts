@@ -9,4 +9,6 @@
 export interface LessonDelegationOption {
   id: string;
   name: string;
+  /** @nullable */
+  email?: string | null;
 }

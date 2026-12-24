@@ -376,7 +376,8 @@ export const LoginResponse = zod.object({
   "fullName": zod.string(),
   "platformRole": zod.string(),
   "organizationName": zod.string(),
-  "workspaceRoles": zod.array(zod.string())
+  "workspaceRoles": zod.array(zod.string()),
+  "hasSignature": zod.boolean().optional()
 })
 })
 
@@ -408,7 +409,8 @@ export const RegisterResponse = zod.object({
   "fullName": zod.string(),
   "platformRole": zod.string(),
   "organizationName": zod.string(),
-  "workspaceRoles": zod.array(zod.string())
+  "workspaceRoles": zod.array(zod.string()),
+  "hasSignature": zod.boolean().optional()
 })
 })
 
@@ -456,7 +458,8 @@ export const DronaSignInResponse = zod.object({
   "fullName": zod.string(),
   "platformRole": zod.string(),
   "organizationName": zod.string(),
-  "workspaceRoles": zod.array(zod.string())
+  "workspaceRoles": zod.array(zod.string()),
+  "hasSignature": zod.boolean().optional()
 })
 })
 
@@ -484,7 +487,8 @@ export const ContainerSsoResponse = zod.object({
   "fullName": zod.string(),
   "platformRole": zod.string(),
   "organizationName": zod.string(),
-  "workspaceRoles": zod.array(zod.string())
+  "workspaceRoles": zod.array(zod.string()),
+  "hasSignature": zod.boolean().optional()
 })
 })
 
@@ -499,7 +503,8 @@ export const GetCurrentUserResponse = zod.object({
   "fullName": zod.string(),
   "platformRole": zod.string(),
   "organizationName": zod.string(),
-  "workspaceRoles": zod.array(zod.string())
+  "workspaceRoles": zod.array(zod.string()),
+  "hasSignature": zod.boolean().optional()
 })
 
 
@@ -522,7 +527,8 @@ export const ChangePasswordResponse = zod.object({
   "fullName": zod.string(),
   "platformRole": zod.string(),
   "organizationName": zod.string(),
-  "workspaceRoles": zod.array(zod.string())
+  "workspaceRoles": zod.array(zod.string()),
+  "hasSignature": zod.boolean().optional()
 })
 
 
@@ -1738,11 +1744,14 @@ export const getPlatformAuditMemoDefaultsResponseFromMax = 500;
 
 export const getPlatformAuditMemoDefaultsResponseToMax = 500;
 
+export const getPlatformAuditMemoDefaultsResponseMemoMax = 10000;
+
 
 
 export const GetPlatformAuditMemoDefaultsResponse = zod.object({
   "from": zod.string().max(getPlatformAuditMemoDefaultsResponseFromMax).describe('Default free-text From heading, not an email address'),
-  "to": zod.string().max(getPlatformAuditMemoDefaultsResponseToMax).describe('Default free-text To heading, not email recipients')
+  "to": zod.string().max(getPlatformAuditMemoDefaultsResponseToMax).describe('Default free-text To heading, not email recipients'),
+  "memo": zod.string().max(getPlatformAuditMemoDefaultsResponseMemoMax).optional().describe('Default multi-line memo text; omit on update to keep the saved value')
 })
 
 
@@ -1753,22 +1762,28 @@ export const updatePlatformAuditMemoDefaultsBodyFromMax = 500;
 
 export const updatePlatformAuditMemoDefaultsBodyToMax = 500;
 
+export const updatePlatformAuditMemoDefaultsBodyMemoMax = 10000;
+
 
 
 export const UpdatePlatformAuditMemoDefaultsBody = zod.object({
   "from": zod.string().max(updatePlatformAuditMemoDefaultsBodyFromMax).describe('Default free-text From heading, not an email address'),
-  "to": zod.string().max(updatePlatformAuditMemoDefaultsBodyToMax).describe('Default free-text To heading, not email recipients')
+  "to": zod.string().max(updatePlatformAuditMemoDefaultsBodyToMax).describe('Default free-text To heading, not email recipients'),
+  "memo": zod.string().max(updatePlatformAuditMemoDefaultsBodyMemoMax).optional().describe('Default multi-line memo text; omit on update to keep the saved value')
 })
 
 export const updatePlatformAuditMemoDefaultsResponseFromMax = 500;
 
 export const updatePlatformAuditMemoDefaultsResponseToMax = 500;
 
+export const updatePlatformAuditMemoDefaultsResponseMemoMax = 10000;
+
 
 
 export const UpdatePlatformAuditMemoDefaultsResponse = zod.object({
   "from": zod.string().max(updatePlatformAuditMemoDefaultsResponseFromMax).describe('Default free-text From heading, not an email address'),
-  "to": zod.string().max(updatePlatformAuditMemoDefaultsResponseToMax).describe('Default free-text To heading, not email recipients')
+  "to": zod.string().max(updatePlatformAuditMemoDefaultsResponseToMax).describe('Default free-text To heading, not email recipients'),
+  "memo": zod.string().max(updatePlatformAuditMemoDefaultsResponseMemoMax).optional().describe('Default multi-line memo text; omit on update to keep the saved value')
 })
 
 
@@ -1789,6 +1804,51 @@ export const UpdatePlatformDateFormatBody = zod.object({
 
 export const UpdatePlatformDateFormatResponse = zod.object({
   "dateFormat": zod.enum(['DD/MM/YYYY', 'MM/DD/YYYY', 'YYYY-MM-DD', 'DD-MM-YYYY', 'MM-DD-YYYY'])
+})
+
+
+/**
+ * @summary Get organization self-service user signature upload and missing-signature policy
+ */
+export const GetPlatformSignaturePolicyResponse = zod.object({
+  "enabled": zod.boolean(),
+  "missingPolicy": zod.enum(['warning', 'error'])
+})
+
+
+/**
+ * @summary Update organization self-service user signature upload and missing-signature policy (administrator only)
+ */
+export const UpdatePlatformSignaturePolicyBody = zod.object({
+  "enabled": zod.boolean(),
+  "missingPolicy": zod.enum(['warning', 'error'])
+})
+
+export const UpdatePlatformSignaturePolicyResponse = zod.object({
+  "enabled": zod.boolean(),
+  "missingPolicy": zod.enum(['warning', 'error'])
+})
+
+
+/**
+ * @summary Stream the current signed-in user's signature image
+ */
+export const GetMySignatureResponse = zod.unknown()
+
+
+/**
+ * @summary Upload or replace the current signed-in user's signature image
+ */
+
+
+
+export const UpdateMySignatureBody = zod.object({
+  "signatureDataUrl": zod.string().min(1)
+})
+
+export const UpdateMySignatureResponse = zod.object({
+  "hasSignature": zod.boolean(),
+  "signatureUrl": zod.string().nullable()
 })
 
 
@@ -1888,6 +1948,9 @@ export const UpdateOrganizationSettingsResponse = zod.object({
 export const listMasterDataResponseItemsItemValuesItemMetadataOneAssignedRolesMax = 200;
 
 
+export const listMasterDataResponseItemsItemValuesItemMetadataOneAuditTypeValuesMax = 200;
+
+
 
 export const ListMasterDataResponse = zod.object({
   "items": zod.array(zod.object({
@@ -1910,7 +1973,8 @@ export const ListMasterDataResponse = zod.object({
   "assignedRoles": zod.array(zod.object({
   "application": zod.enum(['qaqc', 'lessons', 'audit']),
   "roleId": zod.string().min(1)
-})).max(listMasterDataResponseItemsItemValuesItemMetadataOneAssignedRolesMax).optional().describe('Informational role assignments only; do not restrict visibility or grant permissions.')
+})).max(listMasterDataResponseItemsItemValuesItemMetadataOneAssignedRolesMax).optional().describe('Informational role assignments only; do not restrict visibility or grant permissions.'),
+  "auditTypeValues": zod.array(zod.string().min(1)).max(listMasterDataResponseItemsItemValuesItemMetadataOneAuditTypeValuesMax).optional().describe('Audit Type Master values associated with this master-data value.')
 }).and(zod.record(zod.string(), zod.unknown()))
 }))
 })),
@@ -1942,6 +2006,9 @@ export const GetMasterDataLovParams = zod.object({
 export const getMasterDataLovResponseValuesItemMetadataOneAssignedRolesMax = 200;
 
 
+export const getMasterDataLovResponseValuesItemMetadataOneAuditTypeValuesMax = 200;
+
+
 
 export const GetMasterDataLovResponse = zod.object({
   "code": zod.string(),
@@ -1954,7 +2021,8 @@ export const GetMasterDataLovResponse = zod.object({
   "assignedRoles": zod.array(zod.object({
   "application": zod.enum(['qaqc', 'lessons', 'audit']),
   "roleId": zod.string().min(1)
-})).max(getMasterDataLovResponseValuesItemMetadataOneAssignedRolesMax).optional().describe('Informational role assignments only; do not restrict visibility or grant permissions.')
+})).max(getMasterDataLovResponseValuesItemMetadataOneAssignedRolesMax).optional().describe('Informational role assignments only; do not restrict visibility or grant permissions.'),
+  "auditTypeValues": zod.array(zod.string().min(1)).max(getMasterDataLovResponseValuesItemMetadataOneAuditTypeValuesMax).optional().describe('Audit Type Master values associated with this master-data value.')
 }).and(zod.record(zod.string(), zod.unknown()))
 }))
 })
@@ -1980,6 +2048,9 @@ export const CreateMasterDataGroupBody = zod.object({
 export const createMasterDataGroupResponseValuesItemMetadataOneAssignedRolesMax = 200;
 
 
+export const createMasterDataGroupResponseValuesItemMetadataOneAuditTypeValuesMax = 200;
+
+
 
 export const CreateMasterDataGroupResponse = zod.object({
   "id": zod.string(),
@@ -2001,7 +2072,8 @@ export const CreateMasterDataGroupResponse = zod.object({
   "assignedRoles": zod.array(zod.object({
   "application": zod.enum(['qaqc', 'lessons', 'audit']),
   "roleId": zod.string().min(1)
-})).max(createMasterDataGroupResponseValuesItemMetadataOneAssignedRolesMax).optional().describe('Informational role assignments only; do not restrict visibility or grant permissions.')
+})).max(createMasterDataGroupResponseValuesItemMetadataOneAssignedRolesMax).optional().describe('Informational role assignments only; do not restrict visibility or grant permissions.'),
+  "auditTypeValues": zod.array(zod.string().min(1)).max(createMasterDataGroupResponseValuesItemMetadataOneAuditTypeValuesMax).optional().describe('Audit Type Master values associated with this master-data value.')
 }).and(zod.record(zod.string(), zod.unknown()))
 }))
 })
@@ -2028,6 +2100,9 @@ export const UpdateMasterDataGroupBody = zod.object({
 export const updateMasterDataGroupResponseValuesItemMetadataOneAssignedRolesMax = 200;
 
 
+export const updateMasterDataGroupResponseValuesItemMetadataOneAuditTypeValuesMax = 200;
+
+
 
 export const UpdateMasterDataGroupResponse = zod.object({
   "id": zod.string(),
@@ -2049,7 +2124,8 @@ export const UpdateMasterDataGroupResponse = zod.object({
   "assignedRoles": zod.array(zod.object({
   "application": zod.enum(['qaqc', 'lessons', 'audit']),
   "roleId": zod.string().min(1)
-})).max(updateMasterDataGroupResponseValuesItemMetadataOneAssignedRolesMax).optional().describe('Informational role assignments only; do not restrict visibility or grant permissions.')
+})).max(updateMasterDataGroupResponseValuesItemMetadataOneAssignedRolesMax).optional().describe('Informational role assignments only; do not restrict visibility or grant permissions.'),
+  "auditTypeValues": zod.array(zod.string().min(1)).max(updateMasterDataGroupResponseValuesItemMetadataOneAuditTypeValuesMax).optional().describe('Audit Type Master values associated with this master-data value.')
 }).and(zod.record(zod.string(), zod.unknown()))
 }))
 })
@@ -2077,6 +2153,9 @@ export const createMasterDataValueBodySortOrderDefault = 0;
 export const createMasterDataValueBodyMetadataOneAssignedRolesMax = 200;
 
 
+export const createMasterDataValueBodyMetadataOneAuditTypeValuesMax = 200;
+
+
 
 export const CreateMasterDataValueBody = zod.object({
   "value": zod.string().min(1),
@@ -2087,12 +2166,16 @@ export const CreateMasterDataValueBody = zod.object({
   "assignedRoles": zod.array(zod.object({
   "application": zod.enum(['qaqc', 'lessons', 'audit']),
   "roleId": zod.string().min(1)
-})).max(createMasterDataValueBodyMetadataOneAssignedRolesMax).optional().describe('Informational role assignments only; do not restrict visibility or grant permissions.')
+})).max(createMasterDataValueBodyMetadataOneAssignedRolesMax).optional().describe('Informational role assignments only; do not restrict visibility or grant permissions.'),
+  "auditTypeValues": zod.array(zod.string().min(1)).max(createMasterDataValueBodyMetadataOneAuditTypeValuesMax).optional().describe('Audit Type Master values associated with this master-data value.')
 }).and(zod.record(zod.string(), zod.unknown())).optional()
 })
 
 
 export const createMasterDataValueResponseMetadataOneAssignedRolesMax = 200;
+
+
+export const createMasterDataValueResponseMetadataOneAuditTypeValuesMax = 200;
 
 
 
@@ -2108,7 +2191,8 @@ export const CreateMasterDataValueResponse = zod.object({
   "assignedRoles": zod.array(zod.object({
   "application": zod.enum(['qaqc', 'lessons', 'audit']),
   "roleId": zod.string().min(1)
-})).max(createMasterDataValueResponseMetadataOneAssignedRolesMax).optional().describe('Informational role assignments only; do not restrict visibility or grant permissions.')
+})).max(createMasterDataValueResponseMetadataOneAssignedRolesMax).optional().describe('Informational role assignments only; do not restrict visibility or grant permissions.'),
+  "auditTypeValues": zod.array(zod.string().min(1)).max(createMasterDataValueResponseMetadataOneAuditTypeValuesMax).optional().describe('Audit Type Master values associated with this master-data value.')
 }).and(zod.record(zod.string(), zod.unknown()))
 })
 
@@ -2125,6 +2209,9 @@ export const UpdateMasterDataValueParams = zod.object({
 export const updateMasterDataValueBodyMetadataOneAssignedRolesMax = 200;
 
 
+export const updateMasterDataValueBodyMetadataOneAuditTypeValuesMax = 200;
+
+
 
 export const UpdateMasterDataValueBody = zod.object({
   "value": zod.string().min(1).optional(),
@@ -2136,12 +2223,16 @@ export const UpdateMasterDataValueBody = zod.object({
   "assignedRoles": zod.array(zod.object({
   "application": zod.enum(['qaqc', 'lessons', 'audit']),
   "roleId": zod.string().min(1)
-})).max(updateMasterDataValueBodyMetadataOneAssignedRolesMax).optional().describe('Informational role assignments only; do not restrict visibility or grant permissions.')
+})).max(updateMasterDataValueBodyMetadataOneAssignedRolesMax).optional().describe('Informational role assignments only; do not restrict visibility or grant permissions.'),
+  "auditTypeValues": zod.array(zod.string().min(1)).max(updateMasterDataValueBodyMetadataOneAuditTypeValuesMax).optional().describe('Audit Type Master values associated with this master-data value.')
 }).and(zod.record(zod.string(), zod.unknown())).optional()
 })
 
 
 export const updateMasterDataValueResponseMetadataOneAssignedRolesMax = 200;
+
+
+export const updateMasterDataValueResponseMetadataOneAuditTypeValuesMax = 200;
 
 
 
@@ -2157,7 +2248,8 @@ export const UpdateMasterDataValueResponse = zod.object({
   "assignedRoles": zod.array(zod.object({
   "application": zod.enum(['qaqc', 'lessons', 'audit']),
   "roleId": zod.string().min(1)
-})).max(updateMasterDataValueResponseMetadataOneAssignedRolesMax).optional().describe('Informational role assignments only; do not restrict visibility or grant permissions.')
+})).max(updateMasterDataValueResponseMetadataOneAssignedRolesMax).optional().describe('Informational role assignments only; do not restrict visibility or grant permissions.'),
+  "auditTypeValues": zod.array(zod.string().min(1)).max(updateMasterDataValueResponseMetadataOneAuditTypeValuesMax).optional().describe('Audit Type Master values associated with this master-data value.')
 }).and(zod.record(zod.string(), zod.unknown()))
 })
 
@@ -5993,6 +6085,7 @@ export const ListQaqcAuditLogResponse = zod.object({
   "id": zod.string(),
   "actorId": zod.string(),
   "actorName": zod.string().nullish(),
+  "actorEmail": zod.string().nullish(),
   "delegatedForId": zod.string().nullish(),
   "action": zod.string(),
   "entityType": zod.string(),
@@ -6664,6 +6757,7 @@ export const ListLessonFormActivityResponse = zod.object({
   "id": zod.string(),
   "actorId": zod.string(),
   "actorName": zod.string().nullish(),
+  "actorEmail": zod.string().nullish(),
   "delegatedForId": zod.string().nullish(),
   "action": zod.string(),
   "entityType": zod.string(),
@@ -7522,11 +7616,13 @@ export const CreateLessonsDelegationResponse = zod.object({
 export const GetLessonsDelegationOptionsResponse = zod.object({
   "projects": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })),
   "users": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 }))
 })
 
@@ -7794,6 +7890,7 @@ export const ListLessonsAuditLogResponse = zod.object({
   "id": zod.string(),
   "actorId": zod.string(),
   "actorName": zod.string().nullish(),
+  "actorEmail": zod.string().nullish(),
   "delegatedForId": zod.string().nullish(),
   "action": zod.string(),
   "entityType": zod.string(),
@@ -8054,6 +8151,11 @@ export const ListAuditSchedulesResponse = zod.object({
 })).max(listAuditSchedulesResponseTwoItemsItemActivityRoleAssignmentsMax).optional(),
   "title": zod.string(),
   "hasPlan": zod.boolean().optional().describe('Whether an active Audit Plan already exists for this schedule'),
+  "postApprovalAddition": zod.object({
+  "addedAt": zod.coerce.date(),
+  "addedBy": zod.string().nullable(),
+  "scheduleApprovedAt": zod.coerce.date().nullable()
+}).optional(),
   "feasibilityDecision": zod.union([zod.literal('cancelled'),zod.literal('reschedule'),zod.literal(null)]).nullish().describe('Latest infeasible audit decision'),
   "feasibilityFeedback": zod.string().nullish().describe('Mandatory remarks or feedback for the infeasible audit decision'),
   "feasibilityRecordedAt": zod.coerce.date().nullish(),
@@ -8220,13 +8322,29 @@ export const ListAuditProgrammesResponse = zod.object({
   "toDate": zod.coerce.date(),
   "teamLeadIds": zod.array(zod.string()),
   "teamLeadNames": zod.array(zod.string()).describe('Names of the currently selected Audit Team Leads'),
+  "teamLeadUsers": zod.array(zod.object({
+  "canSelect": zod.boolean().optional().describe('False for retained former meeting attendees shown for display only'),
+  "id": zod.string(),
+  "fullName": zod.string(),
+  "email": zod.string().nullish(),
+  "designation": zod.string().nullish()
+})).optional(),
   "workflowState": zod.enum(['Draft', 'Submitted', 'Approved', 'Sent Back', 'Deleted']),
   "childCount": zod.number(),
   "currentApprovalRole": zod.string().nullable(),
   "currentApproverNames": zod.array(zod.string()),
+  "currentApproverUsers": zod.array(zod.object({
+  "canSelect": zod.boolean().optional().describe('False for retained former meeting attendees shown for display only'),
+  "id": zod.string(),
+  "fullName": zod.string(),
+  "email": zod.string().nullish(),
+  "designation": zod.string().nullish()
+})).optional(),
   "approvalRoles": zod.array(zod.string()),
   "canReview": zod.boolean(),
   "canSubmit": zod.boolean(),
+  "canWithdraw": zod.boolean().optional(),
+  "submissionToken": zod.string().nullish(),
   "canManageTeamLeads": zod.boolean(),
   "ownerId": zod.string().nullish(),
   "submissionReference": zod.string().nullable(),
@@ -8259,13 +8377,29 @@ export const CreateAuditProgrammeResponse = zod.object({
   "toDate": zod.coerce.date(),
   "teamLeadIds": zod.array(zod.string()),
   "teamLeadNames": zod.array(zod.string()).describe('Names of the currently selected Audit Team Leads'),
+  "teamLeadUsers": zod.array(zod.object({
+  "canSelect": zod.boolean().optional().describe('False for retained former meeting attendees shown for display only'),
+  "id": zod.string(),
+  "fullName": zod.string(),
+  "email": zod.string().nullish(),
+  "designation": zod.string().nullish()
+})).optional(),
   "workflowState": zod.enum(['Draft', 'Submitted', 'Approved', 'Sent Back', 'Deleted']),
   "childCount": zod.number(),
   "currentApprovalRole": zod.string().nullable(),
   "currentApproverNames": zod.array(zod.string()),
+  "currentApproverUsers": zod.array(zod.object({
+  "canSelect": zod.boolean().optional().describe('False for retained former meeting attendees shown for display only'),
+  "id": zod.string(),
+  "fullName": zod.string(),
+  "email": zod.string().nullish(),
+  "designation": zod.string().nullish()
+})).optional(),
   "approvalRoles": zod.array(zod.string()),
   "canReview": zod.boolean(),
   "canSubmit": zod.boolean(),
+  "canWithdraw": zod.boolean().optional(),
+  "submissionToken": zod.string().nullish(),
   "canManageTeamLeads": zod.boolean(),
   "ownerId": zod.string().nullish(),
   "submissionReference": zod.string().nullable(),
@@ -8283,6 +8417,7 @@ export const ListAuditTeamLeadsResponseItem = zod.object({
   "canSelect": zod.boolean().optional().describe('False for retained former meeting attendees shown for display only'),
   "id": zod.string(),
   "fullName": zod.string(),
+  "email": zod.string().nullable(),
   "designation": zod.string().nullish()
 }).and(zod.object({
   "email": zod.string().nullable()
@@ -8297,6 +8432,7 @@ export const ListAuditProcessProductOwnersResponseItem = zod.object({
   "canSelect": zod.boolean().optional().describe('False for retained former meeting attendees shown for display only'),
   "id": zod.string(),
   "fullName": zod.string(),
+  "email": zod.string().nullish(),
   "designation": zod.string().nullish()
 })
 export const ListAuditProcessProductOwnersResponse = zod.array(ListAuditProcessProductOwnersResponseItem)
@@ -8316,13 +8452,29 @@ export const GetAuditProgrammeResponse = zod.object({
   "toDate": zod.coerce.date(),
   "teamLeadIds": zod.array(zod.string()),
   "teamLeadNames": zod.array(zod.string()).describe('Names of the currently selected Audit Team Leads'),
+  "teamLeadUsers": zod.array(zod.object({
+  "canSelect": zod.boolean().optional().describe('False for retained former meeting attendees shown for display only'),
+  "id": zod.string(),
+  "fullName": zod.string(),
+  "email": zod.string().nullish(),
+  "designation": zod.string().nullish()
+})).optional(),
   "workflowState": zod.enum(['Draft', 'Submitted', 'Approved', 'Sent Back', 'Deleted']),
   "childCount": zod.number(),
   "currentApprovalRole": zod.string().nullable(),
   "currentApproverNames": zod.array(zod.string()),
+  "currentApproverUsers": zod.array(zod.object({
+  "canSelect": zod.boolean().optional().describe('False for retained former meeting attendees shown for display only'),
+  "id": zod.string(),
+  "fullName": zod.string(),
+  "email": zod.string().nullish(),
+  "designation": zod.string().nullish()
+})).optional(),
   "approvalRoles": zod.array(zod.string()),
   "canReview": zod.boolean(),
   "canSubmit": zod.boolean(),
+  "canWithdraw": zod.boolean().optional(),
+  "submissionToken": zod.string().nullish(),
   "canManageTeamLeads": zod.boolean(),
   "ownerId": zod.string().nullish(),
   "submissionReference": zod.string().nullable(),
@@ -8364,13 +8516,29 @@ export const UpdateAuditProgrammeTeamLeadsResponse = zod.object({
   "toDate": zod.coerce.date(),
   "teamLeadIds": zod.array(zod.string()),
   "teamLeadNames": zod.array(zod.string()).describe('Names of the currently selected Audit Team Leads'),
+  "teamLeadUsers": zod.array(zod.object({
+  "canSelect": zod.boolean().optional().describe('False for retained former meeting attendees shown for display only'),
+  "id": zod.string(),
+  "fullName": zod.string(),
+  "email": zod.string().nullish(),
+  "designation": zod.string().nullish()
+})).optional(),
   "workflowState": zod.enum(['Draft', 'Submitted', 'Approved', 'Sent Back', 'Deleted']),
   "childCount": zod.number(),
   "currentApprovalRole": zod.string().nullable(),
   "currentApproverNames": zod.array(zod.string()),
+  "currentApproverUsers": zod.array(zod.object({
+  "canSelect": zod.boolean().optional().describe('False for retained former meeting attendees shown for display only'),
+  "id": zod.string(),
+  "fullName": zod.string(),
+  "email": zod.string().nullish(),
+  "designation": zod.string().nullish()
+})).optional(),
   "approvalRoles": zod.array(zod.string()),
   "canReview": zod.boolean(),
   "canSubmit": zod.boolean(),
+  "canWithdraw": zod.boolean().optional(),
+  "submissionToken": zod.string().nullish(),
   "canManageTeamLeads": zod.boolean(),
   "ownerId": zod.string().nullish(),
   "submissionReference": zod.string().nullable(),
@@ -8447,13 +8615,29 @@ export const SubmitAuditProgrammeResponse = zod.object({
   "toDate": zod.coerce.date(),
   "teamLeadIds": zod.array(zod.string()),
   "teamLeadNames": zod.array(zod.string()).describe('Names of the currently selected Audit Team Leads'),
+  "teamLeadUsers": zod.array(zod.object({
+  "canSelect": zod.boolean().optional().describe('False for retained former meeting attendees shown for display only'),
+  "id": zod.string(),
+  "fullName": zod.string(),
+  "email": zod.string().nullish(),
+  "designation": zod.string().nullish()
+})).optional(),
   "workflowState": zod.enum(['Draft', 'Submitted', 'Approved', 'Sent Back', 'Deleted']),
   "childCount": zod.number(),
   "currentApprovalRole": zod.string().nullable(),
   "currentApproverNames": zod.array(zod.string()),
+  "currentApproverUsers": zod.array(zod.object({
+  "canSelect": zod.boolean().optional().describe('False for retained former meeting attendees shown for display only'),
+  "id": zod.string(),
+  "fullName": zod.string(),
+  "email": zod.string().nullish(),
+  "designation": zod.string().nullish()
+})).optional(),
   "approvalRoles": zod.array(zod.string()),
   "canReview": zod.boolean(),
   "canSubmit": zod.boolean(),
+  "canWithdraw": zod.boolean().optional(),
+  "submissionToken": zod.string().nullish(),
   "canManageTeamLeads": zod.boolean(),
   "ownerId": zod.string().nullish(),
   "submissionReference": zod.string().nullable(),
@@ -8471,10 +8655,16 @@ export const ReviewAuditProgrammeParams = zod.object({
   "id": zod.coerce.string()
 })
 
+export const reviewAuditProgrammeBodyTwoSubmissionTokenMax = 100;
+
+
+
 export const ReviewAuditProgrammeBody = zod.object({
   "decision": zod.enum(['approve', 'send_back']),
   "comments": zod.string().nullish()
-})
+}).and(zod.object({
+  "submissionToken": zod.string().min(1).max(reviewAuditProgrammeBodyTwoSubmissionTokenMax).optional()
+}))
 
 export const ReviewAuditProgrammeResponse = zod.object({
   "id": zod.string(),
@@ -8483,13 +8673,84 @@ export const ReviewAuditProgrammeResponse = zod.object({
   "toDate": zod.coerce.date(),
   "teamLeadIds": zod.array(zod.string()),
   "teamLeadNames": zod.array(zod.string()).describe('Names of the currently selected Audit Team Leads'),
+  "teamLeadUsers": zod.array(zod.object({
+  "canSelect": zod.boolean().optional().describe('False for retained former meeting attendees shown for display only'),
+  "id": zod.string(),
+  "fullName": zod.string(),
+  "email": zod.string().nullish(),
+  "designation": zod.string().nullish()
+})).optional(),
   "workflowState": zod.enum(['Draft', 'Submitted', 'Approved', 'Sent Back', 'Deleted']),
   "childCount": zod.number(),
   "currentApprovalRole": zod.string().nullable(),
   "currentApproverNames": zod.array(zod.string()),
+  "currentApproverUsers": zod.array(zod.object({
+  "canSelect": zod.boolean().optional().describe('False for retained former meeting attendees shown for display only'),
+  "id": zod.string(),
+  "fullName": zod.string(),
+  "email": zod.string().nullish(),
+  "designation": zod.string().nullish()
+})).optional(),
   "approvalRoles": zod.array(zod.string()),
   "canReview": zod.boolean(),
   "canSubmit": zod.boolean(),
+  "canWithdraw": zod.boolean().optional(),
+  "submissionToken": zod.string().nullish(),
+  "canManageTeamLeads": zod.boolean(),
+  "ownerId": zod.string().nullish(),
+  "submissionReference": zod.string().nullable(),
+  "submissionFrom": zod.string().nullable(),
+  "submissionTo": zod.string().nullable(),
+  "submissionSubject": zod.string().nullable(),
+  "submissionMailBody": zod.string().nullable()
+})
+
+
+/**
+ * @summary Withdraw a pending Audit Schedule as its creator
+ */
+export const WithdrawAuditProgrammeParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const withdrawAuditProgrammeBodySubmissionTokenMax = 100;
+
+
+
+export const WithdrawAuditProgrammeBody = zod.object({
+  "submissionToken": zod.string().min(1).max(withdrawAuditProgrammeBodySubmissionTokenMax)
+})
+
+export const WithdrawAuditProgrammeResponse = zod.object({
+  "id": zod.string(),
+  "title": zod.string(),
+  "fromDate": zod.coerce.date(),
+  "toDate": zod.coerce.date(),
+  "teamLeadIds": zod.array(zod.string()),
+  "teamLeadNames": zod.array(zod.string()).describe('Names of the currently selected Audit Team Leads'),
+  "teamLeadUsers": zod.array(zod.object({
+  "canSelect": zod.boolean().optional().describe('False for retained former meeting attendees shown for display only'),
+  "id": zod.string(),
+  "fullName": zod.string(),
+  "email": zod.string().nullish(),
+  "designation": zod.string().nullish()
+})).optional(),
+  "workflowState": zod.enum(['Draft', 'Submitted', 'Approved', 'Sent Back', 'Deleted']),
+  "childCount": zod.number(),
+  "currentApprovalRole": zod.string().nullable(),
+  "currentApproverNames": zod.array(zod.string()),
+  "currentApproverUsers": zod.array(zod.object({
+  "canSelect": zod.boolean().optional().describe('False for retained former meeting attendees shown for display only'),
+  "id": zod.string(),
+  "fullName": zod.string(),
+  "email": zod.string().nullish(),
+  "designation": zod.string().nullish()
+})).optional(),
+  "approvalRoles": zod.array(zod.string()),
+  "canReview": zod.boolean(),
+  "canSubmit": zod.boolean(),
+  "canWithdraw": zod.boolean().optional(),
+  "submissionToken": zod.string().nullish(),
   "canManageTeamLeads": zod.boolean(),
   "ownerId": zod.string().nullish(),
   "submissionReference": zod.string().nullable(),
@@ -8532,6 +8793,11 @@ export const GetAuditScheduleResponse = zod.object({
 })).max(getAuditScheduleResponseActivityRoleAssignmentsMax).optional(),
   "title": zod.string(),
   "hasPlan": zod.boolean().optional().describe('Whether an active Audit Plan already exists for this schedule'),
+  "postApprovalAddition": zod.object({
+  "addedAt": zod.coerce.date(),
+  "addedBy": zod.string().nullable(),
+  "scheduleApprovedAt": zod.coerce.date().nullable()
+}).optional(),
   "feasibilityDecision": zod.union([zod.literal('cancelled'),zod.literal('reschedule'),zod.literal(null)]).nullish().describe('Latest infeasible audit decision'),
   "feasibilityFeedback": zod.string().nullish().describe('Mandatory remarks or feedback for the infeasible audit decision'),
   "feasibilityRecordedAt": zod.coerce.date().nullish(),
@@ -8724,6 +8990,11 @@ export const RecordAuditScheduleFeasibilityResponse = zod.object({
 })).max(recordAuditScheduleFeasibilityResponseActivityRoleAssignmentsMax).optional(),
   "title": zod.string(),
   "hasPlan": zod.boolean().optional().describe('Whether an active Audit Plan already exists for this schedule'),
+  "postApprovalAddition": zod.object({
+  "addedAt": zod.coerce.date(),
+  "addedBy": zod.string().nullable(),
+  "scheduleApprovedAt": zod.coerce.date().nullable()
+}).optional(),
   "feasibilityDecision": zod.union([zod.literal('cancelled'),zod.literal('reschedule'),zod.literal(null)]).nullish().describe('Latest infeasible audit decision'),
   "feasibilityFeedback": zod.string().nullish().describe('Mandatory remarks or feedback for the infeasible audit decision'),
   "feasibilityRecordedAt": zod.coerce.date().nullish(),
@@ -8793,6 +9064,11 @@ export const GetAuditPlanSourceScheduleResponse = zod.object({
 })).max(getAuditPlanSourceScheduleResponseActivityRoleAssignmentsMax).optional(),
   "title": zod.string(),
   "hasPlan": zod.boolean().optional().describe('Whether an active Audit Plan already exists for this schedule'),
+  "postApprovalAddition": zod.object({
+  "addedAt": zod.coerce.date(),
+  "addedBy": zod.string().nullable(),
+  "scheduleApprovedAt": zod.coerce.date().nullable()
+}).optional(),
   "feasibilityDecision": zod.union([zod.literal('cancelled'),zod.literal('reschedule'),zod.literal(null)]).nullish().describe('Latest infeasible audit decision'),
   "feasibilityFeedback": zod.string().nullish().describe('Mandatory remarks or feedback for the infeasible audit decision'),
   "feasibilityRecordedAt": zod.coerce.date().nullish(),
@@ -8863,6 +9139,8 @@ export const listAuditPlansResponseOneTotalMin = 0;
 
 
 
+export const listAuditPlansResponseTwoItemsItemAuditObjectiveMax = 4000;
+
 export const listAuditPlansResponseTwoItemsItemStartDateTimeRemarkMax = 4000;
 
 export const listAuditPlansResponseTwoItemsItemEndDateTimeRemarkMax = 4000;
@@ -8894,11 +9172,13 @@ export const ListAuditPlansResponse = zod.object({
   "leadAuditorId": zod.string(),
   "teamMemberIds": zod.array(zod.string()).min(1),
   "auditeeId": zod.string(),
-  "auditeeRoleIds": zod.array(zod.string()).optional().describe('Active Audit workspace roles selected as Auditees'),
+  "auditeeRoleIds": zod.array(zod.string()).optional().describe('Historical Audit Plan auditee roles'),
+  "auditeeUserIds": zod.array(zod.string()).optional().describe('Named Auditees selected for the linked project or department'),
   "circulationRoleIds": zod.array(zod.string()).optional().describe('Active Audit workspace roles selected for Audit Plan Circulation'),
   "qaqcScope": zod.string(),
   "auditTypes": zod.array(zod.string()).min(1),
   "auditLanguage": zod.string(),
+  "auditObjective": zod.string().max(listAuditPlansResponseTwoItemsItemAuditObjectiveMax).optional().describe('Audit objective; mandatory on every new save. Empty only on historical plans.'),
   "auditMethods": zod.array(zod.enum(['Interviews', 'Observation of activities', 'Sample-based review of records', 'Site / store walk-down', 'Supplier or third-party verification'])).optional(),
   "auditCriteria": zod.array(zod.enum(['ISO 9001:2015', 'ISO 45001:2018', 'ISO/IEC 17025:2017', 'Client specifications (e.g. PTS, SOW)', 'Project Quality Plan', 'Company procedures: [list]', 'Approved drawings and specifications'])).optional().describe('Dedicated criteria selections, independent of legacy criteria and Audit Type'),
   "qaqcReference": zod.string(),
@@ -8944,6 +9224,8 @@ export const ListAuditPlansResponse = zod.object({
  */
 
 
+export const createAuditPlanBodyAuditObjectiveMax = 4000;
+
 export const createAuditPlanBodyStartDateTimeRemarkMax = 4000;
 
 export const createAuditPlanBodyEndDateTimeRemarkMax = 4000;
@@ -8969,11 +9251,13 @@ export const CreateAuditPlanBody = zod.object({
   "leadAuditorId": zod.string(),
   "teamMemberIds": zod.array(zod.string()).min(1),
   "auditeeId": zod.string(),
-  "auditeeRoleIds": zod.array(zod.string()).optional().describe('Active Audit workspace roles selected as Auditees'),
+  "auditeeRoleIds": zod.array(zod.string()).optional().describe('Historical Audit Plan auditee roles'),
+  "auditeeUserIds": zod.array(zod.string()).optional().describe('Named Auditees selected for the linked project or department'),
   "circulationRoleIds": zod.array(zod.string()).optional().describe('Active Audit workspace roles selected for Audit Plan Circulation'),
   "qaqcScope": zod.string(),
   "auditTypes": zod.array(zod.string()).min(1),
   "auditLanguage": zod.string(),
+  "auditObjective": zod.string().max(createAuditPlanBodyAuditObjectiveMax).optional().describe('Audit objective; mandatory on every new save. Empty only on historical plans.'),
   "auditMethods": zod.array(zod.enum(['Interviews', 'Observation of activities', 'Sample-based review of records', 'Site / store walk-down', 'Supplier or third-party verification'])).optional(),
   "auditCriteria": zod.array(zod.enum(['ISO 9001:2015', 'ISO 45001:2018', 'ISO/IEC 17025:2017', 'Client specifications (e.g. PTS, SOW)', 'Project Quality Plan', 'Company procedures: [list]', 'Approved drawings and specifications'])).optional().describe('Dedicated criteria selections, independent of legacy criteria and Audit Type'),
   "qaqcReference": zod.string(),
@@ -9026,6 +9310,7 @@ export const GetAuditScheduleActivityOptionsResponse = zod.object({
   "canSelect": zod.boolean().optional().describe('False for retained former meeting attendees shown for display only'),
   "id": zod.string(),
   "fullName": zod.string(),
+  "email": zod.string().nullish(),
   "designation": zod.string().nullish()
 })),
   "roles": zod.array(zod.object({
@@ -9036,6 +9321,7 @@ export const GetAuditScheduleActivityOptionsResponse = zod.object({
   "canSelect": zod.boolean().optional().describe('False for retained former meeting attendees shown for display only'),
   "id": zod.string(),
   "fullName": zod.string(),
+  "email": zod.string().nullish(),
   "designation": zod.string().nullish()
 })).optional()
 })
@@ -9053,26 +9339,37 @@ export const GetAuditPlanOptionsResponse = zod.object({
   "canSelect": zod.boolean().optional().describe('False for retained former meeting attendees shown for display only'),
   "id": zod.string(),
   "fullName": zod.string(),
+  "email": zod.string().nullish(),
   "designation": zod.string().nullish()
 })),
   "historicalUsers": zod.array(zod.object({
   "canSelect": zod.boolean().optional().describe('False for retained former meeting attendees shown for display only'),
   "id": zod.string(),
   "fullName": zod.string(),
+  "email": zod.string().nullish(),
   "designation": zod.string().nullish()
 })).optional(),
   "leadUsers": zod.array(zod.object({
   "canSelect": zod.boolean().optional().describe('False for retained former meeting attendees shown for display only'),
   "id": zod.string(),
   "fullName": zod.string(),
+  "email": zod.string().nullish(),
   "designation": zod.string().nullish()
 })).optional(),
   "teamUsers": zod.array(zod.object({
   "canSelect": zod.boolean().optional().describe('False for retained former meeting attendees shown for display only'),
   "id": zod.string(),
   "fullName": zod.string(),
+  "email": zod.string().nullish(),
   "designation": zod.string().nullish()
-})).optional()
+})).optional(),
+  "auditeeUsers": zod.array(zod.object({
+  "canSelect": zod.boolean().optional().describe('False for retained former meeting attendees shown for display only'),
+  "id": zod.string(),
+  "fullName": zod.string(),
+  "email": zod.string().nullish(),
+  "designation": zod.string().nullish()
+})).optional().describe('Active Audit users scoped to the linked project or department')
 })
 
 
@@ -9110,6 +9407,8 @@ export const GetAuditPlanParams = zod.object({
 
 
 
+export const getAuditPlanResponseAuditObjectiveMax = 4000;
+
 export const getAuditPlanResponseStartDateTimeRemarkMax = 4000;
 
 export const getAuditPlanResponseEndDateTimeRemarkMax = 4000;
@@ -9136,11 +9435,13 @@ export const GetAuditPlanResponse = zod.object({
   "leadAuditorId": zod.string(),
   "teamMemberIds": zod.array(zod.string()).min(1),
   "auditeeId": zod.string(),
-  "auditeeRoleIds": zod.array(zod.string()).optional().describe('Active Audit workspace roles selected as Auditees'),
+  "auditeeRoleIds": zod.array(zod.string()).optional().describe('Historical Audit Plan auditee roles'),
+  "auditeeUserIds": zod.array(zod.string()).optional().describe('Named Auditees selected for the linked project or department'),
   "circulationRoleIds": zod.array(zod.string()).optional().describe('Active Audit workspace roles selected for Audit Plan Circulation'),
   "qaqcScope": zod.string(),
   "auditTypes": zod.array(zod.string()).min(1),
   "auditLanguage": zod.string(),
+  "auditObjective": zod.string().max(getAuditPlanResponseAuditObjectiveMax).optional().describe('Audit objective; mandatory on every new save. Empty only on historical plans.'),
   "auditMethods": zod.array(zod.enum(['Interviews', 'Observation of activities', 'Sample-based review of records', 'Site / store walk-down', 'Supplier or third-party verification'])).optional(),
   "auditCriteria": zod.array(zod.enum(['ISO 9001:2015', 'ISO 45001:2018', 'ISO/IEC 17025:2017', 'Client specifications (e.g. PTS, SOW)', 'Project Quality Plan', 'Company procedures: [list]', 'Approved drawings and specifications'])).optional().describe('Dedicated criteria selections, independent of legacy criteria and Audit Type'),
   "qaqcReference": zod.string(),
@@ -9189,6 +9490,8 @@ export const UpdateAuditPlanParams = zod.object({
 
 
 
+export const updateAuditPlanBodyAuditObjectiveMax = 4000;
+
 export const updateAuditPlanBodyStartDateTimeRemarkMax = 4000;
 
 export const updateAuditPlanBodyEndDateTimeRemarkMax = 4000;
@@ -9214,11 +9517,13 @@ export const UpdateAuditPlanBody = zod.object({
   "leadAuditorId": zod.string(),
   "teamMemberIds": zod.array(zod.string()).min(1),
   "auditeeId": zod.string(),
-  "auditeeRoleIds": zod.array(zod.string()).optional().describe('Active Audit workspace roles selected as Auditees'),
+  "auditeeRoleIds": zod.array(zod.string()).optional().describe('Historical Audit Plan auditee roles'),
+  "auditeeUserIds": zod.array(zod.string()).optional().describe('Named Auditees selected for the linked project or department'),
   "circulationRoleIds": zod.array(zod.string()).optional().describe('Active Audit workspace roles selected for Audit Plan Circulation'),
   "qaqcScope": zod.string(),
   "auditTypes": zod.array(zod.string()).min(1),
   "auditLanguage": zod.string(),
+  "auditObjective": zod.string().max(updateAuditPlanBodyAuditObjectiveMax).optional().describe('Audit objective; mandatory on every new save. Empty only on historical plans.'),
   "auditMethods": zod.array(zod.enum(['Interviews', 'Observation of activities', 'Sample-based review of records', 'Site / store walk-down', 'Supplier or third-party verification'])).optional(),
   "auditCriteria": zod.array(zod.enum(['ISO 9001:2015', 'ISO 45001:2018', 'ISO/IEC 17025:2017', 'Client specifications (e.g. PTS, SOW)', 'Project Quality Plan', 'Company procedures: [list]', 'Approved drawings and specifications'])).optional().describe('Dedicated criteria selections, independent of legacy criteria and Audit Type'),
   "qaqcReference": zod.string(),
@@ -9259,6 +9564,8 @@ export const UpdateAuditPlanBody = zod.object({
 
 
 
+export const updateAuditPlanResponseAuditObjectiveMax = 4000;
+
 export const updateAuditPlanResponseStartDateTimeRemarkMax = 4000;
 
 export const updateAuditPlanResponseEndDateTimeRemarkMax = 4000;
@@ -9285,11 +9592,13 @@ export const UpdateAuditPlanResponse = zod.object({
   "leadAuditorId": zod.string(),
   "teamMemberIds": zod.array(zod.string()).min(1),
   "auditeeId": zod.string(),
-  "auditeeRoleIds": zod.array(zod.string()).optional().describe('Active Audit workspace roles selected as Auditees'),
+  "auditeeRoleIds": zod.array(zod.string()).optional().describe('Historical Audit Plan auditee roles'),
+  "auditeeUserIds": zod.array(zod.string()).optional().describe('Named Auditees selected for the linked project or department'),
   "circulationRoleIds": zod.array(zod.string()).optional().describe('Active Audit workspace roles selected for Audit Plan Circulation'),
   "qaqcScope": zod.string(),
   "auditTypes": zod.array(zod.string()).min(1),
   "auditLanguage": zod.string(),
+  "auditObjective": zod.string().max(updateAuditPlanResponseAuditObjectiveMax).optional().describe('Audit objective; mandatory on every new save. Empty only on historical plans.'),
   "auditMethods": zod.array(zod.enum(['Interviews', 'Observation of activities', 'Sample-based review of records', 'Site / store walk-down', 'Supplier or third-party verification'])).optional(),
   "auditCriteria": zod.array(zod.enum(['ISO 9001:2015', 'ISO 45001:2018', 'ISO/IEC 17025:2017', 'Client specifications (e.g. PTS, SOW)', 'Project Quality Plan', 'Company procedures: [list]', 'Approved drawings and specifications'])).optional().describe('Dedicated criteria selections, independent of legacy criteria and Audit Type'),
   "qaqcReference": zod.string(),
@@ -9436,6 +9745,7 @@ export const SendAuditPlanForExecutionResponse = zod.object({
   "projectDepartment": zod.string().nullable(),
   "auditLeadId": zod.string().nullable(),
   "auditLeadName": zod.string().nullable(),
+  "auditLeadEmail": zod.string().nullish(),
   "findingCount": zod.number().min(sendAuditPlanForExecutionResponseExecutionSummaryFindingCountMin).multipleOf(sendAuditPlanForExecutionResponseExecutionSummaryFindingCountMultipleOf),
   "openFindingCount": zod.number().min(sendAuditPlanForExecutionResponseExecutionSummaryOpenFindingCountMin).multipleOf(sendAuditPlanForExecutionResponseExecutionSummaryOpenFindingCountMultipleOf)
 }).optional().describe('Scoped list projection derived from the linked Plan, Schedule and active finding\/CAR records; no additional module permissions required.'),
@@ -9454,14 +9764,17 @@ export const SendAuditPlanForExecutionResponse = zod.object({
   "riskLevel": zod.string().nullable(),
   "auditTeamLeadId": zod.string().nullable(),
   "auditTeamLeadName": zod.string().nullable(),
+  "auditTeamLeadEmail": zod.string().nullish(),
   "actionTakers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string().nullable()
+  "name": zod.string().nullable(),
+  "email": zod.string().nullish()
 }))
 })).optional().describe('Read-only finding display context for this authorized audit only; supplied on audit detail without granting access to another audit.'),
   "planId": zod.string(),
   "planNumber": zod.string().nullish().describe('Saved number of the linked Audit Plan; null when not assigned or the plan is unavailable'),
   "planAvailable": zod.boolean().optional().describe('Whether the linked non-deleted Audit Plan is available in this organization; supplied on audit detail'),
+  "planAuditeeUserIds": zod.array(zod.string()).optional().describe('Saved user IDs from the linked Audit Plan 5. Auditee field used to pre-fill Opening and Closing Meeting attendees before first save'),
   "projectName": zod.string().nullish().describe('Linked project name'),
   "reportNumber": zod.string().nullish().describe('Immutable server-generated Audit Report number issued on first successful report-details save'),
   "reportApproval": zod.object({
@@ -9469,12 +9782,14 @@ export const SendAuditPlanForExecutionResponse = zod.object({
   "pendingLevel": zod.number().nullable(),
   "pendingApprovers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })),
   "canReview": zod.boolean(),
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -9509,7 +9824,7 @@ export const SendAuditPlanForExecutionResponse = zod.object({
   "auditArea": zod.string().optional(),
   "question": zod.string(),
   "description": zod.string().nullish(),
-  "auditFinding": zod.enum(['Minor NC', 'Moderate NC', 'Major NC', 'OFI', 'Not applicable']).optional(),
+  "auditFinding": zod.enum(['Minor NC', 'Moderate NC', 'Major NC', 'OFI', 'Not applicable', 'Good Practices']).optional(),
   "riskLevel": zod.union([zod.literal('Low'),zod.literal('Medium'),zod.literal('High'),zod.literal(null)]).nullish(),
   "result": zod.string().optional().describe('Legacy values managed via \/platform\/master-data\/lov\/checklist_results'),
   "notes": zod.string().nullish(),
@@ -9578,7 +9893,12 @@ export const GetAuditPlanResendOptionsResponse = zod.object({
   "name": zod.string(),
   "alreadySelected": zod.boolean()
 })),
-  "subject": zod.string()
+  "subject": zod.string(),
+  "users": zod.array(zod.object({
+  "id": zod.string(),
+  "fullName": zod.string(),
+  "email": zod.string()
+}))
 })
 
 
@@ -9706,6 +10026,7 @@ export const ListAuditsResponse = zod.object({
   "projectDepartment": zod.string().nullable(),
   "auditLeadId": zod.string().nullable(),
   "auditLeadName": zod.string().nullable(),
+  "auditLeadEmail": zod.string().nullish(),
   "findingCount": zod.number().min(listAuditsResponseTwoItemsItemExecutionSummaryFindingCountMin).multipleOf(listAuditsResponseTwoItemsItemExecutionSummaryFindingCountMultipleOf),
   "openFindingCount": zod.number().min(listAuditsResponseTwoItemsItemExecutionSummaryOpenFindingCountMin).multipleOf(listAuditsResponseTwoItemsItemExecutionSummaryOpenFindingCountMultipleOf)
 }).optional().describe('Scoped list projection derived from the linked Plan, Schedule and active finding\/CAR records; no additional module permissions required.'),
@@ -9724,14 +10045,17 @@ export const ListAuditsResponse = zod.object({
   "riskLevel": zod.string().nullable(),
   "auditTeamLeadId": zod.string().nullable(),
   "auditTeamLeadName": zod.string().nullable(),
+  "auditTeamLeadEmail": zod.string().nullish(),
   "actionTakers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string().nullable()
+  "name": zod.string().nullable(),
+  "email": zod.string().nullish()
 }))
 })).optional().describe('Read-only finding display context for this authorized audit only; supplied on audit detail without granting access to another audit.'),
   "planId": zod.string(),
   "planNumber": zod.string().nullish().describe('Saved number of the linked Audit Plan; null when not assigned or the plan is unavailable'),
   "planAvailable": zod.boolean().optional().describe('Whether the linked non-deleted Audit Plan is available in this organization; supplied on audit detail'),
+  "planAuditeeUserIds": zod.array(zod.string()).optional().describe('Saved user IDs from the linked Audit Plan 5. Auditee field used to pre-fill Opening and Closing Meeting attendees before first save'),
   "projectName": zod.string().nullish().describe('Linked project name'),
   "reportNumber": zod.string().nullish().describe('Immutable server-generated Audit Report number issued on first successful report-details save'),
   "reportApproval": zod.object({
@@ -9739,12 +10063,14 @@ export const ListAuditsResponse = zod.object({
   "pendingLevel": zod.number().nullable(),
   "pendingApprovers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })),
   "canReview": zod.boolean(),
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -9779,7 +10105,7 @@ export const ListAuditsResponse = zod.object({
   "auditArea": zod.string().optional(),
   "question": zod.string(),
   "description": zod.string().nullish(),
-  "auditFinding": zod.enum(['Minor NC', 'Moderate NC', 'Major NC', 'OFI', 'Not applicable']).optional(),
+  "auditFinding": zod.enum(['Minor NC', 'Moderate NC', 'Major NC', 'OFI', 'Not applicable', 'Good Practices']).optional(),
   "riskLevel": zod.union([zod.literal('Low'),zod.literal('Medium'),zod.literal('High'),zod.literal(null)]).nullish(),
   "result": zod.string().optional().describe('Legacy values managed via \/platform\/master-data\/lov\/checklist_results'),
   "notes": zod.string().nullish(),
@@ -9918,7 +10244,7 @@ export const CreateAuditBody = zod.object({
   "auditArea": zod.string().optional(),
   "question": zod.string(),
   "description": zod.string().nullish(),
-  "auditFinding": zod.enum(['Minor NC', 'Moderate NC', 'Major NC', 'OFI', 'Not applicable']).optional(),
+  "auditFinding": zod.enum(['Minor NC', 'Moderate NC', 'Major NC', 'OFI', 'Not applicable', 'Good Practices']).optional(),
   "riskLevel": zod.union([zod.literal('Low'),zod.literal('Medium'),zod.literal('High'),zod.literal(null)]).nullish(),
   "result": zod.string().optional().describe('Legacy values managed via \/platform\/master-data\/lov\/checklist_results'),
   "notes": zod.string().nullish(),
@@ -10048,6 +10374,7 @@ export const GetAuditResponse = zod.object({
   "projectDepartment": zod.string().nullable(),
   "auditLeadId": zod.string().nullable(),
   "auditLeadName": zod.string().nullable(),
+  "auditLeadEmail": zod.string().nullish(),
   "findingCount": zod.number().min(getAuditResponseExecutionSummaryFindingCountMin).multipleOf(getAuditResponseExecutionSummaryFindingCountMultipleOf),
   "openFindingCount": zod.number().min(getAuditResponseExecutionSummaryOpenFindingCountMin).multipleOf(getAuditResponseExecutionSummaryOpenFindingCountMultipleOf)
 }).optional().describe('Scoped list projection derived from the linked Plan, Schedule and active finding\/CAR records; no additional module permissions required.'),
@@ -10066,14 +10393,17 @@ export const GetAuditResponse = zod.object({
   "riskLevel": zod.string().nullable(),
   "auditTeamLeadId": zod.string().nullable(),
   "auditTeamLeadName": zod.string().nullable(),
+  "auditTeamLeadEmail": zod.string().nullish(),
   "actionTakers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string().nullable()
+  "name": zod.string().nullable(),
+  "email": zod.string().nullish()
 }))
 })).optional().describe('Read-only finding display context for this authorized audit only; supplied on audit detail without granting access to another audit.'),
   "planId": zod.string(),
   "planNumber": zod.string().nullish().describe('Saved number of the linked Audit Plan; null when not assigned or the plan is unavailable'),
   "planAvailable": zod.boolean().optional().describe('Whether the linked non-deleted Audit Plan is available in this organization; supplied on audit detail'),
+  "planAuditeeUserIds": zod.array(zod.string()).optional().describe('Saved user IDs from the linked Audit Plan 5. Auditee field used to pre-fill Opening and Closing Meeting attendees before first save'),
   "projectName": zod.string().nullish().describe('Linked project name'),
   "reportNumber": zod.string().nullish().describe('Immutable server-generated Audit Report number issued on first successful report-details save'),
   "reportApproval": zod.object({
@@ -10081,12 +10411,14 @@ export const GetAuditResponse = zod.object({
   "pendingLevel": zod.number().nullable(),
   "pendingApprovers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })),
   "canReview": zod.boolean(),
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -10121,7 +10453,7 @@ export const GetAuditResponse = zod.object({
   "auditArea": zod.string().optional(),
   "question": zod.string(),
   "description": zod.string().nullish(),
-  "auditFinding": zod.enum(['Minor NC', 'Moderate NC', 'Major NC', 'OFI', 'Not applicable']).optional(),
+  "auditFinding": zod.enum(['Minor NC', 'Moderate NC', 'Major NC', 'OFI', 'Not applicable', 'Good Practices']).optional(),
   "riskLevel": zod.union([zod.literal('Low'),zod.literal('Medium'),zod.literal('High'),zod.literal(null)]).nullish(),
   "result": zod.string().optional().describe('Legacy values managed via \/platform\/master-data\/lov\/checklist_results'),
   "notes": zod.string().nullish(),
@@ -10263,7 +10595,7 @@ export const UpdateAuditBody = zod.object({
   "auditArea": zod.string().optional(),
   "question": zod.string(),
   "description": zod.string().nullish(),
-  "auditFinding": zod.enum(['Minor NC', 'Moderate NC', 'Major NC', 'OFI', 'Not applicable']).optional(),
+  "auditFinding": zod.enum(['Minor NC', 'Moderate NC', 'Major NC', 'OFI', 'Not applicable', 'Good Practices']).optional(),
   "riskLevel": zod.union([zod.literal('Low'),zod.literal('Medium'),zod.literal('High'),zod.literal(null)]).nullish(),
   "result": zod.string().optional().describe('Legacy values managed via \/platform\/master-data\/lov\/checklist_results'),
   "notes": zod.string().nullish(),
@@ -10345,6 +10677,7 @@ export const ListAuditMeetingAttendeesResponseItem = zod.object({
   "canSelect": zod.boolean().optional().describe('False for retained former meeting attendees shown for display only'),
   "id": zod.string(),
   "fullName": zod.string(),
+  "email": zod.string().nullish(),
   "designation": zod.string().nullish()
 })
 export const ListAuditMeetingAttendeesResponse = zod.array(ListAuditMeetingAttendeesResponseItem)
@@ -10419,6 +10752,7 @@ export const CompleteAuditResponse = zod.object({
   "projectDepartment": zod.string().nullable(),
   "auditLeadId": zod.string().nullable(),
   "auditLeadName": zod.string().nullable(),
+  "auditLeadEmail": zod.string().nullish(),
   "findingCount": zod.number().min(completeAuditResponseExecutionSummaryFindingCountMin).multipleOf(completeAuditResponseExecutionSummaryFindingCountMultipleOf),
   "openFindingCount": zod.number().min(completeAuditResponseExecutionSummaryOpenFindingCountMin).multipleOf(completeAuditResponseExecutionSummaryOpenFindingCountMultipleOf)
 }).optional().describe('Scoped list projection derived from the linked Plan, Schedule and active finding\/CAR records; no additional module permissions required.'),
@@ -10437,14 +10771,17 @@ export const CompleteAuditResponse = zod.object({
   "riskLevel": zod.string().nullable(),
   "auditTeamLeadId": zod.string().nullable(),
   "auditTeamLeadName": zod.string().nullable(),
+  "auditTeamLeadEmail": zod.string().nullish(),
   "actionTakers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string().nullable()
+  "name": zod.string().nullable(),
+  "email": zod.string().nullish()
 }))
 })).optional().describe('Read-only finding display context for this authorized audit only; supplied on audit detail without granting access to another audit.'),
   "planId": zod.string(),
   "planNumber": zod.string().nullish().describe('Saved number of the linked Audit Plan; null when not assigned or the plan is unavailable'),
   "planAvailable": zod.boolean().optional().describe('Whether the linked non-deleted Audit Plan is available in this organization; supplied on audit detail'),
+  "planAuditeeUserIds": zod.array(zod.string()).optional().describe('Saved user IDs from the linked Audit Plan 5. Auditee field used to pre-fill Opening and Closing Meeting attendees before first save'),
   "projectName": zod.string().nullish().describe('Linked project name'),
   "reportNumber": zod.string().nullish().describe('Immutable server-generated Audit Report number issued on first successful report-details save'),
   "reportApproval": zod.object({
@@ -10452,12 +10789,14 @@ export const CompleteAuditResponse = zod.object({
   "pendingLevel": zod.number().nullable(),
   "pendingApprovers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })),
   "canReview": zod.boolean(),
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -10492,7 +10831,7 @@ export const CompleteAuditResponse = zod.object({
   "auditArea": zod.string().optional(),
   "question": zod.string(),
   "description": zod.string().nullish(),
-  "auditFinding": zod.enum(['Minor NC', 'Moderate NC', 'Major NC', 'OFI', 'Not applicable']).optional(),
+  "auditFinding": zod.enum(['Minor NC', 'Moderate NC', 'Major NC', 'OFI', 'Not applicable', 'Good Practices']).optional(),
   "riskLevel": zod.union([zod.literal('Low'),zod.literal('Medium'),zod.literal('High'),zod.literal(null)]).nullish(),
   "result": zod.string().optional().describe('Legacy values managed via \/platform\/master-data\/lov\/checklist_results'),
   "notes": zod.string().nullish(),
@@ -10629,6 +10968,7 @@ export const ReviewAuditReportResponse = zod.object({
   "projectDepartment": zod.string().nullable(),
   "auditLeadId": zod.string().nullable(),
   "auditLeadName": zod.string().nullable(),
+  "auditLeadEmail": zod.string().nullish(),
   "findingCount": zod.number().min(reviewAuditReportResponseExecutionSummaryFindingCountMin).multipleOf(reviewAuditReportResponseExecutionSummaryFindingCountMultipleOf),
   "openFindingCount": zod.number().min(reviewAuditReportResponseExecutionSummaryOpenFindingCountMin).multipleOf(reviewAuditReportResponseExecutionSummaryOpenFindingCountMultipleOf)
 }).optional().describe('Scoped list projection derived from the linked Plan, Schedule and active finding\/CAR records; no additional module permissions required.'),
@@ -10647,14 +10987,17 @@ export const ReviewAuditReportResponse = zod.object({
   "riskLevel": zod.string().nullable(),
   "auditTeamLeadId": zod.string().nullable(),
   "auditTeamLeadName": zod.string().nullable(),
+  "auditTeamLeadEmail": zod.string().nullish(),
   "actionTakers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string().nullable()
+  "name": zod.string().nullable(),
+  "email": zod.string().nullish()
 }))
 })).optional().describe('Read-only finding display context for this authorized audit only; supplied on audit detail without granting access to another audit.'),
   "planId": zod.string(),
   "planNumber": zod.string().nullish().describe('Saved number of the linked Audit Plan; null when not assigned or the plan is unavailable'),
   "planAvailable": zod.boolean().optional().describe('Whether the linked non-deleted Audit Plan is available in this organization; supplied on audit detail'),
+  "planAuditeeUserIds": zod.array(zod.string()).optional().describe('Saved user IDs from the linked Audit Plan 5. Auditee field used to pre-fill Opening and Closing Meeting attendees before first save'),
   "projectName": zod.string().nullish().describe('Linked project name'),
   "reportNumber": zod.string().nullish().describe('Immutable server-generated Audit Report number issued on first successful report-details save'),
   "reportApproval": zod.object({
@@ -10662,12 +11005,14 @@ export const ReviewAuditReportResponse = zod.object({
   "pendingLevel": zod.number().nullable(),
   "pendingApprovers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })),
   "canReview": zod.boolean(),
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -10702,7 +11047,7 @@ export const ReviewAuditReportResponse = zod.object({
   "auditArea": zod.string().optional(),
   "question": zod.string(),
   "description": zod.string().nullish(),
-  "auditFinding": zod.enum(['Minor NC', 'Moderate NC', 'Major NC', 'OFI', 'Not applicable']).optional(),
+  "auditFinding": zod.enum(['Minor NC', 'Moderate NC', 'Major NC', 'OFI', 'Not applicable', 'Good Practices']).optional(),
   "riskLevel": zod.union([zod.literal('Low'),zod.literal('Medium'),zod.literal('High'),zod.literal(null)]).nullish(),
   "result": zod.string().optional().describe('Legacy values managed via \/platform\/master-data\/lov\/checklist_results'),
   "notes": zod.string().nullish(),
@@ -10843,6 +11188,7 @@ export const SaveAuditReportDetailsResponse = zod.object({
   "projectDepartment": zod.string().nullable(),
   "auditLeadId": zod.string().nullable(),
   "auditLeadName": zod.string().nullable(),
+  "auditLeadEmail": zod.string().nullish(),
   "findingCount": zod.number().min(saveAuditReportDetailsResponseExecutionSummaryFindingCountMin).multipleOf(saveAuditReportDetailsResponseExecutionSummaryFindingCountMultipleOf),
   "openFindingCount": zod.number().min(saveAuditReportDetailsResponseExecutionSummaryOpenFindingCountMin).multipleOf(saveAuditReportDetailsResponseExecutionSummaryOpenFindingCountMultipleOf)
 }).optional().describe('Scoped list projection derived from the linked Plan, Schedule and active finding\/CAR records; no additional module permissions required.'),
@@ -10861,14 +11207,17 @@ export const SaveAuditReportDetailsResponse = zod.object({
   "riskLevel": zod.string().nullable(),
   "auditTeamLeadId": zod.string().nullable(),
   "auditTeamLeadName": zod.string().nullable(),
+  "auditTeamLeadEmail": zod.string().nullish(),
   "actionTakers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string().nullable()
+  "name": zod.string().nullable(),
+  "email": zod.string().nullish()
 }))
 })).optional().describe('Read-only finding display context for this authorized audit only; supplied on audit detail without granting access to another audit.'),
   "planId": zod.string(),
   "planNumber": zod.string().nullish().describe('Saved number of the linked Audit Plan; null when not assigned or the plan is unavailable'),
   "planAvailable": zod.boolean().optional().describe('Whether the linked non-deleted Audit Plan is available in this organization; supplied on audit detail'),
+  "planAuditeeUserIds": zod.array(zod.string()).optional().describe('Saved user IDs from the linked Audit Plan 5. Auditee field used to pre-fill Opening and Closing Meeting attendees before first save'),
   "projectName": zod.string().nullish().describe('Linked project name'),
   "reportNumber": zod.string().nullish().describe('Immutable server-generated Audit Report number issued on first successful report-details save'),
   "reportApproval": zod.object({
@@ -10876,12 +11225,14 @@ export const SaveAuditReportDetailsResponse = zod.object({
   "pendingLevel": zod.number().nullable(),
   "pendingApprovers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })),
   "canReview": zod.boolean(),
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -10916,7 +11267,7 @@ export const SaveAuditReportDetailsResponse = zod.object({
   "auditArea": zod.string().optional(),
   "question": zod.string(),
   "description": zod.string().nullish(),
-  "auditFinding": zod.enum(['Minor NC', 'Moderate NC', 'Major NC', 'OFI', 'Not applicable']).optional(),
+  "auditFinding": zod.enum(['Minor NC', 'Moderate NC', 'Major NC', 'OFI', 'Not applicable', 'Good Practices']).optional(),
   "riskLevel": zod.union([zod.literal('Low'),zod.literal('Medium'),zod.literal('High'),zod.literal(null)]).nullish(),
   "result": zod.string().optional().describe('Legacy values managed via \/platform\/master-data\/lov\/checklist_results'),
   "notes": zod.string().nullish(),
@@ -10973,6 +11324,40 @@ export const SaveAuditReportDetailsResponse = zod.object({
   "startedAt": zod.coerce.date().nullish(),
   "closedAt": zod.coerce.date().nullish()
 })
+
+
+/**
+ * @summary Generate an editable AI draft for the Audit overall conclusion
+ */
+export const GenerateAuditConclusionSummaryParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const generateAuditConclusionSummaryBodyExistingConclusionMax = 10000;
+
+
+
+export const GenerateAuditConclusionSummaryBody = zod.object({
+  "existingConclusion": zod.string().max(generateAuditConclusionSummaryBodyExistingConclusionMax).describe('Current editable conclusion text')
+})
+
+export const generateAuditConclusionSummaryResponseSummaryMax = 10000;
+
+
+
+export const GenerateAuditConclusionSummaryResponse = zod.object({
+  "summary": zod.string().min(1).max(generateAuditConclusionSummaryResponseSummaryMax)
+})
+
+
+/**
+ * @summary Download the Word attendance register for an individual audit
+ */
+export const DownloadAuditAttendanceRegisterParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const DownloadAuditAttendanceRegisterResponse = zod.unknown()
 
 
 /**
@@ -11043,7 +11428,7 @@ export const UpdateAuditChecklistBodyItem = zod.object({
   "auditArea": zod.string().optional(),
   "question": zod.string(),
   "description": zod.string().nullish(),
-  "auditFinding": zod.enum(['Minor NC', 'Moderate NC', 'Major NC', 'OFI', 'Not applicable']).optional(),
+  "auditFinding": zod.enum(['Minor NC', 'Moderate NC', 'Major NC', 'OFI', 'Not applicable', 'Good Practices']).optional(),
   "riskLevel": zod.union([zod.literal('Low'),zod.literal('Medium'),zod.literal('High'),zod.literal(null)]).nullish(),
   "result": zod.string().optional().describe('Legacy values managed via \/platform\/master-data\/lov\/checklist_results'),
   "notes": zod.string().nullish(),
@@ -11073,10 +11458,10 @@ export const CreateAuditChecklistItemParams = zod.object({
 export const CreateAuditChecklistItemBody = zod.object({
   "clause": zod.string().min(1),
   "auditArea": zod.string().min(1).describe('Value in the Audit Area master-data group'),
-  "question": zod.string().min(1),
+  "question": zod.string().min(1).optional(),
   "description": zod.string().optional(),
-  "auditFinding": zod.enum(['Minor NC', 'Moderate NC', 'Major NC', 'OFI', 'Not applicable']).optional(),
-  "riskLevel": zod.enum(['Low', 'Medium', 'High']),
+  "auditFinding": zod.enum(['Minor NC', 'Moderate NC', 'Major NC', 'OFI', 'Not applicable', 'Good Practices']).optional(),
+  "riskLevel": zod.union([zod.literal('Low'),zod.literal('Medium'),zod.literal('High'),zod.literal(null)]).nullable(),
   "evidenceIds": zod.array(zod.string()).optional()
 })
 
@@ -11142,6 +11527,7 @@ export const CreateAuditChecklistItemResponse = zod.object({
   "projectDepartment": zod.string().nullable(),
   "auditLeadId": zod.string().nullable(),
   "auditLeadName": zod.string().nullable(),
+  "auditLeadEmail": zod.string().nullish(),
   "findingCount": zod.number().min(createAuditChecklistItemResponseExecutionSummaryFindingCountMin).multipleOf(createAuditChecklistItemResponseExecutionSummaryFindingCountMultipleOf),
   "openFindingCount": zod.number().min(createAuditChecklistItemResponseExecutionSummaryOpenFindingCountMin).multipleOf(createAuditChecklistItemResponseExecutionSummaryOpenFindingCountMultipleOf)
 }).optional().describe('Scoped list projection derived from the linked Plan, Schedule and active finding\/CAR records; no additional module permissions required.'),
@@ -11160,14 +11546,17 @@ export const CreateAuditChecklistItemResponse = zod.object({
   "riskLevel": zod.string().nullable(),
   "auditTeamLeadId": zod.string().nullable(),
   "auditTeamLeadName": zod.string().nullable(),
+  "auditTeamLeadEmail": zod.string().nullish(),
   "actionTakers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string().nullable()
+  "name": zod.string().nullable(),
+  "email": zod.string().nullish()
 }))
 })).optional().describe('Read-only finding display context for this authorized audit only; supplied on audit detail without granting access to another audit.'),
   "planId": zod.string(),
   "planNumber": zod.string().nullish().describe('Saved number of the linked Audit Plan; null when not assigned or the plan is unavailable'),
   "planAvailable": zod.boolean().optional().describe('Whether the linked non-deleted Audit Plan is available in this organization; supplied on audit detail'),
+  "planAuditeeUserIds": zod.array(zod.string()).optional().describe('Saved user IDs from the linked Audit Plan 5. Auditee field used to pre-fill Opening and Closing Meeting attendees before first save'),
   "projectName": zod.string().nullish().describe('Linked project name'),
   "reportNumber": zod.string().nullish().describe('Immutable server-generated Audit Report number issued on first successful report-details save'),
   "reportApproval": zod.object({
@@ -11175,12 +11564,14 @@ export const CreateAuditChecklistItemResponse = zod.object({
   "pendingLevel": zod.number().nullable(),
   "pendingApprovers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })),
   "canReview": zod.boolean(),
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -11215,7 +11606,7 @@ export const CreateAuditChecklistItemResponse = zod.object({
   "auditArea": zod.string().optional(),
   "question": zod.string(),
   "description": zod.string().nullish(),
-  "auditFinding": zod.enum(['Minor NC', 'Moderate NC', 'Major NC', 'OFI', 'Not applicable']).optional(),
+  "auditFinding": zod.enum(['Minor NC', 'Moderate NC', 'Major NC', 'OFI', 'Not applicable', 'Good Practices']).optional(),
   "riskLevel": zod.union([zod.literal('Low'),zod.literal('Medium'),zod.literal('High'),zod.literal(null)]).nullish(),
   "result": zod.string().optional().describe('Legacy values managed via \/platform\/master-data\/lov\/checklist_results'),
   "notes": zod.string().nullish(),
@@ -11290,9 +11681,9 @@ export const EditAuditChecklistItemParams = zod.object({
 export const EditAuditChecklistItemBody = zod.object({
   "clause": zod.string().min(1),
   "auditArea": zod.string().min(1).describe('Value in the Audit Area master-data group'),
-  "question": zod.string().min(1),
+  "question": zod.string().min(1).optional(),
   "description": zod.string().optional(),
-  "auditFinding": zod.enum(['Minor NC', 'Moderate NC', 'Major NC', 'OFI', 'Not applicable']).optional(),
+  "auditFinding": zod.enum(['Minor NC', 'Moderate NC', 'Major NC', 'OFI', 'Not applicable', 'Good Practices']).optional(),
   "riskLevel": zod.enum(['Low', 'Medium', 'High']),
   "evidenceIds": zod.array(zod.string()).optional()
 })
@@ -11359,6 +11750,7 @@ export const EditAuditChecklistItemResponse = zod.object({
   "projectDepartment": zod.string().nullable(),
   "auditLeadId": zod.string().nullable(),
   "auditLeadName": zod.string().nullable(),
+  "auditLeadEmail": zod.string().nullish(),
   "findingCount": zod.number().min(editAuditChecklistItemResponseExecutionSummaryFindingCountMin).multipleOf(editAuditChecklistItemResponseExecutionSummaryFindingCountMultipleOf),
   "openFindingCount": zod.number().min(editAuditChecklistItemResponseExecutionSummaryOpenFindingCountMin).multipleOf(editAuditChecklistItemResponseExecutionSummaryOpenFindingCountMultipleOf)
 }).optional().describe('Scoped list projection derived from the linked Plan, Schedule and active finding\/CAR records; no additional module permissions required.'),
@@ -11377,14 +11769,17 @@ export const EditAuditChecklistItemResponse = zod.object({
   "riskLevel": zod.string().nullable(),
   "auditTeamLeadId": zod.string().nullable(),
   "auditTeamLeadName": zod.string().nullable(),
+  "auditTeamLeadEmail": zod.string().nullish(),
   "actionTakers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string().nullable()
+  "name": zod.string().nullable(),
+  "email": zod.string().nullish()
 }))
 })).optional().describe('Read-only finding display context for this authorized audit only; supplied on audit detail without granting access to another audit.'),
   "planId": zod.string(),
   "planNumber": zod.string().nullish().describe('Saved number of the linked Audit Plan; null when not assigned or the plan is unavailable'),
   "planAvailable": zod.boolean().optional().describe('Whether the linked non-deleted Audit Plan is available in this organization; supplied on audit detail'),
+  "planAuditeeUserIds": zod.array(zod.string()).optional().describe('Saved user IDs from the linked Audit Plan 5. Auditee field used to pre-fill Opening and Closing Meeting attendees before first save'),
   "projectName": zod.string().nullish().describe('Linked project name'),
   "reportNumber": zod.string().nullish().describe('Immutable server-generated Audit Report number issued on first successful report-details save'),
   "reportApproval": zod.object({
@@ -11392,12 +11787,14 @@ export const EditAuditChecklistItemResponse = zod.object({
   "pendingLevel": zod.number().nullable(),
   "pendingApprovers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })),
   "canReview": zod.boolean(),
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -11432,7 +11829,7 @@ export const EditAuditChecklistItemResponse = zod.object({
   "auditArea": zod.string().optional(),
   "question": zod.string(),
   "description": zod.string().nullish(),
-  "auditFinding": zod.enum(['Minor NC', 'Moderate NC', 'Major NC', 'OFI', 'Not applicable']).optional(),
+  "auditFinding": zod.enum(['Minor NC', 'Moderate NC', 'Major NC', 'OFI', 'Not applicable', 'Good Practices']).optional(),
   "riskLevel": zod.union([zod.literal('Low'),zod.literal('Medium'),zod.literal('High'),zod.literal(null)]).nullish(),
   "result": zod.string().optional().describe('Legacy values managed via \/platform\/master-data\/lov\/checklist_results'),
   "notes": zod.string().nullish(),
@@ -11564,6 +11961,7 @@ export const DeleteAuditChecklistItemResponse = zod.object({
   "projectDepartment": zod.string().nullable(),
   "auditLeadId": zod.string().nullable(),
   "auditLeadName": zod.string().nullable(),
+  "auditLeadEmail": zod.string().nullish(),
   "findingCount": zod.number().min(deleteAuditChecklistItemResponseExecutionSummaryFindingCountMin).multipleOf(deleteAuditChecklistItemResponseExecutionSummaryFindingCountMultipleOf),
   "openFindingCount": zod.number().min(deleteAuditChecklistItemResponseExecutionSummaryOpenFindingCountMin).multipleOf(deleteAuditChecklistItemResponseExecutionSummaryOpenFindingCountMultipleOf)
 }).optional().describe('Scoped list projection derived from the linked Plan, Schedule and active finding\/CAR records; no additional module permissions required.'),
@@ -11582,14 +11980,17 @@ export const DeleteAuditChecklistItemResponse = zod.object({
   "riskLevel": zod.string().nullable(),
   "auditTeamLeadId": zod.string().nullable(),
   "auditTeamLeadName": zod.string().nullable(),
+  "auditTeamLeadEmail": zod.string().nullish(),
   "actionTakers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string().nullable()
+  "name": zod.string().nullable(),
+  "email": zod.string().nullish()
 }))
 })).optional().describe('Read-only finding display context for this authorized audit only; supplied on audit detail without granting access to another audit.'),
   "planId": zod.string(),
   "planNumber": zod.string().nullish().describe('Saved number of the linked Audit Plan; null when not assigned or the plan is unavailable'),
   "planAvailable": zod.boolean().optional().describe('Whether the linked non-deleted Audit Plan is available in this organization; supplied on audit detail'),
+  "planAuditeeUserIds": zod.array(zod.string()).optional().describe('Saved user IDs from the linked Audit Plan 5. Auditee field used to pre-fill Opening and Closing Meeting attendees before first save'),
   "projectName": zod.string().nullish().describe('Linked project name'),
   "reportNumber": zod.string().nullish().describe('Immutable server-generated Audit Report number issued on first successful report-details save'),
   "reportApproval": zod.object({
@@ -11597,12 +11998,14 @@ export const DeleteAuditChecklistItemResponse = zod.object({
   "pendingLevel": zod.number().nullable(),
   "pendingApprovers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })),
   "canReview": zod.boolean(),
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -11637,7 +12040,7 @@ export const DeleteAuditChecklistItemResponse = zod.object({
   "auditArea": zod.string().optional(),
   "question": zod.string(),
   "description": zod.string().nullish(),
-  "auditFinding": zod.enum(['Minor NC', 'Moderate NC', 'Major NC', 'OFI', 'Not applicable']).optional(),
+  "auditFinding": zod.enum(['Minor NC', 'Moderate NC', 'Major NC', 'OFI', 'Not applicable', 'Good Practices']).optional(),
   "riskLevel": zod.union([zod.literal('Low'),zod.literal('Medium'),zod.literal('High'),zod.literal(null)]).nullish(),
   "result": zod.string().optional().describe('Legacy values managed via \/platform\/master-data\/lov\/checklist_results'),
   "notes": zod.string().nullish(),
@@ -11715,7 +12118,7 @@ export const ImportAuditChecklistItemsBodyItem = zod.object({
   "auditArea": zod.string().min(1).describe('Value resolved from the Audit Area master-data name'),
   "question": zod.string().min(1),
   "description": zod.string().optional(),
-  "auditFinding": zod.enum(['Minor NC', 'Moderate NC', 'Major NC', 'OFI', 'Not applicable']).optional()
+  "auditFinding": zod.enum(['Minor NC', 'Moderate NC', 'Major NC', 'OFI', 'Not applicable', 'Good Practices']).optional()
 })
 export const ImportAuditChecklistItemsBody = zod.array(ImportAuditChecklistItemsBodyItem).min(1).max(500)
 
@@ -11781,6 +12184,7 @@ export const ImportAuditChecklistItemsResponse = zod.object({
   "projectDepartment": zod.string().nullable(),
   "auditLeadId": zod.string().nullable(),
   "auditLeadName": zod.string().nullable(),
+  "auditLeadEmail": zod.string().nullish(),
   "findingCount": zod.number().min(importAuditChecklistItemsResponseExecutionSummaryFindingCountMin).multipleOf(importAuditChecklistItemsResponseExecutionSummaryFindingCountMultipleOf),
   "openFindingCount": zod.number().min(importAuditChecklistItemsResponseExecutionSummaryOpenFindingCountMin).multipleOf(importAuditChecklistItemsResponseExecutionSummaryOpenFindingCountMultipleOf)
 }).optional().describe('Scoped list projection derived from the linked Plan, Schedule and active finding\/CAR records; no additional module permissions required.'),
@@ -11799,14 +12203,17 @@ export const ImportAuditChecklistItemsResponse = zod.object({
   "riskLevel": zod.string().nullable(),
   "auditTeamLeadId": zod.string().nullable(),
   "auditTeamLeadName": zod.string().nullable(),
+  "auditTeamLeadEmail": zod.string().nullish(),
   "actionTakers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string().nullable()
+  "name": zod.string().nullable(),
+  "email": zod.string().nullish()
 }))
 })).optional().describe('Read-only finding display context for this authorized audit only; supplied on audit detail without granting access to another audit.'),
   "planId": zod.string(),
   "planNumber": zod.string().nullish().describe('Saved number of the linked Audit Plan; null when not assigned or the plan is unavailable'),
   "planAvailable": zod.boolean().optional().describe('Whether the linked non-deleted Audit Plan is available in this organization; supplied on audit detail'),
+  "planAuditeeUserIds": zod.array(zod.string()).optional().describe('Saved user IDs from the linked Audit Plan 5. Auditee field used to pre-fill Opening and Closing Meeting attendees before first save'),
   "projectName": zod.string().nullish().describe('Linked project name'),
   "reportNumber": zod.string().nullish().describe('Immutable server-generated Audit Report number issued on first successful report-details save'),
   "reportApproval": zod.object({
@@ -11814,12 +12221,14 @@ export const ImportAuditChecklistItemsResponse = zod.object({
   "pendingLevel": zod.number().nullable(),
   "pendingApprovers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })),
   "canReview": zod.boolean(),
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -11854,7 +12263,7 @@ export const ImportAuditChecklistItemsResponse = zod.object({
   "auditArea": zod.string().optional(),
   "question": zod.string(),
   "description": zod.string().nullish(),
-  "auditFinding": zod.enum(['Minor NC', 'Moderate NC', 'Major NC', 'OFI', 'Not applicable']).optional(),
+  "auditFinding": zod.enum(['Minor NC', 'Moderate NC', 'Major NC', 'OFI', 'Not applicable', 'Good Practices']).optional(),
   "riskLevel": zod.union([zod.literal('Low'),zod.literal('Medium'),zod.literal('High'),zod.literal(null)]).nullish(),
   "result": zod.string().optional().describe('Legacy values managed via \/platform\/master-data\/lov\/checklist_results'),
   "notes": zod.string().nullish(),
@@ -12002,6 +12411,7 @@ export const CreateAuditFindingItemResponse = zod.object({
   "projectDepartment": zod.string().nullable(),
   "auditLeadId": zod.string().nullable(),
   "auditLeadName": zod.string().nullable(),
+  "auditLeadEmail": zod.string().nullish(),
   "findingCount": zod.number().min(createAuditFindingItemResponseExecutionSummaryFindingCountMin).multipleOf(createAuditFindingItemResponseExecutionSummaryFindingCountMultipleOf),
   "openFindingCount": zod.number().min(createAuditFindingItemResponseExecutionSummaryOpenFindingCountMin).multipleOf(createAuditFindingItemResponseExecutionSummaryOpenFindingCountMultipleOf)
 }).optional().describe('Scoped list projection derived from the linked Plan, Schedule and active finding\/CAR records; no additional module permissions required.'),
@@ -12020,14 +12430,17 @@ export const CreateAuditFindingItemResponse = zod.object({
   "riskLevel": zod.string().nullable(),
   "auditTeamLeadId": zod.string().nullable(),
   "auditTeamLeadName": zod.string().nullable(),
+  "auditTeamLeadEmail": zod.string().nullish(),
   "actionTakers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string().nullable()
+  "name": zod.string().nullable(),
+  "email": zod.string().nullish()
 }))
 })).optional().describe('Read-only finding display context for this authorized audit only; supplied on audit detail without granting access to another audit.'),
   "planId": zod.string(),
   "planNumber": zod.string().nullish().describe('Saved number of the linked Audit Plan; null when not assigned or the plan is unavailable'),
   "planAvailable": zod.boolean().optional().describe('Whether the linked non-deleted Audit Plan is available in this organization; supplied on audit detail'),
+  "planAuditeeUserIds": zod.array(zod.string()).optional().describe('Saved user IDs from the linked Audit Plan 5. Auditee field used to pre-fill Opening and Closing Meeting attendees before first save'),
   "projectName": zod.string().nullish().describe('Linked project name'),
   "reportNumber": zod.string().nullish().describe('Immutable server-generated Audit Report number issued on first successful report-details save'),
   "reportApproval": zod.object({
@@ -12035,12 +12448,14 @@ export const CreateAuditFindingItemResponse = zod.object({
   "pendingLevel": zod.number().nullable(),
   "pendingApprovers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })),
   "canReview": zod.boolean(),
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -12075,7 +12490,7 @@ export const CreateAuditFindingItemResponse = zod.object({
   "auditArea": zod.string().optional(),
   "question": zod.string(),
   "description": zod.string().nullish(),
-  "auditFinding": zod.enum(['Minor NC', 'Moderate NC', 'Major NC', 'OFI', 'Not applicable']).optional(),
+  "auditFinding": zod.enum(['Minor NC', 'Moderate NC', 'Major NC', 'OFI', 'Not applicable', 'Good Practices']).optional(),
   "riskLevel": zod.union([zod.literal('Low'),zod.literal('Medium'),zod.literal('High'),zod.literal(null)]).nullish(),
   "result": zod.string().optional().describe('Legacy values managed via \/platform\/master-data\/lov\/checklist_results'),
   "notes": zod.string().nullish(),
@@ -12209,6 +12624,7 @@ export const AssignAuditFindingActionTakerResponse = zod.object({
   "projectDepartment": zod.string().nullable(),
   "auditLeadId": zod.string().nullable(),
   "auditLeadName": zod.string().nullable(),
+  "auditLeadEmail": zod.string().nullish(),
   "findingCount": zod.number().min(assignAuditFindingActionTakerResponseExecutionSummaryFindingCountMin).multipleOf(assignAuditFindingActionTakerResponseExecutionSummaryFindingCountMultipleOf),
   "openFindingCount": zod.number().min(assignAuditFindingActionTakerResponseExecutionSummaryOpenFindingCountMin).multipleOf(assignAuditFindingActionTakerResponseExecutionSummaryOpenFindingCountMultipleOf)
 }).optional().describe('Scoped list projection derived from the linked Plan, Schedule and active finding\/CAR records; no additional module permissions required.'),
@@ -12227,14 +12643,17 @@ export const AssignAuditFindingActionTakerResponse = zod.object({
   "riskLevel": zod.string().nullable(),
   "auditTeamLeadId": zod.string().nullable(),
   "auditTeamLeadName": zod.string().nullable(),
+  "auditTeamLeadEmail": zod.string().nullish(),
   "actionTakers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string().nullable()
+  "name": zod.string().nullable(),
+  "email": zod.string().nullish()
 }))
 })).optional().describe('Read-only finding display context for this authorized audit only; supplied on audit detail without granting access to another audit.'),
   "planId": zod.string(),
   "planNumber": zod.string().nullish().describe('Saved number of the linked Audit Plan; null when not assigned or the plan is unavailable'),
   "planAvailable": zod.boolean().optional().describe('Whether the linked non-deleted Audit Plan is available in this organization; supplied on audit detail'),
+  "planAuditeeUserIds": zod.array(zod.string()).optional().describe('Saved user IDs from the linked Audit Plan 5. Auditee field used to pre-fill Opening and Closing Meeting attendees before first save'),
   "projectName": zod.string().nullish().describe('Linked project name'),
   "reportNumber": zod.string().nullish().describe('Immutable server-generated Audit Report number issued on first successful report-details save'),
   "reportApproval": zod.object({
@@ -12242,12 +12661,14 @@ export const AssignAuditFindingActionTakerResponse = zod.object({
   "pendingLevel": zod.number().nullable(),
   "pendingApprovers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })),
   "canReview": zod.boolean(),
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -12282,7 +12703,7 @@ export const AssignAuditFindingActionTakerResponse = zod.object({
   "auditArea": zod.string().optional(),
   "question": zod.string(),
   "description": zod.string().nullish(),
-  "auditFinding": zod.enum(['Minor NC', 'Moderate NC', 'Major NC', 'OFI', 'Not applicable']).optional(),
+  "auditFinding": zod.enum(['Minor NC', 'Moderate NC', 'Major NC', 'OFI', 'Not applicable', 'Good Practices']).optional(),
   "riskLevel": zod.union([zod.literal('Low'),zod.literal('Medium'),zod.literal('High'),zod.literal(null)]).nullish(),
   "result": zod.string().optional().describe('Legacy values managed via \/platform\/master-data\/lov\/checklist_results'),
   "notes": zod.string().nullish(),
@@ -12415,6 +12836,7 @@ export const UpdateAuditFindingDateResponse = zod.object({
   "projectDepartment": zod.string().nullable(),
   "auditLeadId": zod.string().nullable(),
   "auditLeadName": zod.string().nullable(),
+  "auditLeadEmail": zod.string().nullish(),
   "findingCount": zod.number().min(updateAuditFindingDateResponseExecutionSummaryFindingCountMin).multipleOf(updateAuditFindingDateResponseExecutionSummaryFindingCountMultipleOf),
   "openFindingCount": zod.number().min(updateAuditFindingDateResponseExecutionSummaryOpenFindingCountMin).multipleOf(updateAuditFindingDateResponseExecutionSummaryOpenFindingCountMultipleOf)
 }).optional().describe('Scoped list projection derived from the linked Plan, Schedule and active finding\/CAR records; no additional module permissions required.'),
@@ -12433,14 +12855,17 @@ export const UpdateAuditFindingDateResponse = zod.object({
   "riskLevel": zod.string().nullable(),
   "auditTeamLeadId": zod.string().nullable(),
   "auditTeamLeadName": zod.string().nullable(),
+  "auditTeamLeadEmail": zod.string().nullish(),
   "actionTakers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string().nullable()
+  "name": zod.string().nullable(),
+  "email": zod.string().nullish()
 }))
 })).optional().describe('Read-only finding display context for this authorized audit only; supplied on audit detail without granting access to another audit.'),
   "planId": zod.string(),
   "planNumber": zod.string().nullish().describe('Saved number of the linked Audit Plan; null when not assigned or the plan is unavailable'),
   "planAvailable": zod.boolean().optional().describe('Whether the linked non-deleted Audit Plan is available in this organization; supplied on audit detail'),
+  "planAuditeeUserIds": zod.array(zod.string()).optional().describe('Saved user IDs from the linked Audit Plan 5. Auditee field used to pre-fill Opening and Closing Meeting attendees before first save'),
   "projectName": zod.string().nullish().describe('Linked project name'),
   "reportNumber": zod.string().nullish().describe('Immutable server-generated Audit Report number issued on first successful report-details save'),
   "reportApproval": zod.object({
@@ -12448,12 +12873,14 @@ export const UpdateAuditFindingDateResponse = zod.object({
   "pendingLevel": zod.number().nullable(),
   "pendingApprovers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })),
   "canReview": zod.boolean(),
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -12488,7 +12915,7 @@ export const UpdateAuditFindingDateResponse = zod.object({
   "auditArea": zod.string().optional(),
   "question": zod.string(),
   "description": zod.string().nullish(),
-  "auditFinding": zod.enum(['Minor NC', 'Moderate NC', 'Major NC', 'OFI', 'Not applicable']).optional(),
+  "auditFinding": zod.enum(['Minor NC', 'Moderate NC', 'Major NC', 'OFI', 'Not applicable', 'Good Practices']).optional(),
   "riskLevel": zod.union([zod.literal('Low'),zod.literal('Medium'),zod.literal('High'),zod.literal(null)]).nullish(),
   "result": zod.string().optional().describe('Legacy values managed via \/platform\/master-data\/lov\/checklist_results'),
   "notes": zod.string().nullish(),
@@ -12624,6 +13051,7 @@ export const ReplaceAuditOrganizationChartResponse = zod.object({
   "projectDepartment": zod.string().nullable(),
   "auditLeadId": zod.string().nullable(),
   "auditLeadName": zod.string().nullable(),
+  "auditLeadEmail": zod.string().nullish(),
   "findingCount": zod.number().min(replaceAuditOrganizationChartResponseExecutionSummaryFindingCountMin).multipleOf(replaceAuditOrganizationChartResponseExecutionSummaryFindingCountMultipleOf),
   "openFindingCount": zod.number().min(replaceAuditOrganizationChartResponseExecutionSummaryOpenFindingCountMin).multipleOf(replaceAuditOrganizationChartResponseExecutionSummaryOpenFindingCountMultipleOf)
 }).optional().describe('Scoped list projection derived from the linked Plan, Schedule and active finding\/CAR records; no additional module permissions required.'),
@@ -12642,14 +13070,17 @@ export const ReplaceAuditOrganizationChartResponse = zod.object({
   "riskLevel": zod.string().nullable(),
   "auditTeamLeadId": zod.string().nullable(),
   "auditTeamLeadName": zod.string().nullable(),
+  "auditTeamLeadEmail": zod.string().nullish(),
   "actionTakers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string().nullable()
+  "name": zod.string().nullable(),
+  "email": zod.string().nullish()
 }))
 })).optional().describe('Read-only finding display context for this authorized audit only; supplied on audit detail without granting access to another audit.'),
   "planId": zod.string(),
   "planNumber": zod.string().nullish().describe('Saved number of the linked Audit Plan; null when not assigned or the plan is unavailable'),
   "planAvailable": zod.boolean().optional().describe('Whether the linked non-deleted Audit Plan is available in this organization; supplied on audit detail'),
+  "planAuditeeUserIds": zod.array(zod.string()).optional().describe('Saved user IDs from the linked Audit Plan 5. Auditee field used to pre-fill Opening and Closing Meeting attendees before first save'),
   "projectName": zod.string().nullish().describe('Linked project name'),
   "reportNumber": zod.string().nullish().describe('Immutable server-generated Audit Report number issued on first successful report-details save'),
   "reportApproval": zod.object({
@@ -12657,12 +13088,14 @@ export const ReplaceAuditOrganizationChartResponse = zod.object({
   "pendingLevel": zod.number().nullable(),
   "pendingApprovers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })),
   "canReview": zod.boolean(),
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -12697,7 +13130,7 @@ export const ReplaceAuditOrganizationChartResponse = zod.object({
   "auditArea": zod.string().optional(),
   "question": zod.string(),
   "description": zod.string().nullish(),
-  "auditFinding": zod.enum(['Minor NC', 'Moderate NC', 'Major NC', 'OFI', 'Not applicable']).optional(),
+  "auditFinding": zod.enum(['Minor NC', 'Moderate NC', 'Major NC', 'OFI', 'Not applicable', 'Good Practices']).optional(),
   "riskLevel": zod.union([zod.literal('Low'),zod.literal('Medium'),zod.literal('High'),zod.literal(null)]).nullish(),
   "result": zod.string().optional().describe('Legacy values managed via \/platform\/master-data\/lov\/checklist_results'),
   "notes": zod.string().nullish(),
@@ -12850,6 +13283,7 @@ export const UpdateAuditGoodPracticesResponse = zod.object({
   "projectDepartment": zod.string().nullable(),
   "auditLeadId": zod.string().nullable(),
   "auditLeadName": zod.string().nullable(),
+  "auditLeadEmail": zod.string().nullish(),
   "findingCount": zod.number().min(updateAuditGoodPracticesResponseExecutionSummaryFindingCountMin).multipleOf(updateAuditGoodPracticesResponseExecutionSummaryFindingCountMultipleOf),
   "openFindingCount": zod.number().min(updateAuditGoodPracticesResponseExecutionSummaryOpenFindingCountMin).multipleOf(updateAuditGoodPracticesResponseExecutionSummaryOpenFindingCountMultipleOf)
 }).optional().describe('Scoped list projection derived from the linked Plan, Schedule and active finding\/CAR records; no additional module permissions required.'),
@@ -12868,14 +13302,17 @@ export const UpdateAuditGoodPracticesResponse = zod.object({
   "riskLevel": zod.string().nullable(),
   "auditTeamLeadId": zod.string().nullable(),
   "auditTeamLeadName": zod.string().nullable(),
+  "auditTeamLeadEmail": zod.string().nullish(),
   "actionTakers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string().nullable()
+  "name": zod.string().nullable(),
+  "email": zod.string().nullish()
 }))
 })).optional().describe('Read-only finding display context for this authorized audit only; supplied on audit detail without granting access to another audit.'),
   "planId": zod.string(),
   "planNumber": zod.string().nullish().describe('Saved number of the linked Audit Plan; null when not assigned or the plan is unavailable'),
   "planAvailable": zod.boolean().optional().describe('Whether the linked non-deleted Audit Plan is available in this organization; supplied on audit detail'),
+  "planAuditeeUserIds": zod.array(zod.string()).optional().describe('Saved user IDs from the linked Audit Plan 5. Auditee field used to pre-fill Opening and Closing Meeting attendees before first save'),
   "projectName": zod.string().nullish().describe('Linked project name'),
   "reportNumber": zod.string().nullish().describe('Immutable server-generated Audit Report number issued on first successful report-details save'),
   "reportApproval": zod.object({
@@ -12883,12 +13320,14 @@ export const UpdateAuditGoodPracticesResponse = zod.object({
   "pendingLevel": zod.number().nullable(),
   "pendingApprovers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })),
   "canReview": zod.boolean(),
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -12923,7 +13362,7 @@ export const UpdateAuditGoodPracticesResponse = zod.object({
   "auditArea": zod.string().optional(),
   "question": zod.string(),
   "description": zod.string().nullish(),
-  "auditFinding": zod.enum(['Minor NC', 'Moderate NC', 'Major NC', 'OFI', 'Not applicable']).optional(),
+  "auditFinding": zod.enum(['Minor NC', 'Moderate NC', 'Major NC', 'OFI', 'Not applicable', 'Good Practices']).optional(),
   "riskLevel": zod.union([zod.literal('Low'),zod.literal('Medium'),zod.literal('High'),zod.literal(null)]).nullish(),
   "result": zod.string().optional().describe('Legacy values managed via \/platform\/master-data\/lov\/checklist_results'),
   "notes": zod.string().nullish(),
@@ -13079,6 +13518,7 @@ export const UpdateAuditOverallProjectProgressResponse = zod.object({
   "projectDepartment": zod.string().nullable(),
   "auditLeadId": zod.string().nullable(),
   "auditLeadName": zod.string().nullable(),
+  "auditLeadEmail": zod.string().nullish(),
   "findingCount": zod.number().min(updateAuditOverallProjectProgressResponseExecutionSummaryFindingCountMin).multipleOf(updateAuditOverallProjectProgressResponseExecutionSummaryFindingCountMultipleOf),
   "openFindingCount": zod.number().min(updateAuditOverallProjectProgressResponseExecutionSummaryOpenFindingCountMin).multipleOf(updateAuditOverallProjectProgressResponseExecutionSummaryOpenFindingCountMultipleOf)
 }).optional().describe('Scoped list projection derived from the linked Plan, Schedule and active finding\/CAR records; no additional module permissions required.'),
@@ -13097,14 +13537,17 @@ export const UpdateAuditOverallProjectProgressResponse = zod.object({
   "riskLevel": zod.string().nullable(),
   "auditTeamLeadId": zod.string().nullable(),
   "auditTeamLeadName": zod.string().nullable(),
+  "auditTeamLeadEmail": zod.string().nullish(),
   "actionTakers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string().nullable()
+  "name": zod.string().nullable(),
+  "email": zod.string().nullish()
 }))
 })).optional().describe('Read-only finding display context for this authorized audit only; supplied on audit detail without granting access to another audit.'),
   "planId": zod.string(),
   "planNumber": zod.string().nullish().describe('Saved number of the linked Audit Plan; null when not assigned or the plan is unavailable'),
   "planAvailable": zod.boolean().optional().describe('Whether the linked non-deleted Audit Plan is available in this organization; supplied on audit detail'),
+  "planAuditeeUserIds": zod.array(zod.string()).optional().describe('Saved user IDs from the linked Audit Plan 5. Auditee field used to pre-fill Opening and Closing Meeting attendees before first save'),
   "projectName": zod.string().nullish().describe('Linked project name'),
   "reportNumber": zod.string().nullish().describe('Immutable server-generated Audit Report number issued on first successful report-details save'),
   "reportApproval": zod.object({
@@ -13112,12 +13555,14 @@ export const UpdateAuditOverallProjectProgressResponse = zod.object({
   "pendingLevel": zod.number().nullable(),
   "pendingApprovers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })),
   "canReview": zod.boolean(),
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -13152,7 +13597,7 @@ export const UpdateAuditOverallProjectProgressResponse = zod.object({
   "auditArea": zod.string().optional(),
   "question": zod.string(),
   "description": zod.string().nullish(),
-  "auditFinding": zod.enum(['Minor NC', 'Moderate NC', 'Major NC', 'OFI', 'Not applicable']).optional(),
+  "auditFinding": zod.enum(['Minor NC', 'Moderate NC', 'Major NC', 'OFI', 'Not applicable', 'Good Practices']).optional(),
   "riskLevel": zod.union([zod.literal('Low'),zod.literal('Medium'),zod.literal('High'),zod.literal(null)]).nullish(),
   "result": zod.string().optional().describe('Legacy values managed via \/platform\/master-data\/lov\/checklist_results'),
   "notes": zod.string().nullish(),
@@ -13306,6 +13751,7 @@ export const UpdateAuditDocumentStatusResponse = zod.object({
   "projectDepartment": zod.string().nullable(),
   "auditLeadId": zod.string().nullable(),
   "auditLeadName": zod.string().nullable(),
+  "auditLeadEmail": zod.string().nullish(),
   "findingCount": zod.number().min(updateAuditDocumentStatusResponseExecutionSummaryFindingCountMin).multipleOf(updateAuditDocumentStatusResponseExecutionSummaryFindingCountMultipleOf),
   "openFindingCount": zod.number().min(updateAuditDocumentStatusResponseExecutionSummaryOpenFindingCountMin).multipleOf(updateAuditDocumentStatusResponseExecutionSummaryOpenFindingCountMultipleOf)
 }).optional().describe('Scoped list projection derived from the linked Plan, Schedule and active finding\/CAR records; no additional module permissions required.'),
@@ -13324,14 +13770,17 @@ export const UpdateAuditDocumentStatusResponse = zod.object({
   "riskLevel": zod.string().nullable(),
   "auditTeamLeadId": zod.string().nullable(),
   "auditTeamLeadName": zod.string().nullable(),
+  "auditTeamLeadEmail": zod.string().nullish(),
   "actionTakers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string().nullable()
+  "name": zod.string().nullable(),
+  "email": zod.string().nullish()
 }))
 })).optional().describe('Read-only finding display context for this authorized audit only; supplied on audit detail without granting access to another audit.'),
   "planId": zod.string(),
   "planNumber": zod.string().nullish().describe('Saved number of the linked Audit Plan; null when not assigned or the plan is unavailable'),
   "planAvailable": zod.boolean().optional().describe('Whether the linked non-deleted Audit Plan is available in this organization; supplied on audit detail'),
+  "planAuditeeUserIds": zod.array(zod.string()).optional().describe('Saved user IDs from the linked Audit Plan 5. Auditee field used to pre-fill Opening and Closing Meeting attendees before first save'),
   "projectName": zod.string().nullish().describe('Linked project name'),
   "reportNumber": zod.string().nullish().describe('Immutable server-generated Audit Report number issued on first successful report-details save'),
   "reportApproval": zod.object({
@@ -13339,12 +13788,14 @@ export const UpdateAuditDocumentStatusResponse = zod.object({
   "pendingLevel": zod.number().nullable(),
   "pendingApprovers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })),
   "canReview": zod.boolean(),
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -13379,7 +13830,7 @@ export const UpdateAuditDocumentStatusResponse = zod.object({
   "auditArea": zod.string().optional(),
   "question": zod.string(),
   "description": zod.string().nullish(),
-  "auditFinding": zod.enum(['Minor NC', 'Moderate NC', 'Major NC', 'OFI', 'Not applicable']).optional(),
+  "auditFinding": zod.enum(['Minor NC', 'Moderate NC', 'Major NC', 'OFI', 'Not applicable', 'Good Practices']).optional(),
   "riskLevel": zod.union([zod.literal('Low'),zod.literal('Medium'),zod.literal('High'),zod.literal(null)]).nullish(),
   "result": zod.string().optional().describe('Legacy values managed via \/platform\/master-data\/lov\/checklist_results'),
   "notes": zod.string().nullish(),
@@ -13594,6 +14045,7 @@ export const CreateFindingCarsResponse = zod.object({
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -13661,6 +14113,7 @@ export const ListCorrectiveActionReportsResponse = zod.object({
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -13742,6 +14195,7 @@ export const ListCarRegisterResponse = zod.object({
   "dueDate": zod.coerce.date().nullish(),
   "canNumber": zod.boolean().optional(),
   "actionTakerName": zod.string(),
+  "actionTakerEmail": zod.string().nullish(),
   "evidenceIds": zod.array(zod.string()),
   "status": zod.string(),
   "canRespond": zod.boolean(),
@@ -13756,6 +14210,7 @@ export const ListCarRegisterResponse = zod.object({
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -13790,47 +14245,58 @@ export const ListCarRegisterResponse = zod.object({
   "limit": zod.number(),
   "projects": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })),
   "schedules": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })),
   "auditTitles": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })),
   "auditTypes": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })),
   "departments": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })),
   "carNumbers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })).optional(),
   "projectDepartments": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })).optional(),
   "auditFindings": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })).optional(),
   "riskLevels": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })).optional(),
   "actionTakers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })).optional(),
   "statuses": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })).optional()
 })
 
@@ -13862,6 +14328,7 @@ export const StartFindingCarResponse = zod.object({
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -13905,6 +14372,7 @@ export const OpenCarEditSessionResponse = zod.object({
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -13955,6 +14423,7 @@ export const ListCarActivityResponse = zod.object({
   "id": zod.string(),
   "action": zod.string(),
   "actorName": zod.string(),
+  "actorEmail": zod.string().nullish(),
   "createdAt": zod.date(),
   "status": zod.string().nullish(),
   "comments": zod.string().nullish()
@@ -13978,6 +14447,7 @@ export const GetCorrectiveActionReportResponse = zod.object({
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -14033,6 +14503,7 @@ export const UpdateCorrectiveActionReportResponse = zod.object({
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -14079,6 +14550,7 @@ export const GenerateMissingCarNumberResponse = zod.object({
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -14125,6 +14597,7 @@ export const SubmitCorrectiveActionReportResponse = zod.object({
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -14176,6 +14649,7 @@ export const ReviewCorrectiveActionReportResponse = zod.object({
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -14423,9 +14897,11 @@ export const ListAuditFindingRegisterResponse = zod.object({
   "riskLevel": zod.string().nullable(),
   "auditTeamLeadId": zod.string().nullable(),
   "auditTeamLeadName": zod.string().nullable(),
+  "auditTeamLeadEmail": zod.string().nullish(),
   "actionTakers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string().nullable()
+  "name": zod.string().nullable(),
+  "email": zod.string().nullish()
 }))
 })),
   "total": zod.number(),
@@ -14534,6 +15010,11 @@ export const GetAuditScheduleReportResponse = zod.object({
 })).max(getAuditScheduleReportResponseTwoItemsItemActivityRoleAssignmentsMax).optional(),
   "title": zod.string(),
   "hasPlan": zod.boolean().optional().describe('Whether an active Audit Plan already exists for this schedule'),
+  "postApprovalAddition": zod.object({
+  "addedAt": zod.coerce.date(),
+  "addedBy": zod.string().nullable(),
+  "scheduleApprovedAt": zod.coerce.date().nullable()
+}).optional(),
   "feasibilityDecision": zod.union([zod.literal('cancelled'),zod.literal('reschedule'),zod.literal(null)]).nullish().describe('Latest infeasible audit decision'),
   "feasibilityFeedback": zod.string().nullish().describe('Mandatory remarks or feedback for the infeasible audit decision'),
   "feasibilityRecordedAt": zod.coerce.date().nullish(),
@@ -14642,6 +15123,7 @@ export const GetGeneratedAuditReportResponse = zod.object({
   "projectDepartment": zod.string().nullable(),
   "auditLeadId": zod.string().nullable(),
   "auditLeadName": zod.string().nullable(),
+  "auditLeadEmail": zod.string().nullish(),
   "findingCount": zod.number().min(getGeneratedAuditReportResponseAuditExecutionSummaryFindingCountMin).multipleOf(getGeneratedAuditReportResponseAuditExecutionSummaryFindingCountMultipleOf),
   "openFindingCount": zod.number().min(getGeneratedAuditReportResponseAuditExecutionSummaryOpenFindingCountMin).multipleOf(getGeneratedAuditReportResponseAuditExecutionSummaryOpenFindingCountMultipleOf)
 }).optional().describe('Scoped list projection derived from the linked Plan, Schedule and active finding\/CAR records; no additional module permissions required.'),
@@ -14660,14 +15142,17 @@ export const GetGeneratedAuditReportResponse = zod.object({
   "riskLevel": zod.string().nullable(),
   "auditTeamLeadId": zod.string().nullable(),
   "auditTeamLeadName": zod.string().nullable(),
+  "auditTeamLeadEmail": zod.string().nullish(),
   "actionTakers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string().nullable()
+  "name": zod.string().nullable(),
+  "email": zod.string().nullish()
 }))
 })).optional().describe('Read-only finding display context for this authorized audit only; supplied on audit detail without granting access to another audit.'),
   "planId": zod.string(),
   "planNumber": zod.string().nullish().describe('Saved number of the linked Audit Plan; null when not assigned or the plan is unavailable'),
   "planAvailable": zod.boolean().optional().describe('Whether the linked non-deleted Audit Plan is available in this organization; supplied on audit detail'),
+  "planAuditeeUserIds": zod.array(zod.string()).optional().describe('Saved user IDs from the linked Audit Plan 5. Auditee field used to pre-fill Opening and Closing Meeting attendees before first save'),
   "projectName": zod.string().nullish().describe('Linked project name'),
   "reportNumber": zod.string().nullish().describe('Immutable server-generated Audit Report number issued on first successful report-details save'),
   "reportApproval": zod.object({
@@ -14675,12 +15160,14 @@ export const GetGeneratedAuditReportResponse = zod.object({
   "pendingLevel": zod.number().nullable(),
   "pendingApprovers": zod.array(zod.object({
   "id": zod.string(),
-  "name": zod.string()
+  "name": zod.string(),
+  "email": zod.string().nullish()
 })),
   "canReview": zod.boolean(),
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -14715,7 +15202,7 @@ export const GetGeneratedAuditReportResponse = zod.object({
   "auditArea": zod.string().optional(),
   "question": zod.string(),
   "description": zod.string().nullish(),
-  "auditFinding": zod.enum(['Minor NC', 'Moderate NC', 'Major NC', 'OFI', 'Not applicable']).optional(),
+  "auditFinding": zod.enum(['Minor NC', 'Moderate NC', 'Major NC', 'OFI', 'Not applicable', 'Good Practices']).optional(),
   "riskLevel": zod.union([zod.literal('Low'),zod.literal('Medium'),zod.literal('High'),zod.literal(null)]).nullish(),
   "result": zod.string().optional().describe('Legacy values managed via \/platform\/master-data\/lov\/checklist_results'),
   "notes": zod.string().nullish(),
@@ -14795,6 +15282,7 @@ export const GetGeneratedAuditReportResponse = zod.object({
   "history": zod.array(zod.object({
   "decision": zod.string(),
   "userName": zod.string(),
+  "userEmail": zod.string().nullish(),
   "level": zod.number(),
   "remarks": zod.string(),
   "at": zod.string()
@@ -14878,6 +15366,7 @@ export const ListAuditProgrammeActivityResponse = zod.object({
   "id": zod.string(),
   "actorId": zod.string().nullable(),
   "actorName": zod.string(),
+  "actorEmail": zod.string().nullish(),
   "action": zod.string(),
   "recordId": zod.string(),
   "recordTitle": zod.string(),
@@ -14927,6 +15416,7 @@ export const ListAuditScheduleActivityResponse = zod.object({
   "id": zod.string(),
   "actorId": zod.string().nullable(),
   "actorName": zod.string(),
+  "actorEmail": zod.string().nullish(),
   "action": zod.string(),
   "recordId": zod.string(),
   "recordTitle": zod.string(),
@@ -15196,6 +15686,148 @@ export const RemoveAuditUserRoleParams = zod.object({
 })
 
 export const RemoveAuditUserRoleResponse = zod.void()
+
+
+/**
+ * @summary List QA/QC Director assignments and available choices
+ */
+export const ListAuditDirectorAssignmentsResponse = zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.string(),
+  "scopeType": zod.enum(['project', 'department']),
+  "scopeId": zod.string(),
+  "scopeName": zod.string(),
+  "userId": zod.string(),
+  "userName": zod.string(),
+  "userEmail": zod.string().optional(),
+  "designation": zod.string().nullable(),
+  "hasSignature": zod.boolean(),
+  "effectiveFrom": zod.coerce.date(),
+  "effectiveTo": zod.coerce.date().nullable(),
+  "cancelledAt": zod.coerce.date().nullable(),
+  "active": zod.boolean(),
+  "state": zod.enum(['active', 'scheduled', 'ended', 'cancelled'])
+})),
+  "projects": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "code": zod.string()
+})),
+  "departments": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "code": zod.string()
+})),
+  "users": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "email": zod.string(),
+  "designation": zod.string().nullable(),
+  "hasSignature": zod.boolean()
+})),
+  "today": zod.coerce.date(),
+  "dateFormat": zod.string()
+})
+
+
+/**
+ * @summary Assign a QA/QC Director to a project or department from an effective date
+ */
+
+
+
+
+export const CreateAuditDirectorAssignmentBody = zod.object({
+  "scopeType": zod.enum(['project', 'department']),
+  "scopeId": zod.string().min(1),
+  "userId": zod.string().min(1),
+  "effectiveFrom": zod.coerce.date()
+})
+
+export const CreateAuditDirectorAssignmentResponse = zod.object({
+  "id": zod.string(),
+  "scopeType": zod.enum(['project', 'department']),
+  "scopeId": zod.string(),
+  "scopeName": zod.string(),
+  "userId": zod.string(),
+  "userName": zod.string(),
+  "userEmail": zod.string().optional(),
+  "designation": zod.string().nullable(),
+  "hasSignature": zod.boolean(),
+  "effectiveFrom": zod.coerce.date(),
+  "effectiveTo": zod.coerce.date().nullable(),
+  "cancelledAt": zod.coerce.date().nullable(),
+  "active": zod.boolean(),
+  "state": zod.enum(['active', 'scheduled', 'ended', 'cancelled'])
+})
+
+
+/**
+ * @summary Assign a QA/QC Director to multiple projects and/or departments from an effective date
+ */
+
+export const createAuditDirectorAssignmentsBulkBodyScopesMax = 500;
+
+
+
+
+export const CreateAuditDirectorAssignmentsBulkBody = zod.object({
+  "scopes": zod.array(zod.object({
+  "scopeType": zod.enum(['project', 'department']),
+  "scopeId": zod.string().min(1)
+})).min(1).max(createAuditDirectorAssignmentsBulkBodyScopesMax),
+  "userId": zod.string().min(1),
+  "effectiveFrom": zod.coerce.date()
+})
+
+export const CreateAuditDirectorAssignmentsBulkResponse = zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.string(),
+  "scopeType": zod.enum(['project', 'department']),
+  "scopeId": zod.string(),
+  "scopeName": zod.string(),
+  "userId": zod.string(),
+  "userName": zod.string(),
+  "userEmail": zod.string().optional(),
+  "designation": zod.string().nullable(),
+  "hasSignature": zod.boolean(),
+  "effectiveFrom": zod.coerce.date(),
+  "effectiveTo": zod.coerce.date().nullable(),
+  "cancelledAt": zod.coerce.date().nullable(),
+  "active": zod.boolean(),
+  "state": zod.enum(['active', 'scheduled', 'ended', 'cancelled'])
+})),
+  "createdCount": zod.number()
+})
+
+
+/**
+ * @summary End a QA/QC Director assignment
+ */
+export const EndAuditDirectorAssignmentParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const EndAuditDirectorAssignmentBody = zod.object({
+  "effectiveTo": zod.coerce.date()
+})
+
+export const EndAuditDirectorAssignmentResponse = zod.object({
+  "id": zod.string(),
+  "scopeType": zod.enum(['project', 'department']),
+  "scopeId": zod.string(),
+  "scopeName": zod.string(),
+  "userId": zod.string(),
+  "userName": zod.string(),
+  "userEmail": zod.string().optional(),
+  "designation": zod.string().nullable(),
+  "hasSignature": zod.boolean(),
+  "effectiveFrom": zod.coerce.date(),
+  "effectiveTo": zod.coerce.date().nullable(),
+  "cancelledAt": zod.coerce.date().nullable(),
+  "active": zod.boolean(),
+  "state": zod.enum(['active', 'scheduled', 'ended', 'cancelled'])
+})
 
 
 /**
@@ -15743,29 +16375,71 @@ export const ListAuditDelegationsResponse = zod.object({
 
 
 /**
- * @summary Create delegation
+ * @summary Create scoped pending task delegation
  */
+export const createAuditDelegationBodyTaskKeysMax = 200;
+
+
+
 export const CreateAuditDelegationBody = zod.object({
-  "id": zod.string(),
+  "auditType": zod.string().optional(),
+  "projectId": zod.string().optional(),
+  "departmentId": zod.string().optional(),
   "delegatorId": zod.string(),
-  "delegatorFullName": zod.string().nullish(),
-  "delegatorUsername": zod.string().nullish(),
-  "delegatorEmail": zod.string().nullish(),
-  "delegatorUserStatus": zod.union([zod.literal('active'),zod.literal('deactivated'),zod.literal('unavailable'),zod.literal(null)]).nullish(),
   "delegateId": zod.string(),
-  "delegateFullName": zod.string().nullish(),
-  "delegateUsername": zod.string().nullish(),
-  "delegateEmail": zod.string().nullish(),
-  "delegateUserStatus": zod.union([zod.literal('active'),zod.literal('deactivated'),zod.literal('unavailable'),zod.literal(null)]).nullish(),
-  "scope": zod.string(),
-  "approvalTypes": zod.array(zod.string()).optional(),
-  "startDate": zod.coerce.date(),
-  "endDate": zod.coerce.date(),
-  "status": zod.enum(['pending', 'active', 'expired', 'revoked']),
-  "revokedAt": zod.coerce.date().nullish()
+  "taskKeys": zod.array(zod.string()).min(1).max(createAuditDelegationBodyTaskKeysMax),
+  "startDate": zod.string(),
+  "endDate": zod.string()
 })
 
 export const CreateAuditDelegationResponse = zod.void()
+
+
+/**
+ * @summary List Audit types, scoped projects, departments and eligible Audit users
+ */
+export const GetAuditDelegationOptionsQueryParams = zod.object({
+  "projectId": zod.coerce.string().optional(),
+  "departmentId": zod.coerce.string().optional()
+})
+
+export const GetAuditDelegationOptionsResponse = zod.object({
+  "auditTypes": zod.array(zod.object({
+  "value": zod.string(),
+  "label": zod.string(),
+  "isProcessAudit": zod.boolean()
+})),
+  "projects": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "email": zod.string().nullish()
+})),
+  "departments": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "email": zod.string().nullish()
+})),
+  "users": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "email": zod.string().nullish()
+}))
+})
+
+
+export const ListAuditDelegationPendingTasksQueryParams = zod.object({
+  "projectId": zod.coerce.string().optional(),
+  "departmentId": zod.coerce.string().optional(),
+  "delegatorId": zod.coerce.string(),
+  "delegateId": zod.coerce.string()
+})
+
+export const ListAuditDelegationPendingTasksResponseItem = zod.object({
+  "key": zod.string(),
+  "title": zod.string(),
+  "action": zod.string()
+})
+export const ListAuditDelegationPendingTasksResponse = zod.array(ListAuditDelegationPendingTasksResponseItem)
 
 
 /**
@@ -15894,6 +16568,7 @@ export const ListAuditWorkspaceAuditLogResponse = zod.object({
   "id": zod.string(),
   "actorId": zod.string(),
   "actorName": zod.string().nullish(),
+  "actorEmail": zod.string().nullish(),
   "delegatedForId": zod.string().nullish(),
   "action": zod.string(),
   "entityType": zod.string(),
@@ -16016,6 +16691,8 @@ export const MarkAuditNotificationReadResponse = zod.void()
 
 
 export const listEmailRulesResponseEventTypeRegExp = new RegExp('^[a-z0-9_-]+\\.[a-z0-9_-]+\\.[a-z0-9_-]+$');
+export const listEmailRulesResponseRecipientConfigReminderDaysMax = 365;
+
 export const listEmailRulesResponseRecipientConfigCcRecipientUserIdRegExp = new RegExp('^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$');
 export const listEmailRulesResponseRecipientConfigCcRecipientNameMax = 200;
 
@@ -16050,8 +16727,9 @@ export const ListEmailRulesResponseItem = zod.object({
   "priority": zod.number(),
   "eventType": zod.string().regex(listEmailRulesResponseEventTypeRegExp),
   "createdByUserId": zod.string().nullish(),
-  "recipientMode": zod.enum(['all_users', 'internal_user', 'external_email', 'workspace_role', 'project_members', 'project_role', 'linked_approver', 'linked_creator']),
+  "recipientMode": zod.enum(['all_users', 'internal_user', 'external_email', 'workspace_role', 'project_members', 'project_role', 'linked_approver', 'linked_creator', 'audit_reminder_participants']),
   "recipientConfig": zod.object({
+  "reminderDays": zod.number().min(1).max(listEmailRulesResponseRecipientConfigReminderDaysMax).optional().describe('Calendar days before the individual audit\'s planned start'),
   "ccRecipient": zod.object({
   "mode": zod.enum(['all_users', 'internal_user', 'external_email', 'workspace_role', 'project_members', 'project_role', 'linked_approver', 'linked_creator']),
   "userId": zod.string().regex(listEmailRulesResponseRecipientConfigCcRecipientUserIdRegExp).optional(),
@@ -16068,9 +16746,10 @@ export const ListEmailRulesResponseItem = zod.object({
   "senderMode": zod.enum(['form_creator', 'approving_user']).optional(),
   "subjectTemplate": zod.string().max(listEmailRulesResponseRecipientConfigSubjectTemplateMax).optional(),
   "bodyTemplate": zod.string().max(listEmailRulesResponseRecipientConfigBodyTemplateMax).optional(),
-  "reportAttachment": zod.union([zod.literal(null),zod.literal('lesson_pdf'),zod.literal('qaqc_report_pdf'),zod.literal('qaqc_dashboard_pdf'),zod.literal('audit_schedule_pdf'),zod.literal('audit_plan_pdf'),zod.literal('audit_report_pdf'),zod.literal('audit_report_pptx')]).nullish().describe('Legacy single report selection. Used only when reportAttachments is omitted.'),
-  "reportAttachments": zod.array(zod.enum(['lesson_pdf', 'qaqc_report_pdf', 'qaqc_dashboard_pdf', 'audit_schedule_pdf', 'audit_plan_pdf', 'audit_report_pdf', 'audit_report_pptx'])).max(listEmailRulesResponseRecipientConfigReportAttachmentsMax).optional().describe('Event-specific generated reports to attach together. An empty array means no attachments and overrides the legacy single selection.'),
-  "bodyRichText": zod.record(zod.string(), zod.unknown()).nullish().describe('Validated rich email body document, supporting paragraphs, bold, italic, underline and hex text colors. Plain bodyTemplate is derived from this document.')
+  "reportAttachment": zod.union([zod.literal(null),zod.literal('lesson_pdf'),zod.literal('qaqc_report_pdf'),zod.literal('qaqc_dashboard_pdf'),zod.literal('audit_schedule_pdf'),zod.literal('audit_plan_pdf'),zod.literal('audit_report_pdf'),zod.literal('audit_report_pptx'),zod.literal('audit_attendance_register_docx')]).nullish().describe('Legacy single report selection. Used only when reportAttachments is omitted.'),
+  "reportAttachments": zod.array(zod.enum(['lesson_pdf', 'qaqc_report_pdf', 'qaqc_dashboard_pdf', 'audit_schedule_pdf', 'audit_plan_pdf', 'audit_report_pdf', 'audit_report_pptx', 'audit_attendance_register_docx', 'audit_checklist_xlsx', 'audit_additional_documents', 'audit_car_report_docx'])).max(listEmailRulesResponseRecipientConfigReportAttachmentsMax).optional().describe('Event-specific generated reports to attach together. An empty array means no attachments and overrides the legacy single selection.'),
+  "bodyRichText": zod.record(zod.string(), zod.unknown()).nullish().describe('Validated rich email body document, supporting paragraphs, bold, italic, underline and hex text colors. Plain bodyTemplate is derived from this document.'),
+  "templateMode": zod.enum(['standard', 'lesson_learned_visual']).optional().describe('Optional email layout mode. lesson_learned_visual is available only on lessons.lesson_form.approve and renders the business-approved HTML Lesson Learned summary with inline logo\/photos and AI one-liners.')
 }).optional(),
   "receiverUserId": zod.string().nullish(),
   "receiverName": zod.string().nullish(),
@@ -16083,6 +16762,8 @@ export const ListEmailRulesResponse = zod.array(ListEmailRulesResponseItem)
 export const createEmailRuleBodyPriorityMin = 0;
 
 export const createEmailRuleBodyEventTypeRegExp = new RegExp('^[a-z0-9_-]+\\.[a-z0-9_-]+\\.[a-z0-9_-]+$');
+export const createEmailRuleBodyRecipientConfigReminderDaysMax = 365;
+
 export const createEmailRuleBodyRecipientConfigCcRecipientUserIdRegExp = new RegExp('^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$');
 export const createEmailRuleBodyRecipientConfigCcRecipientNameMax = 200;
 
@@ -16115,8 +16796,9 @@ export const CreateEmailRuleBody = zod.object({
   "priority": zod.number().min(createEmailRuleBodyPriorityMin),
   "eventType": zod.string().regex(createEmailRuleBodyEventTypeRegExp),
   "createdByUserId": zod.string().nullish(),
-  "recipientMode": zod.enum(['all_users', 'internal_user', 'external_email', 'workspace_role', 'project_members', 'project_role', 'linked_approver', 'linked_creator']),
+  "recipientMode": zod.enum(['all_users', 'internal_user', 'external_email', 'workspace_role', 'project_members', 'project_role', 'linked_approver', 'linked_creator', 'audit_reminder_participants']),
   "recipientConfig": zod.object({
+  "reminderDays": zod.number().min(1).max(createEmailRuleBodyRecipientConfigReminderDaysMax).optional().describe('Calendar days before the individual audit\'s planned start'),
   "ccRecipient": zod.object({
   "mode": zod.enum(['all_users', 'internal_user', 'external_email', 'workspace_role', 'project_members', 'project_role', 'linked_approver', 'linked_creator']),
   "userId": zod.string().regex(createEmailRuleBodyRecipientConfigCcRecipientUserIdRegExp).optional(),
@@ -16133,9 +16815,10 @@ export const CreateEmailRuleBody = zod.object({
   "senderMode": zod.enum(['form_creator', 'approving_user']).optional(),
   "subjectTemplate": zod.string().max(createEmailRuleBodyRecipientConfigSubjectTemplateMax).optional(),
   "bodyTemplate": zod.string().max(createEmailRuleBodyRecipientConfigBodyTemplateMax).optional(),
-  "reportAttachment": zod.union([zod.literal(null),zod.literal('lesson_pdf'),zod.literal('qaqc_report_pdf'),zod.literal('qaqc_dashboard_pdf'),zod.literal('audit_schedule_pdf'),zod.literal('audit_plan_pdf'),zod.literal('audit_report_pdf'),zod.literal('audit_report_pptx')]).nullish().describe('Legacy single report selection. Used only when reportAttachments is omitted.'),
-  "reportAttachments": zod.array(zod.enum(['lesson_pdf', 'qaqc_report_pdf', 'qaqc_dashboard_pdf', 'audit_schedule_pdf', 'audit_plan_pdf', 'audit_report_pdf', 'audit_report_pptx'])).max(createEmailRuleBodyRecipientConfigReportAttachmentsMax).optional().describe('Event-specific generated reports to attach together. An empty array means no attachments and overrides the legacy single selection.'),
-  "bodyRichText": zod.record(zod.string(), zod.unknown()).nullish().describe('Validated rich email body document, supporting paragraphs, bold, italic, underline and hex text colors. Plain bodyTemplate is derived from this document.')
+  "reportAttachment": zod.union([zod.literal(null),zod.literal('lesson_pdf'),zod.literal('qaqc_report_pdf'),zod.literal('qaqc_dashboard_pdf'),zod.literal('audit_schedule_pdf'),zod.literal('audit_plan_pdf'),zod.literal('audit_report_pdf'),zod.literal('audit_report_pptx'),zod.literal('audit_attendance_register_docx')]).nullish().describe('Legacy single report selection. Used only when reportAttachments is omitted.'),
+  "reportAttachments": zod.array(zod.enum(['lesson_pdf', 'qaqc_report_pdf', 'qaqc_dashboard_pdf', 'audit_schedule_pdf', 'audit_plan_pdf', 'audit_report_pdf', 'audit_report_pptx', 'audit_attendance_register_docx', 'audit_checklist_xlsx', 'audit_additional_documents', 'audit_car_report_docx'])).max(createEmailRuleBodyRecipientConfigReportAttachmentsMax).optional().describe('Event-specific generated reports to attach together. An empty array means no attachments and overrides the legacy single selection.'),
+  "bodyRichText": zod.record(zod.string(), zod.unknown()).nullish().describe('Validated rich email body document, supporting paragraphs, bold, italic, underline and hex text colors. Plain bodyTemplate is derived from this document.'),
+  "templateMode": zod.enum(['standard', 'lesson_learned_visual']).optional().describe('Optional email layout mode. lesson_learned_visual is available only on lessons.lesson_form.approve and renders the business-approved HTML Lesson Learned summary with inline logo\/photos and AI one-liners.')
 }).optional(),
   "receiverUserId": zod.string().nullish(),
   "receiverName": zod.string().nullish(),
@@ -16143,6 +16826,8 @@ export const CreateEmailRuleBody = zod.object({
 })
 
 export const createEmailRuleResponseEventTypeRegExp = new RegExp('^[a-z0-9_-]+\\.[a-z0-9_-]+\\.[a-z0-9_-]+$');
+export const createEmailRuleResponseRecipientConfigReminderDaysMax = 365;
+
 export const createEmailRuleResponseRecipientConfigCcRecipientUserIdRegExp = new RegExp('^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$');
 export const createEmailRuleResponseRecipientConfigCcRecipientNameMax = 200;
 
@@ -16177,8 +16862,9 @@ export const CreateEmailRuleResponse = zod.object({
   "priority": zod.number(),
   "eventType": zod.string().regex(createEmailRuleResponseEventTypeRegExp),
   "createdByUserId": zod.string().nullish(),
-  "recipientMode": zod.enum(['all_users', 'internal_user', 'external_email', 'workspace_role', 'project_members', 'project_role', 'linked_approver', 'linked_creator']),
+  "recipientMode": zod.enum(['all_users', 'internal_user', 'external_email', 'workspace_role', 'project_members', 'project_role', 'linked_approver', 'linked_creator', 'audit_reminder_participants']),
   "recipientConfig": zod.object({
+  "reminderDays": zod.number().min(1).max(createEmailRuleResponseRecipientConfigReminderDaysMax).optional().describe('Calendar days before the individual audit\'s planned start'),
   "ccRecipient": zod.object({
   "mode": zod.enum(['all_users', 'internal_user', 'external_email', 'workspace_role', 'project_members', 'project_role', 'linked_approver', 'linked_creator']),
   "userId": zod.string().regex(createEmailRuleResponseRecipientConfigCcRecipientUserIdRegExp).optional(),
@@ -16195,9 +16881,10 @@ export const CreateEmailRuleResponse = zod.object({
   "senderMode": zod.enum(['form_creator', 'approving_user']).optional(),
   "subjectTemplate": zod.string().max(createEmailRuleResponseRecipientConfigSubjectTemplateMax).optional(),
   "bodyTemplate": zod.string().max(createEmailRuleResponseRecipientConfigBodyTemplateMax).optional(),
-  "reportAttachment": zod.union([zod.literal(null),zod.literal('lesson_pdf'),zod.literal('qaqc_report_pdf'),zod.literal('qaqc_dashboard_pdf'),zod.literal('audit_schedule_pdf'),zod.literal('audit_plan_pdf'),zod.literal('audit_report_pdf'),zod.literal('audit_report_pptx')]).nullish().describe('Legacy single report selection. Used only when reportAttachments is omitted.'),
-  "reportAttachments": zod.array(zod.enum(['lesson_pdf', 'qaqc_report_pdf', 'qaqc_dashboard_pdf', 'audit_schedule_pdf', 'audit_plan_pdf', 'audit_report_pdf', 'audit_report_pptx'])).max(createEmailRuleResponseRecipientConfigReportAttachmentsMax).optional().describe('Event-specific generated reports to attach together. An empty array means no attachments and overrides the legacy single selection.'),
-  "bodyRichText": zod.record(zod.string(), zod.unknown()).nullish().describe('Validated rich email body document, supporting paragraphs, bold, italic, underline and hex text colors. Plain bodyTemplate is derived from this document.')
+  "reportAttachment": zod.union([zod.literal(null),zod.literal('lesson_pdf'),zod.literal('qaqc_report_pdf'),zod.literal('qaqc_dashboard_pdf'),zod.literal('audit_schedule_pdf'),zod.literal('audit_plan_pdf'),zod.literal('audit_report_pdf'),zod.literal('audit_report_pptx'),zod.literal('audit_attendance_register_docx')]).nullish().describe('Legacy single report selection. Used only when reportAttachments is omitted.'),
+  "reportAttachments": zod.array(zod.enum(['lesson_pdf', 'qaqc_report_pdf', 'qaqc_dashboard_pdf', 'audit_schedule_pdf', 'audit_plan_pdf', 'audit_report_pdf', 'audit_report_pptx', 'audit_attendance_register_docx', 'audit_checklist_xlsx', 'audit_additional_documents', 'audit_car_report_docx'])).max(createEmailRuleResponseRecipientConfigReportAttachmentsMax).optional().describe('Event-specific generated reports to attach together. An empty array means no attachments and overrides the legacy single selection.'),
+  "bodyRichText": zod.record(zod.string(), zod.unknown()).nullish().describe('Validated rich email body document, supporting paragraphs, bold, italic, underline and hex text colors. Plain bodyTemplate is derived from this document.'),
+  "templateMode": zod.enum(['standard', 'lesson_learned_visual']).optional().describe('Optional email layout mode. lesson_learned_visual is available only on lessons.lesson_form.approve and renders the business-approved HTML Lesson Learned summary with inline logo\/photos and AI one-liners.')
 }).optional(),
   "receiverUserId": zod.string().nullish(),
   "receiverName": zod.string().nullish(),
@@ -16213,6 +16900,8 @@ export const UpdateEmailRuleParams = zod.object({
 export const updateEmailRuleBodyPriorityMin = 0;
 
 export const updateEmailRuleBodyEventTypeRegExp = new RegExp('^[a-z0-9_-]+\\.[a-z0-9_-]+\\.[a-z0-9_-]+$');
+export const updateEmailRuleBodyRecipientConfigReminderDaysMax = 365;
+
 export const updateEmailRuleBodyRecipientConfigCcRecipientUserIdRegExp = new RegExp('^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$');
 export const updateEmailRuleBodyRecipientConfigCcRecipientNameMax = 200;
 
@@ -16245,8 +16934,9 @@ export const UpdateEmailRuleBody = zod.object({
   "priority": zod.number().min(updateEmailRuleBodyPriorityMin),
   "eventType": zod.string().regex(updateEmailRuleBodyEventTypeRegExp),
   "createdByUserId": zod.string().nullish(),
-  "recipientMode": zod.enum(['all_users', 'internal_user', 'external_email', 'workspace_role', 'project_members', 'project_role', 'linked_approver', 'linked_creator']),
+  "recipientMode": zod.enum(['all_users', 'internal_user', 'external_email', 'workspace_role', 'project_members', 'project_role', 'linked_approver', 'linked_creator', 'audit_reminder_participants']),
   "recipientConfig": zod.object({
+  "reminderDays": zod.number().min(1).max(updateEmailRuleBodyRecipientConfigReminderDaysMax).optional().describe('Calendar days before the individual audit\'s planned start'),
   "ccRecipient": zod.object({
   "mode": zod.enum(['all_users', 'internal_user', 'external_email', 'workspace_role', 'project_members', 'project_role', 'linked_approver', 'linked_creator']),
   "userId": zod.string().regex(updateEmailRuleBodyRecipientConfigCcRecipientUserIdRegExp).optional(),
@@ -16263,9 +16953,10 @@ export const UpdateEmailRuleBody = zod.object({
   "senderMode": zod.enum(['form_creator', 'approving_user']).optional(),
   "subjectTemplate": zod.string().max(updateEmailRuleBodyRecipientConfigSubjectTemplateMax).optional(),
   "bodyTemplate": zod.string().max(updateEmailRuleBodyRecipientConfigBodyTemplateMax).optional(),
-  "reportAttachment": zod.union([zod.literal(null),zod.literal('lesson_pdf'),zod.literal('qaqc_report_pdf'),zod.literal('qaqc_dashboard_pdf'),zod.literal('audit_schedule_pdf'),zod.literal('audit_plan_pdf'),zod.literal('audit_report_pdf'),zod.literal('audit_report_pptx')]).nullish().describe('Legacy single report selection. Used only when reportAttachments is omitted.'),
-  "reportAttachments": zod.array(zod.enum(['lesson_pdf', 'qaqc_report_pdf', 'qaqc_dashboard_pdf', 'audit_schedule_pdf', 'audit_plan_pdf', 'audit_report_pdf', 'audit_report_pptx'])).max(updateEmailRuleBodyRecipientConfigReportAttachmentsMax).optional().describe('Event-specific generated reports to attach together. An empty array means no attachments and overrides the legacy single selection.'),
-  "bodyRichText": zod.record(zod.string(), zod.unknown()).nullish().describe('Validated rich email body document, supporting paragraphs, bold, italic, underline and hex text colors. Plain bodyTemplate is derived from this document.')
+  "reportAttachment": zod.union([zod.literal(null),zod.literal('lesson_pdf'),zod.literal('qaqc_report_pdf'),zod.literal('qaqc_dashboard_pdf'),zod.literal('audit_schedule_pdf'),zod.literal('audit_plan_pdf'),zod.literal('audit_report_pdf'),zod.literal('audit_report_pptx'),zod.literal('audit_attendance_register_docx')]).nullish().describe('Legacy single report selection. Used only when reportAttachments is omitted.'),
+  "reportAttachments": zod.array(zod.enum(['lesson_pdf', 'qaqc_report_pdf', 'qaqc_dashboard_pdf', 'audit_schedule_pdf', 'audit_plan_pdf', 'audit_report_pdf', 'audit_report_pptx', 'audit_attendance_register_docx', 'audit_checklist_xlsx', 'audit_additional_documents', 'audit_car_report_docx'])).max(updateEmailRuleBodyRecipientConfigReportAttachmentsMax).optional().describe('Event-specific generated reports to attach together. An empty array means no attachments and overrides the legacy single selection.'),
+  "bodyRichText": zod.record(zod.string(), zod.unknown()).nullish().describe('Validated rich email body document, supporting paragraphs, bold, italic, underline and hex text colors. Plain bodyTemplate is derived from this document.'),
+  "templateMode": zod.enum(['standard', 'lesson_learned_visual']).optional().describe('Optional email layout mode. lesson_learned_visual is available only on lessons.lesson_form.approve and renders the business-approved HTML Lesson Learned summary with inline logo\/photos and AI one-liners.')
 }).optional(),
   "receiverUserId": zod.string().nullish(),
   "receiverName": zod.string().nullish(),
@@ -16273,6 +16964,8 @@ export const UpdateEmailRuleBody = zod.object({
 })
 
 export const updateEmailRuleResponseEventTypeRegExp = new RegExp('^[a-z0-9_-]+\\.[a-z0-9_-]+\\.[a-z0-9_-]+$');
+export const updateEmailRuleResponseRecipientConfigReminderDaysMax = 365;
+
 export const updateEmailRuleResponseRecipientConfigCcRecipientUserIdRegExp = new RegExp('^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$');
 export const updateEmailRuleResponseRecipientConfigCcRecipientNameMax = 200;
 
@@ -16307,8 +17000,9 @@ export const UpdateEmailRuleResponse = zod.object({
   "priority": zod.number(),
   "eventType": zod.string().regex(updateEmailRuleResponseEventTypeRegExp),
   "createdByUserId": zod.string().nullish(),
-  "recipientMode": zod.enum(['all_users', 'internal_user', 'external_email', 'workspace_role', 'project_members', 'project_role', 'linked_approver', 'linked_creator']),
+  "recipientMode": zod.enum(['all_users', 'internal_user', 'external_email', 'workspace_role', 'project_members', 'project_role', 'linked_approver', 'linked_creator', 'audit_reminder_participants']),
   "recipientConfig": zod.object({
+  "reminderDays": zod.number().min(1).max(updateEmailRuleResponseRecipientConfigReminderDaysMax).optional().describe('Calendar days before the individual audit\'s planned start'),
   "ccRecipient": zod.object({
   "mode": zod.enum(['all_users', 'internal_user', 'external_email', 'workspace_role', 'project_members', 'project_role', 'linked_approver', 'linked_creator']),
   "userId": zod.string().regex(updateEmailRuleResponseRecipientConfigCcRecipientUserIdRegExp).optional(),
@@ -16325,9 +17019,10 @@ export const UpdateEmailRuleResponse = zod.object({
   "senderMode": zod.enum(['form_creator', 'approving_user']).optional(),
   "subjectTemplate": zod.string().max(updateEmailRuleResponseRecipientConfigSubjectTemplateMax).optional(),
   "bodyTemplate": zod.string().max(updateEmailRuleResponseRecipientConfigBodyTemplateMax).optional(),
-  "reportAttachment": zod.union([zod.literal(null),zod.literal('lesson_pdf'),zod.literal('qaqc_report_pdf'),zod.literal('qaqc_dashboard_pdf'),zod.literal('audit_schedule_pdf'),zod.literal('audit_plan_pdf'),zod.literal('audit_report_pdf'),zod.literal('audit_report_pptx')]).nullish().describe('Legacy single report selection. Used only when reportAttachments is omitted.'),
-  "reportAttachments": zod.array(zod.enum(['lesson_pdf', 'qaqc_report_pdf', 'qaqc_dashboard_pdf', 'audit_schedule_pdf', 'audit_plan_pdf', 'audit_report_pdf', 'audit_report_pptx'])).max(updateEmailRuleResponseRecipientConfigReportAttachmentsMax).optional().describe('Event-specific generated reports to attach together. An empty array means no attachments and overrides the legacy single selection.'),
-  "bodyRichText": zod.record(zod.string(), zod.unknown()).nullish().describe('Validated rich email body document, supporting paragraphs, bold, italic, underline and hex text colors. Plain bodyTemplate is derived from this document.')
+  "reportAttachment": zod.union([zod.literal(null),zod.literal('lesson_pdf'),zod.literal('qaqc_report_pdf'),zod.literal('qaqc_dashboard_pdf'),zod.literal('audit_schedule_pdf'),zod.literal('audit_plan_pdf'),zod.literal('audit_report_pdf'),zod.literal('audit_report_pptx'),zod.literal('audit_attendance_register_docx')]).nullish().describe('Legacy single report selection. Used only when reportAttachments is omitted.'),
+  "reportAttachments": zod.array(zod.enum(['lesson_pdf', 'qaqc_report_pdf', 'qaqc_dashboard_pdf', 'audit_schedule_pdf', 'audit_plan_pdf', 'audit_report_pdf', 'audit_report_pptx', 'audit_attendance_register_docx', 'audit_checklist_xlsx', 'audit_additional_documents', 'audit_car_report_docx'])).max(updateEmailRuleResponseRecipientConfigReportAttachmentsMax).optional().describe('Event-specific generated reports to attach together. An empty array means no attachments and overrides the legacy single selection.'),
+  "bodyRichText": zod.record(zod.string(), zod.unknown()).nullish().describe('Validated rich email body document, supporting paragraphs, bold, italic, underline and hex text colors. Plain bodyTemplate is derived from this document.'),
+  "templateMode": zod.enum(['standard', 'lesson_learned_visual']).optional().describe('Optional email layout mode. lesson_learned_visual is available only on lessons.lesson_form.approve and renders the business-approved HTML Lesson Learned summary with inline logo\/photos and AI one-liners.')
 }).optional(),
   "receiverUserId": zod.string().nullish(),
   "receiverName": zod.string().nullish(),
@@ -16347,6 +17042,8 @@ export const ReorderEmailRulesBody = zod.object({
 })
 
 export const reorderEmailRulesResponseEventTypeRegExp = new RegExp('^[a-z0-9_-]+\\.[a-z0-9_-]+\\.[a-z0-9_-]+$');
+export const reorderEmailRulesResponseRecipientConfigReminderDaysMax = 365;
+
 export const reorderEmailRulesResponseRecipientConfigCcRecipientUserIdRegExp = new RegExp('^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$');
 export const reorderEmailRulesResponseRecipientConfigCcRecipientNameMax = 200;
 
@@ -16381,8 +17078,9 @@ export const ReorderEmailRulesResponseItem = zod.object({
   "priority": zod.number(),
   "eventType": zod.string().regex(reorderEmailRulesResponseEventTypeRegExp),
   "createdByUserId": zod.string().nullish(),
-  "recipientMode": zod.enum(['all_users', 'internal_user', 'external_email', 'workspace_role', 'project_members', 'project_role', 'linked_approver', 'linked_creator']),
+  "recipientMode": zod.enum(['all_users', 'internal_user', 'external_email', 'workspace_role', 'project_members', 'project_role', 'linked_approver', 'linked_creator', 'audit_reminder_participants']),
   "recipientConfig": zod.object({
+  "reminderDays": zod.number().min(1).max(reorderEmailRulesResponseRecipientConfigReminderDaysMax).optional().describe('Calendar days before the individual audit\'s planned start'),
   "ccRecipient": zod.object({
   "mode": zod.enum(['all_users', 'internal_user', 'external_email', 'workspace_role', 'project_members', 'project_role', 'linked_approver', 'linked_creator']),
   "userId": zod.string().regex(reorderEmailRulesResponseRecipientConfigCcRecipientUserIdRegExp).optional(),
@@ -16399,9 +17097,10 @@ export const ReorderEmailRulesResponseItem = zod.object({
   "senderMode": zod.enum(['form_creator', 'approving_user']).optional(),
   "subjectTemplate": zod.string().max(reorderEmailRulesResponseRecipientConfigSubjectTemplateMax).optional(),
   "bodyTemplate": zod.string().max(reorderEmailRulesResponseRecipientConfigBodyTemplateMax).optional(),
-  "reportAttachment": zod.union([zod.literal(null),zod.literal('lesson_pdf'),zod.literal('qaqc_report_pdf'),zod.literal('qaqc_dashboard_pdf'),zod.literal('audit_schedule_pdf'),zod.literal('audit_plan_pdf'),zod.literal('audit_report_pdf'),zod.literal('audit_report_pptx')]).nullish().describe('Legacy single report selection. Used only when reportAttachments is omitted.'),
-  "reportAttachments": zod.array(zod.enum(['lesson_pdf', 'qaqc_report_pdf', 'qaqc_dashboard_pdf', 'audit_schedule_pdf', 'audit_plan_pdf', 'audit_report_pdf', 'audit_report_pptx'])).max(reorderEmailRulesResponseRecipientConfigReportAttachmentsMax).optional().describe('Event-specific generated reports to attach together. An empty array means no attachments and overrides the legacy single selection.'),
-  "bodyRichText": zod.record(zod.string(), zod.unknown()).nullish().describe('Validated rich email body document, supporting paragraphs, bold, italic, underline and hex text colors. Plain bodyTemplate is derived from this document.')
+  "reportAttachment": zod.union([zod.literal(null),zod.literal('lesson_pdf'),zod.literal('qaqc_report_pdf'),zod.literal('qaqc_dashboard_pdf'),zod.literal('audit_schedule_pdf'),zod.literal('audit_plan_pdf'),zod.literal('audit_report_pdf'),zod.literal('audit_report_pptx'),zod.literal('audit_attendance_register_docx')]).nullish().describe('Legacy single report selection. Used only when reportAttachments is omitted.'),
+  "reportAttachments": zod.array(zod.enum(['lesson_pdf', 'qaqc_report_pdf', 'qaqc_dashboard_pdf', 'audit_schedule_pdf', 'audit_plan_pdf', 'audit_report_pdf', 'audit_report_pptx', 'audit_attendance_register_docx', 'audit_checklist_xlsx', 'audit_additional_documents', 'audit_car_report_docx'])).max(reorderEmailRulesResponseRecipientConfigReportAttachmentsMax).optional().describe('Event-specific generated reports to attach together. An empty array means no attachments and overrides the legacy single selection.'),
+  "bodyRichText": zod.record(zod.string(), zod.unknown()).nullish().describe('Validated rich email body document, supporting paragraphs, bold, italic, underline and hex text colors. Plain bodyTemplate is derived from this document.'),
+  "templateMode": zod.enum(['standard', 'lesson_learned_visual']).optional().describe('Optional email layout mode. lesson_learned_visual is available only on lessons.lesson_form.approve and renders the business-approved HTML Lesson Learned summary with inline logo\/photos and AI one-liners.')
 }).optional(),
   "receiverUserId": zod.string().nullish(),
   "receiverName": zod.string().nullish(),
@@ -16610,6 +17309,8 @@ export const SimulateEmailRuleBody = zod.object({
 })
 
 export const simulateEmailRuleResponseRuleOneEventTypeRegExp = new RegExp('^[a-z0-9_-]+\\.[a-z0-9_-]+\\.[a-z0-9_-]+$');
+export const simulateEmailRuleResponseRuleOneRecipientConfigReminderDaysMax = 365;
+
 export const simulateEmailRuleResponseRuleOneRecipientConfigCcRecipientUserIdRegExp = new RegExp('^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$');
 export const simulateEmailRuleResponseRuleOneRecipientConfigCcRecipientNameMax = 200;
 
@@ -16646,8 +17347,9 @@ export const SimulateEmailRuleResponse = zod.object({
   "priority": zod.number(),
   "eventType": zod.string().regex(simulateEmailRuleResponseRuleOneEventTypeRegExp),
   "createdByUserId": zod.string().nullish(),
-  "recipientMode": zod.enum(['all_users', 'internal_user', 'external_email', 'workspace_role', 'project_members', 'project_role', 'linked_approver', 'linked_creator']),
+  "recipientMode": zod.enum(['all_users', 'internal_user', 'external_email', 'workspace_role', 'project_members', 'project_role', 'linked_approver', 'linked_creator', 'audit_reminder_participants']),
   "recipientConfig": zod.object({
+  "reminderDays": zod.number().min(1).max(simulateEmailRuleResponseRuleOneRecipientConfigReminderDaysMax).optional().describe('Calendar days before the individual audit\'s planned start'),
   "ccRecipient": zod.object({
   "mode": zod.enum(['all_users', 'internal_user', 'external_email', 'workspace_role', 'project_members', 'project_role', 'linked_approver', 'linked_creator']),
   "userId": zod.string().regex(simulateEmailRuleResponseRuleOneRecipientConfigCcRecipientUserIdRegExp).optional(),
@@ -16664,9 +17366,10 @@ export const SimulateEmailRuleResponse = zod.object({
   "senderMode": zod.enum(['form_creator', 'approving_user']).optional(),
   "subjectTemplate": zod.string().max(simulateEmailRuleResponseRuleOneRecipientConfigSubjectTemplateMax).optional(),
   "bodyTemplate": zod.string().max(simulateEmailRuleResponseRuleOneRecipientConfigBodyTemplateMax).optional(),
-  "reportAttachment": zod.union([zod.literal(null),zod.literal('lesson_pdf'),zod.literal('qaqc_report_pdf'),zod.literal('qaqc_dashboard_pdf'),zod.literal('audit_schedule_pdf'),zod.literal('audit_plan_pdf'),zod.literal('audit_report_pdf'),zod.literal('audit_report_pptx')]).nullish().describe('Legacy single report selection. Used only when reportAttachments is omitted.'),
-  "reportAttachments": zod.array(zod.enum(['lesson_pdf', 'qaqc_report_pdf', 'qaqc_dashboard_pdf', 'audit_schedule_pdf', 'audit_plan_pdf', 'audit_report_pdf', 'audit_report_pptx'])).max(simulateEmailRuleResponseRuleOneRecipientConfigReportAttachmentsMax).optional().describe('Event-specific generated reports to attach together. An empty array means no attachments and overrides the legacy single selection.'),
-  "bodyRichText": zod.record(zod.string(), zod.unknown()).nullish().describe('Validated rich email body document, supporting paragraphs, bold, italic, underline and hex text colors. Plain bodyTemplate is derived from this document.')
+  "reportAttachment": zod.union([zod.literal(null),zod.literal('lesson_pdf'),zod.literal('qaqc_report_pdf'),zod.literal('qaqc_dashboard_pdf'),zod.literal('audit_schedule_pdf'),zod.literal('audit_plan_pdf'),zod.literal('audit_report_pdf'),zod.literal('audit_report_pptx'),zod.literal('audit_attendance_register_docx')]).nullish().describe('Legacy single report selection. Used only when reportAttachments is omitted.'),
+  "reportAttachments": zod.array(zod.enum(['lesson_pdf', 'qaqc_report_pdf', 'qaqc_dashboard_pdf', 'audit_schedule_pdf', 'audit_plan_pdf', 'audit_report_pdf', 'audit_report_pptx', 'audit_attendance_register_docx', 'audit_checklist_xlsx', 'audit_additional_documents', 'audit_car_report_docx'])).max(simulateEmailRuleResponseRuleOneRecipientConfigReportAttachmentsMax).optional().describe('Event-specific generated reports to attach together. An empty array means no attachments and overrides the legacy single selection.'),
+  "bodyRichText": zod.record(zod.string(), zod.unknown()).nullish().describe('Validated rich email body document, supporting paragraphs, bold, italic, underline and hex text colors. Plain bodyTemplate is derived from this document.'),
+  "templateMode": zod.enum(['standard', 'lesson_learned_visual']).optional().describe('Optional email layout mode. lesson_learned_visual is available only on lessons.lesson_form.approve and renders the business-approved HTML Lesson Learned summary with inline logo\/photos and AI one-liners.')
 }).optional(),
   "receiverUserId": zod.string().nullish(),
   "receiverName": zod.string().nullish(),

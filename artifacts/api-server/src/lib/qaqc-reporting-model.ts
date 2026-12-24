@@ -1,4 +1,4 @@
-import { dailyDisciplineSnapshot, duplicateNcrAgeingRows } from "@workspace/field-controls";
+import { dailyDisciplineSnapshot, duplicateNcrAgeingRows, dailyPendingStatusApplies } from "@workspace/field-controls";
 
 export type ReportType = "monthly" | "daily" | "csat";
 export type ValidationResult = { valid: boolean; errors: string[] };
@@ -283,7 +283,7 @@ function validateDaily(data: Record<string, any>, submit: boolean, errors: strin
   for (const type of LEGACY_DOCUMENT_TYPES) {
     if (data.documentTypes?.[type] !== undefined) check(data.documentTypes[type], `documentTypes.${type}`);
   }
-  for (const entity of ENTITIES) for (const status of PENDING_STATUSES) for (const bucket of BUCKETS)
+  for (const entity of ENTITIES) for (const status of PENDING_STATUSES.filter(key => dailyPendingStatusApplies(entity, key))) for (const bucket of BUCKETS)
     check(data.pending?.[entity]?.[status]?.[bucket], `pending.${entity}.${status}.${bucket}`);
   for (const field of ["incoming", "outgoing"]) check(data.correspondence?.[field], `correspondence.${field}`);
   for (const field of DAILY_REJECTED_SUBMISSION_TYPES) check(data.rejectedSubmissions?.[field], `rejectedSubmissions.${field}`);

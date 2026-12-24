@@ -4,11 +4,13 @@ import type { ReportSectionData } from "./audit-consolidated-report";
 
 export type AuditReportSigner = { userId?: string; name: string; at?: string };
 export type AuditPptxSignoff = { prepared: AuditReportSigner; reviewed: AuditReportSigner[]; approved?: AuditReportSigner;
+  director?: AuditReportSigner & { designation: string };
   history: Array<{ level: number; decision: string; name: string; at: string; remarks: string }> };
 
 /** Only actual decisions in the current report submission cycle can sign this report. */
 export function auditPptxSignoff(input: {
   leadId?: string | null; completedAt?: string | null; approval?: AuditReportApprovalState;
+  director?: { userId: string; name: string; designation: string; capturedAt: string };
 }, names: Map<string, string>): AuditPptxSignoff {
   const state = input.approval;
   const history = state?.history ?? [];
@@ -28,6 +30,9 @@ export function auditPptxSignoff(input: {
     prepared: { userId: input.leadId || undefined, name: names.get(input.leadId ?? "") || "-", at: input.completedAt || undefined },
     reviewed: approvals.filter(row => row !== final).map(signer),
     ...(final ? { approved: signer(final) } : {}),
+    ...(input.director ? { director: {
+      userId: input.director.userId, name: input.director.name, designation: input.director.designation, at: input.director.capturedAt,
+    } } : {}),
     history: history.filter(row => Number.isFinite(Date.parse(row.at)))
       .map(row => ({ level: row.level, decision: row.decision,
         name: row.userName?.trim() || names.get(row.userId) || "-", at: row.at, remarks: row.remarks }))
@@ -44,8 +49,11 @@ export function applyAuditPptxSignoff(sections: ReportSectionData[], signoff: Au
     ["Approved by", signoff.approved ? [signoff.approved] : []],
   ];
   const table = { title: "Sign-off", columns: ["Role", "Name", "Signature", "Date"],
-    rows: groups.map(([role, people]) => [role, people.map(person => person.name).join("\n") || "-", "-",
-      people.map(person => date(person.at)).join("\n") || "-"]) };
+    rows: [...groups, ["QA/QC Director", signoff.director ? [signoff.director] : []] as [string, AuditReportSigner[]]]
+      .map(([role, people]) => [role, people.map(person => {
+        if (role === "QA/QC Director" && signoff.director) return `${person.name}\n${signoff.director.designation}`;
+        return person.name;
+      }).join("\n") || "-", "-", people.map(person => date(person.at)).join("\n") || "-"]) };
   conclusion.tables = [table];
   const control = sections.find(section => section.key === "document-control");
   if (control) {

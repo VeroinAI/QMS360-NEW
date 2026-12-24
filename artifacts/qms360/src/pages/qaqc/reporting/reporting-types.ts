@@ -1,5 +1,6 @@
 // Local typing for the generic QAQC SOW report payloads (see .local/qaqc-sow-contract.md).
 // Calculated values are always derived; they are previewed on the client and never written.
+import { dailyPendingStatusApplies } from '@workspace/field-controls';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Obj = Record<string, any>;
 export type DeepReadonly<T> = T extends (infer U)[] ? readonly DeepReadonly<U>[] : T extends object ? { readonly [K in keyof T]: DeepReadonly<T[K]> } : T;
@@ -110,7 +111,7 @@ export function calcDaily(d: Obj) {
     disc[`${cat}.${dn}`] = { total: sum(DISC_STATUSES.map(([s]) => r[s])) };
   }
   const pending: Record<string, number> = {};
-  for (const e of ENTITIES) pending[e] = sum(PEND_STATUSES.flatMap(([s]) => PEND_BUCKETS.map(([b]) => d.pending?.[e]?.[s]?.[b])));
+  for (const e of ENTITIES) pending[e] = sum(PEND_STATUSES.filter(([s]) => dailyPendingStatusApplies(e, s)).flatMap(([s]) => PEND_BUCKETS.map(([b]) => d.pending?.[e]?.[s]?.[b])));
   const validationIssues = dailyValidationIssues(d);
   return { disc, pending, pendingTotal: sum(Object.values(pending)), issues: validationIssues.map(issue => issue.message), validationIssues };
 }
@@ -146,7 +147,7 @@ export function dailyValidationIssues(d: Obj): DailyValidationIssue[] {
     count(['correspondence', key], `Correspondence → ${label}`);
   for (const [key, label] of REJECTED_SUBMISSION_TYPES)
     count(['rejectedSubmissions', key], `Rejected Submissions → ${label}`);
-  for (const entity of ENTITIES) for (const [status, label] of PEND_STATUSES) for (const [bucket, bucketLabel] of PEND_BUCKETS)
+  for (const entity of ENTITIES) for (const [status, label] of PEND_STATUSES.filter(([s]) => dailyPendingStatusApplies(entity, s))) for (const [bucket, bucketLabel] of PEND_BUCKETS)
     count(['pending', entity, status, bucket], `Submission Review — Pending Days → ${entity} → ${status === 'underReview' ? 'Under Review' : `Status ${label}`} → ${bucketLabel}`);
   return issues;
 }
@@ -155,7 +156,7 @@ export function dailyPaths(): (string | number)[][] {
   const out: (string | number)[][] = [];
   for (const cat of ['drawings', 'submittals']) for (const dn of DISCIPLINES) for (const [s] of DISC_STATUSES) out.push(['disciplines', cat, dn, s]);
   for (const t of DOC_TYPES) out.push(['documentTypes', t]);
-  for (const e of ENTITIES) for (const [s] of PEND_STATUSES) for (const [b] of PEND_BUCKETS) out.push(['pending', e, s, b]);
+  for (const e of ENTITIES) for (const [s] of PEND_STATUSES.filter(([key]) => dailyPendingStatusApplies(e, key))) for (const [b] of PEND_BUCKETS) out.push(['pending', e, s, b]);
   out.push(['correspondence', 'incoming'], ['correspondence', 'outgoing']);
   for (const [key] of REJECTED_SUBMISSION_TYPES) out.push(['rejectedSubmissions', key]);
   return out;

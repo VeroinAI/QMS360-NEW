@@ -1,7 +1,7 @@
 type CarLandingEntry = {
   projectId?: string | null; department?: string | null; projectName?: string;
   classification: string; status: string; riskLevel?: string | null;
-  actionTakerId?: string | null; actionTakerName: string;
+  actionTakerId?: string | null; actionTakerName: string; actionTakerEmail?: string | null;
   car?: { carNumber?: string | null };
 };
 
@@ -52,17 +52,20 @@ export function matchesCarLandingFilters(entry: CarLandingEntry, query: Record<s
 }
 
 export function carLandingOptions(entries: CarLandingEntry[]) {
-  const options = (key: (entry: CarLandingEntry) => string | null | undefined, name = key) =>
+  const options = (key: (entry: CarLandingEntry) => string | null | undefined, name = key,
+    email?: (entry: CarLandingEntry) => string | null | undefined) =>
     [...new Map(entries.flatMap(entry => {
       const id = key(entry);
-      return id ? [[id, name(entry) || id] as const] : [];
-    })).entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
+      const label = name(entry) || id;
+      return id ? [[id, email ? { name: label, email: email(entry) ?? null } : { name: label }] as const] : [];
+    })).entries()].map(([id, person]) => ({ id, ...person })).sort((a, b) =>
+      (a.name ?? "").localeCompare(b.name ?? ""));
   return {
     carNumbers: options(row => row.car?.carNumber),
     projectDepartments: options(carProjectDepartmentKey, row => row.department || row.projectName),
     auditFindings: options(row => row.classification),
     riskLevels: options(row => row.riskLevel),
-    actionTakers: options(row => row.actionTakerId, row => row.actionTakerName),
+    actionTakers: options(row => row.actionTakerId, row => row.actionTakerName, row => row.actionTakerEmail),
     statuses: options(row => row.status),
   };
 }

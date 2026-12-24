@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { getGetAuditQueryKey, getGetAuditReportNumberingQueryKey, useSaveAuditReportDetails } from "@workspace/api-client-react";
+import {
+  getGetAuditQueryKey, getGetAuditReportNumberingQueryKey,
+  useGenerateAuditConclusionSummary, useSaveAuditReportDetails,
+} from "@workspace/api-client-react";
 import type { Audit } from "@workspace/api-client-react";
 import { auditReportDetailGroups, auditReportDetailsErrors, type AuditReportDetailsData } from "@workspace/field-controls";
-import { Plus, Trash2 } from "lucide-react";
+import { LoaderCircle, Plus, Sparkles, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -38,7 +41,9 @@ export function AuditReportDetailsEditor({ audit }: { audit: Audit }) {
     if (!dirty.current) setData({ values: audit.reportDetails?.values ?? {}, rows: audit.reportDetails?.rows ?? {} });
   }, [serverKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const canEdit = useAuditEditAccess(audit, "reportDetails");
-  const save = useSaveAuditReportDetails(); const qc = useQueryClient(); const { toast } = useToast();
+  const save = useSaveAuditReportDetails();
+  const generateConclusion = useGenerateAuditConclusionSummary();
+  const qc = useQueryClient(); const { toast } = useToast();
   const setValue = (k: string, v: string) => { dirty.current = true; setData(d => ({ ...d, values: { ...d.values, [k]: v } })); };
   const setRows = (k: string, fn: (rows: Array<Record<string, string>>) => Array<Record<string, string>>) => { dirty.current = true; setData(d => ({ ...d, rows: { ...d.rows, [k]: fn(d.rows[k] ?? []) } })); };
   const submit = () => {
@@ -58,7 +63,21 @@ export function AuditReportDetailsEditor({ audit }: { audit: Audit }) {
       onError: e => toast({ title: "Unable to save report details", description: e instanceof Error ? e.message : "Please try again.", variant: "destructive" }),
     });
   };
-  const disabled = !canEdit || save.isPending;
+  const generateAiSummary = () => generateConclusion.mutate({
+    id: audit.id,
+    data: { existingConclusion: data.values.overallConclusion ?? "" },
+  }, {
+    onSuccess: result => {
+      setValue("overallConclusion", result.summary);
+      toast({ title: "AI summary added", description: "Review and edit the conclusion before saving report details." });
+    },
+    onError: error => toast({
+      title: "Unable to generate an AI summary",
+      description: error instanceof Error ? error.message : "Please try again or enter the conclusion manually.",
+      variant: "destructive",
+    }),
+  });
+  const disabled = !canEdit || save.isPending || generateConclusion.isPending;
   return <div className="space-y-4">
     <p className="text-sm text-muted-foreground">These fields appear only in the consolidated audit report. They can be completed before or after the audit is marked Complete.</p>
     <Card><CardContent className="space-y-1.5 pt-6">
@@ -71,7 +90,18 @@ export function AuditReportDetailsEditor({ audit }: { audit: Audit }) {
       <CardContent className="space-y-6">
         {group.fields.length > 0 && <div className="grid gap-4 md:grid-cols-2">{group.fields.filter(f => f.key !== "notRepresented").map(f => {
           const id = `rd-${group.key}-${f.key}`;
-          return <div key={f.key} className={`space-y-1.5 ${f.type === "textarea" ? "md:col-span-2" : ""}`}><Label htmlFor={id}>{f.label}</Label><Control id={id} field={f} value={data.values[f.key] ?? ""} disabled={disabled} onChange={v => setValue(f.key, v)} /></div>;
+          return <div key={f.key} className={`space-y-1.5 ${f.type === "textarea" ? "md:col-span-2" : ""}`}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Label htmlFor={id}>{f.label}</Label>
+              {f.key === "overallConclusion" && canEdit && (
+                <Button type="button" size="sm" variant="outline" onClick={generateAiSummary} disabled={disabled} data-testid="button-generate-audit-conclusion">
+                  {generateConclusion.isPending ? <LoaderCircle className="mr-2 size-4 animate-spin" /> : <Sparkles className="mr-2 size-4" />}
+                  {generateConclusion.isPending ? "Generating…" : "Generate AI summary"}
+                </Button>
+              )}
+            </div>
+            <Control id={id} field={f} value={data.values[f.key] ?? ""} disabled={disabled} onChange={v => setValue(f.key, v)} />
+          </div>;
         })}</div>}
         {group.collections?.map(col => {
           const rows = data.rows[col.key] ?? [];

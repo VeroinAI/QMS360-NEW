@@ -40,7 +40,18 @@ import type {
   AuditBody,
   AuditCarNumberRangeInput,
   AuditChecklistImportItem,
+  AuditChecklistItemCreateInput,
   AuditChecklistItemInput,
+  AuditConclusionSummary,
+  AuditConclusionSummaryInput,
+  AuditDelegationOptions,
+  AuditDelegationTaskOption,
+  AuditDirectorAssignment,
+  AuditDirectorAssignmentBulkInput,
+  AuditDirectorAssignmentBulkResult,
+  AuditDirectorAssignmentEndInput,
+  AuditDirectorAssignmentInput,
+  AuditDirectorAssignmentList,
   AuditDocumentStatusInput,
   AuditDronaImportInput,
   AuditDronaImportResult,
@@ -73,9 +84,11 @@ import type {
   AuditProgramme,
   AuditProgrammeBody,
   AuditProgrammePage,
+  AuditProgrammeReviewBody,
   AuditProgrammeSignatories,
   AuditProgrammeSubmissionBody,
   AuditProgrammeTeamLeadsBody,
+  AuditProgrammeWithdrawalBody,
   AuditProjectProgressInput,
   AuditReportApprovalDecisionInput,
   AuditReportDetails,
@@ -88,6 +101,7 @@ import type {
   AuditScheduleNumbering,
   AuditSchedulePageResponse,
   AuditScheduleSubmissionBody,
+  AuditTaskDelegationInput,
   AuditTeamLeadOption,
   AuditUserProfileUpdateResult,
   AuditWorkspaceUserPage,
@@ -181,6 +195,7 @@ import type {
   GeneratedAuditReport,
   GetAuditCapabilities200,
   GetAuditDashboardParams,
+  GetAuditDelegationOptionsParams,
   GetAuditEscalationsParams,
   GetAuditFindingsLogReportParams,
   GetAuditOpenVsClosedReportParams,
@@ -238,6 +253,7 @@ import type {
   LessonsReferenceData,
   LessonsRoleAssignment,
   ListAuditAccessQueueParams,
+  ListAuditDelegationPendingTasksParams,
   ListAuditDelegationsParams,
   ListAuditEvidenceParams,
   ListAuditFindingRegisterParams,
@@ -313,6 +329,8 @@ import type {
   MaterialInspectionEntry,
   MaterialInspectionPageResponse,
   MeetingBody,
+  MySignatureInput,
+  MySignatureResult,
   NotificationPageResponse,
   NotificationTemplateBody,
   NotificationTemplatePageResponse,
@@ -329,6 +347,7 @@ import type {
   PlatformRole,
   PlatformRoleUpdate,
   PlatformRoleUpdateResult,
+  PlatformSignaturePolicy,
   PreviewQaqcHistoricalWorkbook200,
   Project,
   ProjectAdditionalDataInput,
@@ -4950,6 +4969,302 @@ export const useUpdatePlatformDateFormat = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getUpdatePlatformDateFormatMutationOptions(options));
+    }
+
+export const getGetPlatformSignaturePolicyUrl = () => {
+
+
+
+
+  return `/api/platform/signature-policy`
+}
+
+/**
+ * @summary Get organization self-service user signature upload and missing-signature policy
+ */
+export const getPlatformSignaturePolicy = async ( options?: Parameters<typeof customFetch>[1]): Promise<PlatformSignaturePolicy> => {
+
+  return customFetch<PlatformSignaturePolicy>(getGetPlatformSignaturePolicyUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPlatformSignaturePolicyQueryKey = () => {
+    return [
+    `/api/platform/signature-policy`
+    ] as const;
+    }
+
+
+export const getGetPlatformSignaturePolicyQueryOptions = <TData = Awaited<ReturnType<typeof getPlatformSignaturePolicy>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPlatformSignaturePolicy>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPlatformSignaturePolicyQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPlatformSignaturePolicy>>> = ({ signal }) => getPlatformSignaturePolicy({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPlatformSignaturePolicy>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetPlatformSignaturePolicyQueryResult = NonNullable<Awaited<ReturnType<typeof getPlatformSignaturePolicy>>>
+export type GetPlatformSignaturePolicyQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Get organization self-service user signature upload and missing-signature policy
+ */
+
+export function useGetPlatformSignaturePolicy<TData = Awaited<ReturnType<typeof getPlatformSignaturePolicy>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPlatformSignaturePolicy>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetPlatformSignaturePolicyQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdatePlatformSignaturePolicyUrl = () => {
+
+
+
+
+  return `/api/platform/signature-policy`
+}
+
+/**
+ * @summary Update organization self-service user signature upload and missing-signature policy (administrator only)
+ */
+export const updatePlatformSignaturePolicy = async (platformSignaturePolicy: PlatformSignaturePolicy, options?: Parameters<typeof customFetch>[1]): Promise<PlatformSignaturePolicy> => {
+
+  return customFetch<PlatformSignaturePolicy>(getUpdatePlatformSignaturePolicyUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(platformSignaturePolicy)
+  }
+);}
+
+
+
+
+
+export const getUpdatePlatformSignaturePolicyMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updatePlatformSignaturePolicy>>, TError,{data: BodyType<PlatformSignaturePolicy>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updatePlatformSignaturePolicy>>, TError,{data: BodyType<PlatformSignaturePolicy>}, TContext> => {
+
+const mutationKey = ['updatePlatformSignaturePolicy'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updatePlatformSignaturePolicy>>, {data: BodyType<PlatformSignaturePolicy>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  updatePlatformSignaturePolicy(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdatePlatformSignaturePolicyMutationResult = NonNullable<Awaited<ReturnType<typeof updatePlatformSignaturePolicy>>>
+    export type UpdatePlatformSignaturePolicyMutationBody = BodyType<PlatformSignaturePolicy>
+    export type UpdatePlatformSignaturePolicyMutationError = ErrorType<void>
+
+    /**
+ * @summary Update organization self-service user signature upload and missing-signature policy (administrator only)
+ */
+export const useUpdatePlatformSignaturePolicy = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updatePlatformSignaturePolicy>>, TError,{data: BodyType<PlatformSignaturePolicy>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updatePlatformSignaturePolicy>>,
+        TError,
+        {data: BodyType<PlatformSignaturePolicy>},
+        TContext
+      > => {
+      return useMutation(getUpdatePlatformSignaturePolicyMutationOptions(options));
+    }
+
+export const getGetMySignatureUrl = () => {
+
+
+
+
+  return `/api/platform/me/signature`
+}
+
+/**
+ * @summary Stream the current signed-in user's signature image
+ */
+export const getMySignature = async ( options?: Parameters<typeof customFetch>[1]): Promise<Blob> => {
+
+  return customFetch<Blob>(getGetMySignatureUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetMySignatureQueryKey = () => {
+    return [
+    `/api/platform/me/signature`
+    ] as const;
+    }
+
+
+export const getGetMySignatureQueryOptions = <TData = Awaited<ReturnType<typeof getMySignature>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getMySignature>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetMySignatureQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getMySignature>>> = ({ signal }) => getMySignature({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getMySignature>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetMySignatureQueryResult = NonNullable<Awaited<ReturnType<typeof getMySignature>>>
+export type GetMySignatureQueryError = ErrorType<void>
+
+
+/**
+ * @summary Stream the current signed-in user's signature image
+ */
+
+export function useGetMySignature<TData = Awaited<ReturnType<typeof getMySignature>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getMySignature>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetMySignatureQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateMySignatureUrl = () => {
+
+
+
+
+  return `/api/platform/me/signature`
+}
+
+/**
+ * @summary Upload or replace the current signed-in user's signature image
+ */
+export const updateMySignature = async (mySignatureInput: MySignatureInput, options?: Parameters<typeof customFetch>[1]): Promise<MySignatureResult> => {
+
+  return customFetch<MySignatureResult>(getUpdateMySignatureUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(mySignatureInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateMySignatureMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateMySignature>>, TError,{data: BodyType<MySignatureInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateMySignature>>, TError,{data: BodyType<MySignatureInput>}, TContext> => {
+
+const mutationKey = ['updateMySignature'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateMySignature>>, {data: BodyType<MySignatureInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateMySignature(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateMySignatureMutationResult = NonNullable<Awaited<ReturnType<typeof updateMySignature>>>
+    export type UpdateMySignatureMutationBody = BodyType<MySignatureInput>
+    export type UpdateMySignatureMutationError = ErrorType<void>
+
+    /**
+ * @summary Upload or replace the current signed-in user's signature image
+ */
+export const useUpdateMySignature = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateMySignature>>, TError,{data: BodyType<MySignatureInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateMySignature>>,
+        TError,
+        {data: BodyType<MySignatureInput>},
+        TContext
+      > => {
+      return useMutation(getUpdateMySignatureMutationOptions(options));
     }
 
 export const getGetOrganizationSettingsUrl = () => {
@@ -21418,14 +21733,14 @@ export const getReviewAuditProgrammeUrl = (id: string,) => {
  * @summary Review current programme approval step
  */
 export const reviewAuditProgramme = async (id: string,
-    approvalReviewBody: ApprovalReviewBody, options?: Parameters<typeof customFetch>[1]): Promise<AuditProgramme> => {
+    auditProgrammeReviewBody: AuditProgrammeReviewBody, options?: Parameters<typeof customFetch>[1]): Promise<AuditProgramme> => {
 
   return customFetch<AuditProgramme>(getReviewAuditProgrammeUrl(id),
   {
     ...options,
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(approvalReviewBody)
+    body: JSON.stringify(auditProgrammeReviewBody)
   }
 );}
 
@@ -21434,8 +21749,8 @@ export const reviewAuditProgramme = async (id: string,
 
 
 export const getReviewAuditProgrammeMutationOptions = <TError = ErrorType<unknown>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reviewAuditProgramme>>, TError,{id: string;data: BodyType<ApprovalReviewBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof reviewAuditProgramme>>, TError,{id: string;data: BodyType<ApprovalReviewBody>}, TContext> => {
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reviewAuditProgramme>>, TError,{id: string;data: BodyType<AuditProgrammeReviewBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof reviewAuditProgramme>>, TError,{id: string;data: BodyType<AuditProgrammeReviewBody>}, TContext> => {
 
 const mutationKey = ['reviewAuditProgramme'];
 const {mutation: mutationOptions, request: requestOptions} = options ?
@@ -21447,7 +21762,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reviewAuditProgramme>>, {id: string;data: BodyType<ApprovalReviewBody>}> = (props) => {
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reviewAuditProgramme>>, {id: string;data: BodyType<AuditProgrammeReviewBody>}> = (props) => {
           const {id,data} = props ?? {};
 
           return  reviewAuditProgramme(id,data,requestOptions)
@@ -21461,21 +21776,93 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type ReviewAuditProgrammeMutationResult = NonNullable<Awaited<ReturnType<typeof reviewAuditProgramme>>>
-    export type ReviewAuditProgrammeMutationBody = BodyType<ApprovalReviewBody>
+    export type ReviewAuditProgrammeMutationBody = BodyType<AuditProgrammeReviewBody>
     export type ReviewAuditProgrammeMutationError = ErrorType<unknown>
 
     /**
  * @summary Review current programme approval step
  */
 export const useReviewAuditProgramme = <TError = ErrorType<unknown>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reviewAuditProgramme>>, TError,{id: string;data: BodyType<ApprovalReviewBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reviewAuditProgramme>>, TError,{id: string;data: BodyType<AuditProgrammeReviewBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
         Awaited<ReturnType<typeof reviewAuditProgramme>>,
         TError,
-        {id: string;data: BodyType<ApprovalReviewBody>},
+        {id: string;data: BodyType<AuditProgrammeReviewBody>},
         TContext
       > => {
       return useMutation(getReviewAuditProgrammeMutationOptions(options));
+    }
+
+export const getWithdrawAuditProgrammeUrl = (id: string,) => {
+
+
+
+
+  return `/api/audit/programmes/${id}/withdraw`
+}
+
+/**
+ * @summary Withdraw a pending Audit Schedule as its creator
+ */
+export const withdrawAuditProgramme = async (id: string,
+    auditProgrammeWithdrawalBody: AuditProgrammeWithdrawalBody, options?: Parameters<typeof customFetch>[1]): Promise<AuditProgramme> => {
+
+  return customFetch<AuditProgramme>(getWithdrawAuditProgrammeUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(auditProgrammeWithdrawalBody)
+  }
+);}
+
+
+
+
+
+export const getWithdrawAuditProgrammeMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof withdrawAuditProgramme>>, TError,{id: string;data: BodyType<AuditProgrammeWithdrawalBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof withdrawAuditProgramme>>, TError,{id: string;data: BodyType<AuditProgrammeWithdrawalBody>}, TContext> => {
+
+const mutationKey = ['withdrawAuditProgramme'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof withdrawAuditProgramme>>, {id: string;data: BodyType<AuditProgrammeWithdrawalBody>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  withdrawAuditProgramme(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type WithdrawAuditProgrammeMutationResult = NonNullable<Awaited<ReturnType<typeof withdrawAuditProgramme>>>
+    export type WithdrawAuditProgrammeMutationBody = BodyType<AuditProgrammeWithdrawalBody>
+    export type WithdrawAuditProgrammeMutationError = ErrorType<void>
+
+    /**
+ * @summary Withdraw a pending Audit Schedule as its creator
+ */
+export const useWithdrawAuditProgramme = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof withdrawAuditProgramme>>, TError,{id: string;data: BodyType<AuditProgrammeWithdrawalBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof withdrawAuditProgramme>>,
+        TError,
+        {id: string;data: BodyType<AuditProgrammeWithdrawalBody>},
+        TContext
+      > => {
+      return useMutation(getWithdrawAuditProgrammeMutationOptions(options));
     }
 
 export const getGetAuditScheduleUrl = (id: string,) => {
@@ -23707,6 +24094,155 @@ export const useSaveAuditReportDetails = <TError = ErrorType<void>,
       return useMutation(getSaveAuditReportDetailsMutationOptions(options));
     }
 
+export const getGenerateAuditConclusionSummaryUrl = (id: string,) => {
+
+
+
+
+  return `/api/audit/audits/${id}/report-details/ai-summary`
+}
+
+/**
+ * @summary Generate an editable AI draft for the Audit overall conclusion
+ */
+export const generateAuditConclusionSummary = async (id: string,
+    auditConclusionSummaryInput: AuditConclusionSummaryInput, options?: Parameters<typeof customFetch>[1]): Promise<AuditConclusionSummary> => {
+
+  return customFetch<AuditConclusionSummary>(getGenerateAuditConclusionSummaryUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(auditConclusionSummaryInput)
+  }
+);}
+
+
+
+
+
+export const getGenerateAuditConclusionSummaryMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof generateAuditConclusionSummary>>, TError,{id: string;data: BodyType<AuditConclusionSummaryInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof generateAuditConclusionSummary>>, TError,{id: string;data: BodyType<AuditConclusionSummaryInput>}, TContext> => {
+
+const mutationKey = ['generateAuditConclusionSummary'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof generateAuditConclusionSummary>>, {id: string;data: BodyType<AuditConclusionSummaryInput>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  generateAuditConclusionSummary(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type GenerateAuditConclusionSummaryMutationResult = NonNullable<Awaited<ReturnType<typeof generateAuditConclusionSummary>>>
+    export type GenerateAuditConclusionSummaryMutationBody = BodyType<AuditConclusionSummaryInput>
+    export type GenerateAuditConclusionSummaryMutationError = ErrorType<void>
+
+    /**
+ * @summary Generate an editable AI draft for the Audit overall conclusion
+ */
+export const useGenerateAuditConclusionSummary = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof generateAuditConclusionSummary>>, TError,{id: string;data: BodyType<AuditConclusionSummaryInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof generateAuditConclusionSummary>>,
+        TError,
+        {id: string;data: BodyType<AuditConclusionSummaryInput>},
+        TContext
+      > => {
+      return useMutation(getGenerateAuditConclusionSummaryMutationOptions(options));
+    }
+
+export const getDownloadAuditAttendanceRegisterUrl = (id: string,) => {
+
+
+
+
+  return `/api/audit/audits/${id}/attendance-register.docx`
+}
+
+/**
+ * @summary Download the Word attendance register for an individual audit
+ */
+export const downloadAuditAttendanceRegister = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<Blob> => {
+
+  return customFetch<Blob>(getDownloadAuditAttendanceRegisterUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getDownloadAuditAttendanceRegisterQueryKey = (id: string,) => {
+    return [
+    `/api/audit/audits/${id}/attendance-register.docx`
+    ] as const;
+    }
+
+
+export const getDownloadAuditAttendanceRegisterQueryOptions = <TData = Awaited<ReturnType<typeof downloadAuditAttendanceRegister>>, TError = ErrorType<void>>(id: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof downloadAuditAttendanceRegister>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getDownloadAuditAttendanceRegisterQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof downloadAuditAttendanceRegister>>> = ({ signal }) => downloadAuditAttendanceRegister(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof downloadAuditAttendanceRegister>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type DownloadAuditAttendanceRegisterQueryResult = NonNullable<Awaited<ReturnType<typeof downloadAuditAttendanceRegister>>>
+export type DownloadAuditAttendanceRegisterQueryError = ErrorType<void>
+
+
+/**
+ * @summary Download the Word attendance register for an individual audit
+ */
+
+export function useDownloadAuditAttendanceRegister<TData = Awaited<ReturnType<typeof downloadAuditAttendanceRegister>>, TError = ErrorType<void>>(
+ id: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof downloadAuditAttendanceRegister>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getDownloadAuditAttendanceRegisterQueryOptions(id,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
 export const getDownloadAuditReportPptxUrl = (id: string,) => {
 
 
@@ -24089,14 +24625,14 @@ export const getCreateAuditChecklistItemUrl = (id: string,) => {
  * @summary Append a checklist item
  */
 export const createAuditChecklistItem = async (id: string,
-    auditChecklistItemInput: AuditChecklistItemInput, options?: Parameters<typeof customFetch>[1]): Promise<Audit> => {
+    auditChecklistItemCreateInput: AuditChecklistItemCreateInput, options?: Parameters<typeof customFetch>[1]): Promise<Audit> => {
 
   return customFetch<Audit>(getCreateAuditChecklistItemUrl(id),
   {
     ...options,
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(auditChecklistItemInput)
+    body: JSON.stringify(auditChecklistItemCreateInput)
   }
 );}
 
@@ -24105,8 +24641,8 @@ export const createAuditChecklistItem = async (id: string,
 
 
 export const getCreateAuditChecklistItemMutationOptions = <TError = ErrorType<unknown>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAuditChecklistItem>>, TError,{id: string;data: BodyType<AuditChecklistItemInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof createAuditChecklistItem>>, TError,{id: string;data: BodyType<AuditChecklistItemInput>}, TContext> => {
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAuditChecklistItem>>, TError,{id: string;data: BodyType<AuditChecklistItemCreateInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createAuditChecklistItem>>, TError,{id: string;data: BodyType<AuditChecklistItemCreateInput>}, TContext> => {
 
 const mutationKey = ['createAuditChecklistItem'];
 const {mutation: mutationOptions, request: requestOptions} = options ?
@@ -24118,7 +24654,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createAuditChecklistItem>>, {id: string;data: BodyType<AuditChecklistItemInput>}> = (props) => {
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createAuditChecklistItem>>, {id: string;data: BodyType<AuditChecklistItemCreateInput>}> = (props) => {
           const {id,data} = props ?? {};
 
           return  createAuditChecklistItem(id,data,requestOptions)
@@ -24132,18 +24668,18 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type CreateAuditChecklistItemMutationResult = NonNullable<Awaited<ReturnType<typeof createAuditChecklistItem>>>
-    export type CreateAuditChecklistItemMutationBody = BodyType<AuditChecklistItemInput>
+    export type CreateAuditChecklistItemMutationBody = BodyType<AuditChecklistItemCreateInput>
     export type CreateAuditChecklistItemMutationError = ErrorType<unknown>
 
     /**
  * @summary Append a checklist item
  */
 export const useCreateAuditChecklistItem = <TError = ErrorType<unknown>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAuditChecklistItem>>, TError,{id: string;data: BodyType<AuditChecklistItemInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAuditChecklistItem>>, TError,{id: string;data: BodyType<AuditChecklistItemCreateInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
         Awaited<ReturnType<typeof createAuditChecklistItem>>,
         TError,
-        {id: string;data: BodyType<AuditChecklistItemInput>},
+        {id: string;data: BodyType<AuditChecklistItemCreateInput>},
         TContext
       > => {
       return useMutation(getCreateAuditChecklistItemMutationOptions(options));
@@ -28311,6 +28847,297 @@ export const useRemoveAuditUserRole = <TError = ErrorType<unknown>,
       return useMutation(getRemoveAuditUserRoleMutationOptions(options));
     }
 
+export const getListAuditDirectorAssignmentsUrl = () => {
+
+
+
+
+  return `/api/audit/admin/director-assignments`
+}
+
+/**
+ * @summary List QA/QC Director assignments and available choices
+ */
+export const listAuditDirectorAssignments = async ( options?: Parameters<typeof customFetch>[1]): Promise<AuditDirectorAssignmentList> => {
+
+  return customFetch<AuditDirectorAssignmentList>(getListAuditDirectorAssignmentsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListAuditDirectorAssignmentsQueryKey = () => {
+    return [
+    `/api/audit/admin/director-assignments`
+    ] as const;
+    }
+
+
+export const getListAuditDirectorAssignmentsQueryOptions = <TData = Awaited<ReturnType<typeof listAuditDirectorAssignments>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listAuditDirectorAssignments>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListAuditDirectorAssignmentsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listAuditDirectorAssignments>>> = ({ signal }) => listAuditDirectorAssignments({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAuditDirectorAssignments>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListAuditDirectorAssignmentsQueryResult = NonNullable<Awaited<ReturnType<typeof listAuditDirectorAssignments>>>
+export type ListAuditDirectorAssignmentsQueryError = ErrorType<void>
+
+
+/**
+ * @summary List QA/QC Director assignments and available choices
+ */
+
+export function useListAuditDirectorAssignments<TData = Awaited<ReturnType<typeof listAuditDirectorAssignments>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listAuditDirectorAssignments>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListAuditDirectorAssignmentsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateAuditDirectorAssignmentUrl = () => {
+
+
+
+
+  return `/api/audit/admin/director-assignments`
+}
+
+/**
+ * @summary Assign a QA/QC Director to a project or department from an effective date
+ */
+export const createAuditDirectorAssignment = async (auditDirectorAssignmentInput: AuditDirectorAssignmentInput, options?: Parameters<typeof customFetch>[1]): Promise<AuditDirectorAssignment> => {
+
+  return customFetch<AuditDirectorAssignment>(getCreateAuditDirectorAssignmentUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(auditDirectorAssignmentInput)
+  }
+);}
+
+
+
+
+
+export const getCreateAuditDirectorAssignmentMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAuditDirectorAssignment>>, TError,{data: BodyType<AuditDirectorAssignmentInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createAuditDirectorAssignment>>, TError,{data: BodyType<AuditDirectorAssignmentInput>}, TContext> => {
+
+const mutationKey = ['createAuditDirectorAssignment'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createAuditDirectorAssignment>>, {data: BodyType<AuditDirectorAssignmentInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  createAuditDirectorAssignment(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateAuditDirectorAssignmentMutationResult = NonNullable<Awaited<ReturnType<typeof createAuditDirectorAssignment>>>
+    export type CreateAuditDirectorAssignmentMutationBody = BodyType<AuditDirectorAssignmentInput>
+    export type CreateAuditDirectorAssignmentMutationError = ErrorType<void>
+
+    /**
+ * @summary Assign a QA/QC Director to a project or department from an effective date
+ */
+export const useCreateAuditDirectorAssignment = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAuditDirectorAssignment>>, TError,{data: BodyType<AuditDirectorAssignmentInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createAuditDirectorAssignment>>,
+        TError,
+        {data: BodyType<AuditDirectorAssignmentInput>},
+        TContext
+      > => {
+      return useMutation(getCreateAuditDirectorAssignmentMutationOptions(options));
+    }
+
+export const getCreateAuditDirectorAssignmentsBulkUrl = () => {
+
+
+
+
+  return `/api/audit/admin/director-assignments/bulk`
+}
+
+/**
+ * @summary Assign a QA/QC Director to multiple projects and/or departments from an effective date
+ */
+export const createAuditDirectorAssignmentsBulk = async (auditDirectorAssignmentBulkInput: AuditDirectorAssignmentBulkInput, options?: Parameters<typeof customFetch>[1]): Promise<AuditDirectorAssignmentBulkResult> => {
+
+  return customFetch<AuditDirectorAssignmentBulkResult>(getCreateAuditDirectorAssignmentsBulkUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(auditDirectorAssignmentBulkInput)
+  }
+);}
+
+
+
+
+
+export const getCreateAuditDirectorAssignmentsBulkMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAuditDirectorAssignmentsBulk>>, TError,{data: BodyType<AuditDirectorAssignmentBulkInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createAuditDirectorAssignmentsBulk>>, TError,{data: BodyType<AuditDirectorAssignmentBulkInput>}, TContext> => {
+
+const mutationKey = ['createAuditDirectorAssignmentsBulk'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createAuditDirectorAssignmentsBulk>>, {data: BodyType<AuditDirectorAssignmentBulkInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  createAuditDirectorAssignmentsBulk(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateAuditDirectorAssignmentsBulkMutationResult = NonNullable<Awaited<ReturnType<typeof createAuditDirectorAssignmentsBulk>>>
+    export type CreateAuditDirectorAssignmentsBulkMutationBody = BodyType<AuditDirectorAssignmentBulkInput>
+    export type CreateAuditDirectorAssignmentsBulkMutationError = ErrorType<void>
+
+    /**
+ * @summary Assign a QA/QC Director to multiple projects and/or departments from an effective date
+ */
+export const useCreateAuditDirectorAssignmentsBulk = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAuditDirectorAssignmentsBulk>>, TError,{data: BodyType<AuditDirectorAssignmentBulkInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createAuditDirectorAssignmentsBulk>>,
+        TError,
+        {data: BodyType<AuditDirectorAssignmentBulkInput>},
+        TContext
+      > => {
+      return useMutation(getCreateAuditDirectorAssignmentsBulkMutationOptions(options));
+    }
+
+export const getEndAuditDirectorAssignmentUrl = (id: string,) => {
+
+
+
+
+  return `/api/audit/admin/director-assignments/${id}/end`
+}
+
+/**
+ * @summary End a QA/QC Director assignment
+ */
+export const endAuditDirectorAssignment = async (id: string,
+    auditDirectorAssignmentEndInput: AuditDirectorAssignmentEndInput, options?: Parameters<typeof customFetch>[1]): Promise<AuditDirectorAssignment> => {
+
+  return customFetch<AuditDirectorAssignment>(getEndAuditDirectorAssignmentUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(auditDirectorAssignmentEndInput)
+  }
+);}
+
+
+
+
+
+export const getEndAuditDirectorAssignmentMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof endAuditDirectorAssignment>>, TError,{id: string;data: BodyType<AuditDirectorAssignmentEndInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof endAuditDirectorAssignment>>, TError,{id: string;data: BodyType<AuditDirectorAssignmentEndInput>}, TContext> => {
+
+const mutationKey = ['endAuditDirectorAssignment'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof endAuditDirectorAssignment>>, {id: string;data: BodyType<AuditDirectorAssignmentEndInput>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  endAuditDirectorAssignment(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type EndAuditDirectorAssignmentMutationResult = NonNullable<Awaited<ReturnType<typeof endAuditDirectorAssignment>>>
+    export type EndAuditDirectorAssignmentMutationBody = BodyType<AuditDirectorAssignmentEndInput>
+    export type EndAuditDirectorAssignmentMutationError = ErrorType<void>
+
+    /**
+ * @summary End a QA/QC Director assignment
+ */
+export const useEndAuditDirectorAssignment = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof endAuditDirectorAssignment>>, TError,{id: string;data: BodyType<AuditDirectorAssignmentEndInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof endAuditDirectorAssignment>>,
+        TError,
+        {id: string;data: BodyType<AuditDirectorAssignmentEndInput>},
+        TContext
+      > => {
+      return useMutation(getEndAuditDirectorAssignmentMutationOptions(options));
+    }
+
 export const getListAuditAccessQueueUrl = (params?: ListAuditAccessQueueParams,) => {
   const normalizedParams = new URLSearchParams();
 
@@ -29588,16 +30415,16 @@ export const getCreateAuditDelegationUrl = () => {
 }
 
 /**
- * @summary Create delegation
+ * @summary Create scoped pending task delegation
  */
-export const createAuditDelegation = async (delegationBody: DelegationBody, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+export const createAuditDelegation = async (auditTaskDelegationInput: AuditTaskDelegationInput, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
 
   return customFetch<void>(getCreateAuditDelegationUrl(),
   {
     ...options,
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(delegationBody)
+    body: JSON.stringify(auditTaskDelegationInput)
   }
 );}
 
@@ -29606,8 +30433,8 @@ export const createAuditDelegation = async (delegationBody: DelegationBody, opti
 
 
 export const getCreateAuditDelegationMutationOptions = <TError = ErrorType<unknown>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAuditDelegation>>, TError,{data: BodyType<DelegationBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof createAuditDelegation>>, TError,{data: BodyType<DelegationBody>}, TContext> => {
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAuditDelegation>>, TError,{data: BodyType<AuditTaskDelegationInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createAuditDelegation>>, TError,{data: BodyType<AuditTaskDelegationInput>}, TContext> => {
 
 const mutationKey = ['createAuditDelegation'];
 const {mutation: mutationOptions, request: requestOptions} = options ?
@@ -29619,7 +30446,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createAuditDelegation>>, {data: BodyType<DelegationBody>}> = (props) => {
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createAuditDelegation>>, {data: BodyType<AuditTaskDelegationInput>}> = (props) => {
           const {data} = props ?? {};
 
           return  createAuditDelegation(data,requestOptions)
@@ -29633,22 +30460,184 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type CreateAuditDelegationMutationResult = NonNullable<Awaited<ReturnType<typeof createAuditDelegation>>>
-    export type CreateAuditDelegationMutationBody = BodyType<DelegationBody>
+    export type CreateAuditDelegationMutationBody = BodyType<AuditTaskDelegationInput>
     export type CreateAuditDelegationMutationError = ErrorType<unknown>
 
     /**
- * @summary Create delegation
+ * @summary Create scoped pending task delegation
  */
 export const useCreateAuditDelegation = <TError = ErrorType<unknown>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAuditDelegation>>, TError,{data: BodyType<DelegationBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAuditDelegation>>, TError,{data: BodyType<AuditTaskDelegationInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
         Awaited<ReturnType<typeof createAuditDelegation>>,
         TError,
-        {data: BodyType<DelegationBody>},
+        {data: BodyType<AuditTaskDelegationInput>},
         TContext
       > => {
       return useMutation(getCreateAuditDelegationMutationOptions(options));
     }
+
+export const getGetAuditDelegationOptionsUrl = (params?: GetAuditDelegationOptionsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/audit/admin/delegation-options?${stringifiedParams}` : `/api/audit/admin/delegation-options`
+}
+
+/**
+ * @summary List Audit types, scoped projects, departments and eligible Audit users
+ */
+export const getAuditDelegationOptions = async (params?: GetAuditDelegationOptionsParams, options?: Parameters<typeof customFetch>[1]): Promise<AuditDelegationOptions> => {
+
+  return customFetch<AuditDelegationOptions>(getGetAuditDelegationOptionsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAuditDelegationOptionsQueryKey = (params?: GetAuditDelegationOptionsParams,) => {
+    return [
+    `/api/audit/admin/delegation-options`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetAuditDelegationOptionsQueryOptions = <TData = Awaited<ReturnType<typeof getAuditDelegationOptions>>, TError = ErrorType<unknown>>(params?: GetAuditDelegationOptionsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAuditDelegationOptions>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAuditDelegationOptionsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAuditDelegationOptions>>> = ({ signal }) => getAuditDelegationOptions(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAuditDelegationOptions>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetAuditDelegationOptionsQueryResult = NonNullable<Awaited<ReturnType<typeof getAuditDelegationOptions>>>
+export type GetAuditDelegationOptionsQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary List Audit types, scoped projects, departments and eligible Audit users
+ */
+
+export function useGetAuditDelegationOptions<TData = Awaited<ReturnType<typeof getAuditDelegationOptions>>, TError = ErrorType<unknown>>(
+ params?: GetAuditDelegationOptionsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAuditDelegationOptions>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetAuditDelegationOptionsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListAuditDelegationPendingTasksUrl = (params: ListAuditDelegationPendingTasksParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/audit/admin/delegation-pending-tasks?${stringifiedParams}` : `/api/audit/admin/delegation-pending-tasks`
+}
+
+export const listAuditDelegationPendingTasks = async (params: ListAuditDelegationPendingTasksParams, options?: Parameters<typeof customFetch>[1]): Promise<AuditDelegationTaskOption[]> => {
+
+  return customFetch<AuditDelegationTaskOption[]>(getListAuditDelegationPendingTasksUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListAuditDelegationPendingTasksQueryKey = (params?: ListAuditDelegationPendingTasksParams,) => {
+    return [
+    `/api/audit/admin/delegation-pending-tasks`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListAuditDelegationPendingTasksQueryOptions = <TData = Awaited<ReturnType<typeof listAuditDelegationPendingTasks>>, TError = ErrorType<unknown>>(params: ListAuditDelegationPendingTasksParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listAuditDelegationPendingTasks>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListAuditDelegationPendingTasksQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listAuditDelegationPendingTasks>>> = ({ signal }) => listAuditDelegationPendingTasks(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAuditDelegationPendingTasks>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListAuditDelegationPendingTasksQueryResult = NonNullable<Awaited<ReturnType<typeof listAuditDelegationPendingTasks>>>
+export type ListAuditDelegationPendingTasksQueryError = ErrorType<unknown>
+
+
+
+export function useListAuditDelegationPendingTasks<TData = Awaited<ReturnType<typeof listAuditDelegationPendingTasks>>, TError = ErrorType<unknown>>(
+ params: ListAuditDelegationPendingTasksParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listAuditDelegationPendingTasks>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListAuditDelegationPendingTasksQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getRevokeAuditDelegationUrl = (id: string,) => {
 

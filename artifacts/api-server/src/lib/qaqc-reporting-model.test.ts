@@ -28,6 +28,22 @@ describe("NCR ageing department/bucket uniqueness", () => {
 });
 
 describe("QA/QC SOW report model", () => {
+  it("requires only the visible Pending Days status rows and preserves excluded historical values", () => {
+    const pending: Record<string, any> = {
+      Client: { underReview: { upTo7: 0, days8To30: 0, over30: 0 } },
+      ...Object.fromEntries(["Algihaz", "Supplier"].map(entity => [entity,
+        Object.fromEntries(["A", "B", "C", "D", "E"].map(status => [status, { upTo7: 0, days8To30: 0, over30: 0 }]))])),
+    };
+    const result = validateReportData("daily", { pending }, {}, true);
+    expect(result.errors.filter(error => error.startsWith("pending."))).toEqual([]);
+    pending.Client.A = { upTo7: 42 };
+    const saved = JSON.stringify(pending);
+    validateReportData("daily", { pending }, {}, false);
+    expect(JSON.stringify(pending)).toBe(saved);
+    delete (pending.Supplier as any).E.over30;
+    expect(validateReportData("daily", { pending }, {}, true).errors)
+      .toContain("pending.Supplier.E.over30 is required and must be a nonnegative integer");
+  });
   it.each([false, true])("rejects repeated manpower departments when submit=%s", submit => {
     const result = validateReportData("monthly", { manpower: [
       { department: "Civil", count: 1, approvalRequired: false },

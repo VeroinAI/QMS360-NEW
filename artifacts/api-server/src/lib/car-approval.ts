@@ -32,18 +32,19 @@ export function eligibleCarReviewers(state: CarApprovalState | undefined, live: 
 export const canReviewCar = (state: CarApprovalState | undefined, live: ReportReviewer[], userId: string) =>
   eligibleCarReviewers(state, live).some(user => user.userId === userId);
 
-export function reviewCarApproval(state: CarApprovalState, live: ReportReviewer[], userId: string, userName: string, decision: string, remarks = ""): CarApprovalState {
+export function reviewCarApproval(state: CarApprovalState, live: ReportReviewer[], userId: string, userName: string, decision: string, remarks = "", authorityId = userId, userEmail: string | null = null): CarApprovalState {
   if (state.status !== "Pending approval") throw new HttpError(409, "This CAR is no longer pending approval. Refresh the page.");
-  if (!canReviewCar(state, live, userId)) throw new HttpError(403, "Only a currently eligible reviewer at the pending CAR Approval Level may act.");
+  if (!canReviewCar(state, live, authorityId)) throw new HttpError(403, "Only a currently eligible reviewer at the pending CAR Approval Level may act.");
   if (decision !== "accept" && !remarks.trim()) throw new HttpError(422, "Enter remarks for query or rework.");
   const next = state.steps[state.index + 1];
   if (decision === "accept" && next && !eligibleCarReviewers({ ...state, index: state.index + 1 }, live).length)
     throw new HttpError(409, `CAR Approval Level ${next.level} has no eligible reviewers. Ask an administrator to restore the saved reviewer assignments.`);
   return { ...state, status: decision !== "accept" ? "Sent back" : next ? "Pending approval" : "Approved",
     index: decision === "accept" && next ? state.index + 1 : state.index,
-    history: [...state.history, { decision, userId, userName, level: state.steps[state.index]!.level, remarks: remarks.trim(), at: new Date().toISOString() }] };
+    history: [...state.history, { decision, userId, userName, userEmail, level: state.steps[state.index]!.level, remarks: remarks.trim(), at: new Date().toISOString() }] };
 }
-export function carApprovalSummary(state?: CarApprovalState) {
+export function carApprovalSummary(state?: CarApprovalState, includeUserEmails = false) {
   return { status: state?.status ?? "Not submitted", pendingLevel: state?.status === "Pending approval" ? state.steps[state.index]?.level ?? null : null,
-    finalLevel: state?.steps.at(-1)?.level ?? null, history: (state?.history ?? []).map(({ userId, ...entry }) => entry) };
+    finalLevel: state?.steps.at(-1)?.level ?? null, history: (state?.history ?? []).map(({ userId, userEmail, ...entry }) =>
+      includeUserEmails ? { ...entry, userEmail: userEmail ?? null } : entry) };
 }

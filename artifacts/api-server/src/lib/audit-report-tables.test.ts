@@ -93,6 +93,15 @@ describe("Audit workbook report projections", () => {
     Object.assign(data.cars[0], { extensionStatus: "approved", extensionDueDate: "2026-11-06" });
     expect(object("car-status", 0, data)).toMatchObject({ "Due Date": "2026-11-06", "Closed within ACD": "Yes", "Closure Delay (Days)": "0" });
   });
+  it("excludes Good Practices from the CAR Status report table and export", () => {
+    const data = fixture();
+    data.audits[0].checklistState.push({ id: "gp-item", auditFinding: "Good Practices", description: "Good practice", actionTakerId: "owner" });
+    data.findings.push({ id: "gp-finding", auditId: "audit", classification: "Good Practices", description: "Good practice", status: "active", evidence: { sourceChecklistItemId: "gp-item" } });
+    data.cars.push({ ...data.cars[0], id: "gp-car", auditFindingId: "gp-finding", effectivenessNotes: JSON.stringify({ carNumber: "CAR-GP" }) });
+    const result = table("car-status", data);
+    expect(result.rows.map(row => row.values[0])).not.toContain("CAR-GP");
+    expect(result.total).toBe(2);
+  });
   it("does not invent missing dates, identifiers, escalation levels or memo release dates", () => {
     const data = fixture();
     data.audits[0].checklistState[0].findingDate = null;

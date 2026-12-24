@@ -25,3 +25,31 @@ export function prepareNcrTable(table: Element, setText: (node: Element, value: 
     }
   });
 }
+
+/** Client grade colour key; unlisted values keep the template shading. */
+const GRADE_FILLS: Record<string, string> = { major: "C0273B", moderate: "E3800B", minor: "5877B5", ofi: "2A9D8F" };
+
+/** Colour each finding's Grade cell, with white text for contrast. Run after the rows are filled. */
+export function shadeNcrGrades(table: Element) {
+  const doc = table.ownerDocument!;
+  const solid = (color: string) => {
+    const fill = doc.createElementNS(A, "a:solidFill"), rgb = doc.createElementNS(A, "a:srgbClr");
+    rgb.setAttribute("val", color); fill.appendChild(rgb);
+    return fill;
+  };
+  const children = (node: Element) => Array.from(node.childNodes).filter((child): child is Element => child.nodeType === 1);
+  const isFill = (node: Element) => ["noFill", "solidFill", "gradFill", "blipFill", "pattFill", "grpFill"].includes(node.localName!);
+  for (const row of nodes(table, "tr").slice(2)) {
+    const cell = nodes(row, "tc").at(-1)!;
+    const color = GRADE_FILLS[nodes(cell, "t").map(t => t.textContent ?? "").join("").trim().toLowerCase()];
+    if (!color) continue;
+    // Fill must replace only the cell's own fill (not border fills) and keep schema order.
+    const props = nodes(cell, "tcPr")[0]!;
+    children(props).filter(isFill).forEach(child => props.removeChild(child));
+    props.insertBefore(solid(color), children(props).find(child => ["headers", "extLst"].includes(child.localName!)) ?? null);
+    for (const run of nodes(cell, "rPr")) {
+      children(run).filter(isFill).forEach(child => run.removeChild(child));
+      run.insertBefore(solid("FFFFFF"), children(run).find(child => child.localName !== "ln") ?? null);
+    }
+  }
+}

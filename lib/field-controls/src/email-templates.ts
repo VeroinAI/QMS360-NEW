@@ -1,5 +1,13 @@
 import { emailRichTextToPlain, renderEmailRichText, type EmailRichDocument } from "./email-rich-text";
-export type EmailRuleTemplate = { subjectTemplate?: string; bodyTemplate?: string; bodyRichText?: EmailRichDocument | Record<string, unknown> | null; reportAttachment?: string | null; reportAttachments?: string[] };
+export type EmailRuleTemplateMode = "standard" | "lesson_learned_visual";
+export type EmailRuleTemplate = {
+  subjectTemplate?: string;
+  bodyTemplate?: string;
+  bodyRichText?: EmailRichDocument | Record<string, unknown> | null;
+  reportAttachment?: string | null;
+  reportAttachments?: string[];
+  templateMode?: EmailRuleTemplateMode;
+};
 /** JSON from API/storage is validated before being used as a document. */
 export function emailRuleBodyText(template: Pick<EmailRuleTemplate, "bodyTemplate" | "bodyRichText">) {
   return template.bodyRichText != null ? emailRichTextToPlain(template.bodyRichText) : template.bodyTemplate ?? "";
@@ -9,6 +17,7 @@ export const emailTemplateFields = [
   "record_reference", "record_name", "audit_name", "audit_schedule_name",
   "audit_start_date", "audit_end_date", "approval_level", "next_approval_level",
   "review_comments", "audit_area", "audit_description", "audit_finding",
+  "project_name", "original_planned_audit_dates", "revised_audit_dates", "reschedule_reason",
 ] as const;
 const aliases: Record<string, string> = {
   audit_program_manager_name: "creator_name", program_manager_name: "creator_name",

@@ -43,6 +43,17 @@ describe("audit findings tab projection", () => {
     expect(rows.map(r => r.key)).toEqual(["i1"]);
     expect(rows[0].reg).toMatchObject({ auditId: null, riskLevel: null, auditTitle: "Live", auditTeamLeadName: null, projectDepartment: null });
   });
+  it("excludes Good Practices from current checklist and legacy Findings rows", () => {
+    const rows = projectFindingTab({
+      auditId: "a1", auditTitle: "Live",
+      items: [item({ id: "good", auditFinding: "Good Practices" }), item({ id: "spaced", auditFinding: " good practices " })],
+      registerRows: [
+        reg({ id: "legacy:good", source: "legacy", findingType: "Good Practices" }),
+        reg({ id: "legacy:ofi", source: "legacy", findingType: "OFI" }),
+      ],
+    });
+    expect(rows.map(row => row.key)).toEqual(["legacy:ofi"]);
+  });
   it("keeps same-audit legacy rows as read-only legacy kind", () => {
     const rows = projectFindingTab({ auditId: "a1", auditTitle: "Live", items: [], registerRows: [reg({ id: "legacy:1", source: "legacy", findingNumber: "F-1" })] });
     expect(rows).toEqual([expect.objectContaining({ kind: "legacy", key: "legacy:1" })]);

@@ -2,7 +2,7 @@ import { DOMParser, type Element } from "@xmldom/xmldom";
 import { strFromU8, unzipSync } from "fflate";
 import type { QaqcReportExport } from "./qaqc-reporting-export";
 import { dailySignatories } from "./qaqc-monthly-signatories";
-import { dailyDisciplineSnapshot } from "@workspace/field-controls";
+import { dailyDisciplineSnapshot, dailyPendingStatusApplies } from "@workspace/field-controls";
 import { attr, child, children, descendants, monthlyAsset, monthlyDate, UNMAPPED, W } from "./qaqc-monthly-report-template";
 import { formatDate } from "@workspace/spreadsheet-dates";
 
@@ -68,8 +68,11 @@ export async function buildDailyReportDocument(report:QaqcReportExport) {
   const priorCombined=(s?:string)=>sum(["drawings","submittals"].map(x=>priorSection(x,s)))!;
   const percentage=(n:Count,denominator:Count)=>n===undefined||denominator===undefined?UNMAPPED
     :`${(denominator===0?0:n/denominator*100).toFixed(1)}%`;
-  const pendingBucket=(entity:string,bucket:string)=>sum(pendingStatuses.map(s=>current("pending",entity,s,bucket)));
-  const pendingTotal=(entity:string)=>number(c.pendingTotals?.[entity])??sum(buckets.map(k=>pendingBucket(entity,k)));
+  const pendingBucket=(entity:string,bucket:string)=>sum(pendingStatuses
+    .filter(status=>dailyPendingStatusApplies(entity,status)).map(s=>current("pending",entity,s,bucket)));
+  // Saved computed totals can contain the retired input rows. Recompute the
+  // displayed totals from applicable saved inputs without rewriting the record.
+  const pendingTotal=(entity:string)=>sum(buckets.map(k=>pendingBucket(entity,k)));
   const allPending=sum(entities.map(pendingTotal)), allOver30=sum(entities.map(e=>pendingBucket(e,"over30")));
   const project=value(report.projectName), date=monthlyDate(report.period), team=report.projectTeam??{};
   put(0,0,0,project,1);
@@ -185,6 +188,40 @@ export async function buildDailyReportDocument(report:QaqcReportExport) {
   });
   put(32,0,3,count(allOver30),1);put(32,0,3,`of ${count(allPending)} pending`,2);
   [...buckets,"total"].forEach((bucket,col)=>put(34,22,col+1,count(bucket==="total"?allPending:sum(entities.map(e=>pendingBucket(e,bucket))))));
+  const pendingTable=blocks[34]!, pendingRows=children(pendingTable,"tr");
+  const shade=(cell:Element,fill:string)=>{
+    const props=child(cell,"tcPr")!;
+    let shading=child(props,"shd");
+    if(!shading){shading=doc.createElementNS(W,"w:shd");props.appendChild(shading);}
+    shading.setAttributeNS(W,"w:fill",fill);
+  };
+  entities.forEach((entity,index)=>{
+    pendingStatuses.forEach((status,s)=>{
+      const row=pendingRows[index*7+s+1]!;
+      if(!dailyPendingStatusApplies(entity,status))pendingTable.removeChild(row);
+      else {
+        if(entity!=="Client"&&s===1)set(children(children(row,"tc")[0]!,"p")[0]!,entity);
+        shade(children(row,"tc")[5]!,"E4DCEF");
+      }
+    });
+  });
+  // Reuse the supplied row typography and geometry for the six status totals.
+  // Insert above the first entity, matching the input screen's overall summary.
+  const firstEntity=pendingRows[1]!;
+  pendingStatuses.forEach((status,index)=>{
+    const row=pendingRows[index+1]!.cloneNode(true) as Element;
+    const rowCells=children(row,"tc");
+    const values=buckets.map(bucket=>sum(entities.filter(entity=>dailyPendingStatusApplies(entity,status))
+      .map(entity=>current("pending",entity,status,bucket))));
+    const texts=[index===0?"Overall Total":"",status==="underReview"?"UNDER REVIEW":`STATUS ${status}`,
+      ...values.map(count),count(sum(values))];
+    rowCells.forEach((cell,col)=>{
+      set(children(cell,"p")[0]!,texts[col]);
+      if(col===0&&index>0)descendants(cell,"t").forEach(text=>{text.textContent="";});
+      shade(cell,"DDF1EE");
+    });
+    pendingTable.insertBefore(row,firstEntity);
+  });
   put(37,0,0,report.createdByName??report.submittedByName,1);put(37,0,0,UNMAPPED,2);
   const approvalDate = (at: Date | string | null | undefined) => {
     if(at&&report.organizationTimezone) {

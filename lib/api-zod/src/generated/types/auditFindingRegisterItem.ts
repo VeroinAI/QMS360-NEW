@@ -33,5 +33,7 @@ export interface AuditFindingRegisterItem {
   readonly auditTeamLeadId: string | null;
   /** @nullable */
   readonly auditTeamLeadName: string | null;
+  /** @nullable */
+  readonly auditTeamLeadEmail?: string | null;
   readonly actionTakers: AuditFindingRegisterItemActionTakersItem[];
 }

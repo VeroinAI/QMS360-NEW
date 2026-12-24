@@ -30,6 +30,10 @@ describe("CAR register display and filters", () => {
     expect(options.carNumbers).toEqual([{ id: "CAR-1", name: "CAR-1" }]);
     expect(matchesCarLandingFilters(department, { projectDepartment: "project:p1" })).toBe(false);
   });
+  it("includes the action taker's email only on that user option", () => {
+    expect(carLandingOptions([{ ...entry, actionTakerEmail: "owner@example.test" }]).actionTakers)
+      .toEqual([{ id: "u1", name: "Owner", email: "owner@example.test" }]);
+  });
   it("leaves unrecorded risk and unissued numbers out of selectable options", () => {
     const options = carLandingOptions([{ ...entry, riskLevel: null, car: undefined, actionTakerId: null }]);
     expect(options.riskLevels).toEqual([]);

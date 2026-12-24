@@ -80,11 +80,15 @@ export type DatedActivity = {
 
 /** Project nested values into both existing field-control stores without first-row collapse. */
 export function planActivityFieldValues(source: Record<string, unknown>): Record<string, unknown> {
-  if (!Array.isArray(source.activities)) return source;
+  // Keep both field-control stores enforcing the existing Auditee key.
+  const plan = Array.isArray(source.auditeeUserIds)
+    ? { ...source, auditeeId: [...new Set(source.auditeeUserIds)].sort() }
+    : source;
+  if (!Array.isArray(source.activities)) return plan;
   const rows = source.activities as DatedActivity[];
   const values = (key: keyof DatedActivity) => rows.map(row => `${row.id ?? ""}:${String(row[key] ?? "")}`);
   return {
-    ...source, activitySection: values("section"), activityRemarks: values("remarks"),
+    ...plan, activitySection: values("section"), activityRemarks: values("remarks"),
     activityAuditeeId: rows.map(row => `${row.id ?? ""}:${String((row as DatedActivity & { auditeeIds?: string[] }).auditeeIds ?? row.auditeeId ?? "")}`),
     activityRoleIds: rows.map(row => `${row.id ?? ""}:${JSON.stringify((row as DatedActivity & { roleIds?: string[] }).roleIds ?? [])}`),
     activityPlannedStartDateTime: values("plannedStartDateTime"),
@@ -100,6 +104,8 @@ export function auditPlanReplayMatches(incoming: Record<string, unknown>, saved:
     id: plan.id,
     scheduleId: plan.scheduleId,
     qaqcScope: plan.qaqcScope ?? "",
+    auditObjective: String(plan.auditObjective ?? "").trim(),
+    auditees: Array.isArray(plan.auditeeUserIds) ? [...new Set(plan.auditeeUserIds)].sort() : undefined,
     selections: ["auditMethods", "auditCriteria"].map(key =>
       [...(Array.isArray(plan[key]) ? plan[key] as string[] : [])].sort()),
     dates: ["startDateTime", "endDateTime", "openingMeetingDateTime", "closingMeetingDateTime"].map(key => plan[key] ?? ""),

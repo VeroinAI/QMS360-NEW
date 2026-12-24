@@ -25,7 +25,7 @@ export function DailyCountTile({ title, field, rows, baseline, index, period }: 
       </tr></thead>
       <tbody>{rows.map(([key, label], i) => <tr key={key} className={`border-t ${i % 2 ? 'bg-muted/20' : ''}`}>
         <th scope="row" className="px-2 py-2 text-left font-normal">{label}</th>
-        <td className="px-2 py-2"><Input aria-label={`${title} ${label} yesterday`} readOnly className="bg-muted/50 text-muted-foreground" value={getIn(baseline, [field, key]) ?? 0} /></td>
+        <td className="px-2 py-2"><Input aria-label={`${title} ${label} yesterday`} readOnly className="bg-muted/50 text-right text-muted-foreground" value={getIn(baseline, [field, key]) ?? 0} /></td>
         <td className="px-2 py-2 [&_input]:h-9 [&_input]:w-full"><NumField bare path={[field, key]} label={`${title} ${label} current`} /></td>
       </tr>)}</tbody>
     </table></div>

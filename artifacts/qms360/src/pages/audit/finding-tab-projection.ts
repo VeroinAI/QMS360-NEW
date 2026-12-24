@@ -16,9 +16,11 @@ export type FindingTabRow =
   | { kind: "current"; key: string; item: ChecklistItem; reg: FindingRegisterItem }
   | { kind: "legacy"; key: string; reg: FindingRegisterItem };
 
+const isGoodPractice = (value?: string | null) => value?.trim().toLowerCase() === "good practices";
+
 export const isFindingItem = (item: ChecklistItem) => {
   const c = item.auditFinding || item.result;
-  return !!c && c.trim().toLowerCase() !== "not applicable";
+  return !!c && c.trim().toLowerCase() !== "not applicable" && !isGoodPractice(c);
 };
 
 /**
@@ -48,11 +50,15 @@ export function projectFindingTab(opts: {
       findingType: (item.auditFinding || item.result) ?? null,
       riskLevel: item.riskLevel ?? m?.riskLevel ?? null,
       auditTeamLeadId: m?.auditTeamLeadId ?? null, auditTeamLeadName: m?.auditTeamLeadName ?? null,
-      actionTakers: takerId ? [{ id: takerId, name: takerName }] : [],
+      auditTeamLeadEmail: m?.auditTeamLeadEmail ?? null,
+      actionTakers: takerId ? [{
+        id: takerId, name: takerName,
+        email: m?.actionTakers.find(a => a.id === takerId)?.email ?? null,
+      }] : [],
     };
     return { kind: "current", key: item.id, item, reg };
   });
-  const legacy: FindingTabRow[] = own.filter(r => r.source === "legacy").map(r => ({
+  const legacy: FindingTabRow[] = own.filter(r => r.source === "legacy" && !isGoodPractice(r.findingType)).map(r => ({
     kind: "legacy", key: r.id, reg: { ...r, auditTitle: r.auditTitle || auditTitle, auditArea: area(r.auditArea) },
   }));
   return [...current, ...legacy];

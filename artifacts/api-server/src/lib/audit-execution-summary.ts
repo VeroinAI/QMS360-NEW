@@ -34,7 +34,7 @@ export async function auditExecutionSummaries(organizationId: string, rows: Audi
   const [schedules, leads, cars] = await Promise.all([
     scheduleIds.length ? db.select().from(auditSchedules).where(and(eq(auditSchedules.organizationId, organizationId),
       isNull(auditSchedules.deletedAt), inArray(auditSchedules.id, scheduleIds))) : [],
-    leadIds.length ? db.select({ id: users.id, name: users.fullName }).from(users).where(and(
+    leadIds.length ? db.select({ id: users.id, name: users.fullName, email: users.email }).from(users).where(and(
       eq(users.organizationId, organizationId), inArray(users.id, leadIds))) : [],
     findings.length ? db.select({ auditFindingId: correctiveActionReports.auditFindingId, workflowState: correctiveActionReports.workflowState })
       .from(correctiveActionReports).where(and(eq(correctiveActionReports.organizationId, organizationId),
@@ -46,7 +46,7 @@ export async function auditExecutionSummaries(organizationId: string, rows: Audi
   )) : [];
   const byPlan = new Map(plans.map(plan => [plan.id, plan]));
   const bySchedule = new Map(schedules.map(schedule => [schedule.id, schedule]));
-  const byLead = new Map(leads.map(lead => [lead.id, lead.name]));
+  const byLead = new Map(leads.map(lead => [lead.id, lead]));
   const byProject = new Map(projectRows.map(project => [project.id, project.name]));
   const masterLabel = (group: string, value: string) => masterRows.find(row =>
     row.group === group && [row.id, row.value, row.label].includes(value))?.label;
@@ -70,7 +70,8 @@ export async function auditExecutionSummaries(organizationId: string, rows: Audi
       auditTypes: (strings(pm.auditTypes).length ? strings(pm.auditTypes) : strings(sm.auditTypes))
         .map(type => masterLabel("audit_types", type) ?? type),
       projectDepartment,
-      auditLeadId: leadId, auditLeadName: leadId ? byLead.get(leadId) ?? null : null,
+      auditLeadId: leadId, auditLeadName: leadId ? byLead.get(leadId)?.name ?? null : null,
+      auditLeadEmail: leadId ? byLead.get(leadId)?.email ?? null : null,
       ...auditExecutionFindingCounts(row.checklistState, ownFindings, cars),
     }] as const;
   }));

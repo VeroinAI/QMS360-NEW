@@ -221,6 +221,11 @@ export interface AuditMemoDefaults {
      * @maxLength 500
      */
   to: string;
+  /**
+     * Default multi-line memo text; omit on update to keep the saved value
+     * @maxLength 10000
+     */
+  memo?: string;
 }
 
 export type PlatformDateFormatDateFormat = typeof PlatformDateFormatDateFormat[keyof typeof PlatformDateFormatDateFormat];
@@ -236,6 +241,30 @@ export const PlatformDateFormatDateFormat = {
 
 export interface PlatformDateFormat {
   dateFormat: PlatformDateFormatDateFormat;
+}
+
+export type PlatformSignaturePolicyMissingPolicy = typeof PlatformSignaturePolicyMissingPolicy[keyof typeof PlatformSignaturePolicyMissingPolicy];
+
+
+export const PlatformSignaturePolicyMissingPolicy = {
+  warning: 'warning',
+  error: 'error',
+} as const;
+
+export interface PlatformSignaturePolicy {
+  enabled: boolean;
+  missingPolicy: PlatformSignaturePolicyMissingPolicy;
+}
+
+export interface MySignatureInput {
+  /** @minLength 1 */
+  signatureDataUrl: string;
+}
+
+export interface MySignatureResult {
+  hasSignature: boolean;
+  /** @nullable */
+  signatureUrl: string | null;
 }
 
 export type AuthenticationConfigurationMode = typeof AuthenticationConfigurationMode[keyof typeof AuthenticationConfigurationMode];
@@ -570,6 +599,7 @@ export const EmailEventRuleRecipientMode = {
   project_role: 'project_role',
   linked_approver: 'linked_approver',
   linked_creator: 'linked_creator',
+  audit_reminder_participants: 'audit_reminder_participants',
 } as const;
 
 export type EmailCcRecipientMode = typeof EmailCcRecipientMode[keyof typeof EmailCcRecipientMode];
@@ -632,6 +662,7 @@ export const EmailRecipientConfigReportAttachment = {
   audit_plan_pdf: 'audit_plan_pdf',
   audit_report_pdf: 'audit_report_pdf',
   audit_report_pptx: 'audit_report_pptx',
+  audit_attendance_register_docx: 'audit_attendance_register_docx',
 } as const;
 
 export type EmailRecipientConfigReportAttachmentsItem = typeof EmailRecipientConfigReportAttachmentsItem[keyof typeof EmailRecipientConfigReportAttachmentsItem];
@@ -645,6 +676,21 @@ export const EmailRecipientConfigReportAttachmentsItem = {
   audit_plan_pdf: 'audit_plan_pdf',
   audit_report_pdf: 'audit_report_pdf',
   audit_report_pptx: 'audit_report_pptx',
+  audit_attendance_register_docx: 'audit_attendance_register_docx',
+  audit_checklist_xlsx: 'audit_checklist_xlsx',
+  audit_additional_documents: 'audit_additional_documents',
+  audit_car_report_docx: 'audit_car_report_docx',
+} as const;
+
+/**
+ * Optional email layout mode. lesson_learned_visual is available only on lessons.lesson_form.approve and renders the business-approved HTML Lesson Learned summary with inline logo/photos and AI one-liners.
+ */
+export type EmailRecipientConfigTemplateMode = typeof EmailRecipientConfigTemplateMode[keyof typeof EmailRecipientConfigTemplateMode];
+
+
+export const EmailRecipientConfigTemplateMode = {
+  standard: 'standard',
+  lesson_learned_visual: 'lesson_learned_visual',
 } as const;
 
 /**
@@ -654,6 +700,12 @@ export const EmailRecipientConfigReportAttachmentsItem = {
 export type EmailRecipientConfigBodyRichText = { [key: string]: unknown } | null;
 
 export interface EmailRecipientConfig {
+  /**
+     * Calendar days before the individual audit's planned start
+     * @minimum 1
+     * @maximum 365
+     */
+  reminderDays?: number;
   ccRecipient?: EmailCcRecipient;
   roleName?: string;
   roleNames?: string[];
@@ -684,6 +736,8 @@ export interface EmailRecipientConfig {
      * @nullable
      */
   bodyRichText?: EmailRecipientConfigBodyRichText;
+  /** Optional email layout mode. lesson_learned_visual is available only on lessons.lesson_form.approve and renders the business-approved HTML Lesson Learned summary with inline logo/photos and AI one-liners. */
+  templateMode?: EmailRecipientConfigTemplateMode;
 }
 
 export interface EmailEventRule {
@@ -718,6 +772,7 @@ export const EmailEventRuleInputRecipientMode = {
   project_role: 'project_role',
   linked_approver: 'linked_approver',
   linked_creator: 'linked_creator',
+  audit_reminder_participants: 'audit_reminder_participants',
 } as const;
 
 export interface EmailEventRuleInput {
@@ -986,6 +1041,12 @@ export type MasterDataValueMetadata = { [key: string]: unknown } & {
      * @maxItems 200
      */
   assignedRoles?: MasterDataRoleAssignment[];
+  /**
+     * Audit Type Master values associated with this master-data value.
+     * @maxItems 200
+     * @items.minLength 1
+     */
+  auditTypeValues?: string[];
 };
 
 export interface MasterDataValue {
@@ -1138,6 +1199,7 @@ export interface CurrentUser {
   platformRole: string;
   organizationName: string;
   workspaceRoles: string[];
+  hasSignature?: boolean;
 }
 
 export interface AuthResponse {
@@ -1986,6 +2048,22 @@ export interface ApprovalReview {
   comments?: string | null;
 }
 
+export type AuditProgrammeReviewInput = ApprovalReview & {
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  submissionToken?: string;
+};
+
+export interface AuditProgrammeWithdrawalInput {
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  submissionToken: string;
+}
+
 export interface SubmitForReview {
   /** Designated approver; defaults to the approver already stored on the record */
   approverId?: string;
@@ -2435,9 +2513,16 @@ export interface AuditPlanResendRole {
   alreadySelected: boolean;
 }
 
+export interface AuditPlanResendUser {
+  id: string;
+  fullName: string;
+  email: string;
+}
+
 export interface AuditPlanResendOptions {
   roles: AuditPlanResendRole[];
   subject: string;
+  users: AuditPlanResendUser[];
 }
 
 export interface AuditPlanResendInput {
@@ -2712,6 +2797,8 @@ export interface LessonDelegationForm {
 export interface LessonDelegationOption {
   id: string;
   name: string;
+  /** @nullable */
+  email?: string | null;
 }
 
 export interface LessonDelegationOptions {
@@ -3179,6 +3266,8 @@ export interface AuditScheduleActivityEntry {
   /** @nullable */
   actorId: string | null;
   actorName: string;
+  /** @nullable */
+  actorEmail?: string | null;
   action: string;
   recordId: string;
   recordTitle: string;
@@ -3214,6 +3303,8 @@ export interface AuditLogEntry {
   actorId: string;
   /** @nullable */
   actorName?: string | null;
+  /** @nullable */
+  actorEmail?: string | null;
   /** @nullable */
   delegatedForId?: string | null;
   action: string;
@@ -3454,6 +3545,8 @@ export interface AuditPlanUserOption {
   id: string;
   fullName: string;
   /** @nullable */
+  email?: string | null;
+  /** @nullable */
   designation?: string | null;
 }
 
@@ -3493,6 +3586,14 @@ export const AuditScheduleL2ReviewStatus = {
   Send_Back: 'Send Back',
 } as const;
 
+export interface AuditPostApprovalAddition {
+  addedAt: string;
+  /** @nullable */
+  addedBy: string | null;
+  /** @nullable */
+  scheduleApprovedAt: string | null;
+}
+
 export interface AuditSchedule {
   id: string;
   /**
@@ -3511,6 +3612,7 @@ export interface AuditSchedule {
   title: string;
   /** Whether an active Audit Plan already exists for this schedule */
   hasPlan?: boolean;
+  readonly postApprovalAddition?: AuditPostApprovalAddition;
   /**
      * Latest infeasible audit decision
      * @nullable
@@ -3621,14 +3723,19 @@ export interface AuditProgramme {
   teamLeadIds: string[];
   /** Names of the currently selected Audit Team Leads */
   readonly teamLeadNames: readonly string[];
+  readonly teamLeadUsers?: readonly AuditPlanUserOption[];
   workflowState: WorkflowState;
   childCount: number;
   /** @nullable */
   currentApprovalRole: string | null;
   readonly currentApproverNames: readonly string[];
+  readonly currentApproverUsers?: readonly AuditPlanUserOption[];
   approvalRoles: string[];
   readonly canReview: boolean;
   readonly canSubmit: boolean;
+  readonly canWithdraw?: boolean;
+  /** @nullable */
+  readonly submissionToken?: string | null;
   readonly canManageTeamLeads: boolean;
   /** @nullable */
   ownerId?: string | null;
@@ -3709,6 +3816,8 @@ export interface AuditPlanOptions {
   historicalUsers?: AuditPlanUserOption[];
   leadUsers?: AuditPlanUserOption[];
   teamUsers?: AuditPlanUserOption[];
+  /** Active Audit users scoped to the linked project or department */
+  auditeeUsers?: AuditPlanUserOption[];
 }
 
 export interface AuditPlanNumberingPattern {
@@ -3940,14 +4049,21 @@ export interface AuditPlan {
   /** @minItems 1 */
   teamMemberIds: string[];
   auditeeId: string;
-  /** Active Audit workspace roles selected as Auditees */
+  /** Historical Audit Plan auditee roles */
   auditeeRoleIds?: string[];
+  /** Named Auditees selected for the linked project or department */
+  auditeeUserIds?: string[];
   /** Active Audit workspace roles selected for Audit Plan Circulation */
   circulationRoleIds?: string[];
   qaqcScope: string;
   /** @minItems 1 */
   auditTypes: string[];
   auditLanguage: string;
+  /**
+     * Audit objective; mandatory on every new save. Empty only on historical plans.
+     * @maxLength 4000
+     */
+  auditObjective?: string;
   auditMethods?: AuditPlanAuditMethodsItem[];
   /** Dedicated criteria selections, independent of legacy criteria and Audit Type */
   auditCriteria?: AuditPlanAuditCriteriaItem[];
@@ -4032,6 +4148,7 @@ export const ChecklistItemAuditFinding = {
   Major_NC: 'Major NC',
   OFI: 'OFI',
   Not_applicable: 'Not applicable',
+  Good_Practices: 'Good Practices',
 } as const;
 
 /**
@@ -4151,6 +4268,7 @@ export const AuditChecklistItemInputAuditFinding = {
   Major_NC: 'Major NC',
   OFI: 'OFI',
   Not_applicable: 'Not applicable',
+  Good_Practices: 'Good Practices',
 } as const;
 
 export type AuditChecklistItemInputRiskLevel = typeof AuditChecklistItemInputRiskLevel[keyof typeof AuditChecklistItemInputRiskLevel];
@@ -4171,10 +4289,51 @@ export interface AuditChecklistItemInput {
      */
   auditArea: string;
   /** @minLength 1 */
-  question: string;
+  question?: string;
   description?: string;
   auditFinding?: AuditChecklistItemInputAuditFinding;
   riskLevel: AuditChecklistItemInputRiskLevel;
+  evidenceIds?: string[];
+}
+
+export type AuditChecklistItemCreateInputAuditFinding = typeof AuditChecklistItemCreateInputAuditFinding[keyof typeof AuditChecklistItemCreateInputAuditFinding];
+
+
+export const AuditChecklistItemCreateInputAuditFinding = {
+  Minor_NC: 'Minor NC',
+  Moderate_NC: 'Moderate NC',
+  Major_NC: 'Major NC',
+  OFI: 'OFI',
+  Not_applicable: 'Not applicable',
+  Good_Practices: 'Good Practices',
+} as const;
+
+/**
+ * @nullable
+ */
+export type AuditChecklistItemCreateInputRiskLevel = typeof AuditChecklistItemCreateInputRiskLevel[keyof typeof AuditChecklistItemCreateInputRiskLevel] | null;
+
+
+export const AuditChecklistItemCreateInputRiskLevel = {
+  Low: 'Low',
+  Medium: 'Medium',
+  High: 'High',
+} as const;
+
+export interface AuditChecklistItemCreateInput {
+  /** @minLength 1 */
+  clause: string;
+  /**
+     * Value in the Audit Area master-data group
+     * @minLength 1
+     */
+  auditArea: string;
+  /** @minLength 1 */
+  question?: string;
+  description?: string;
+  auditFinding?: AuditChecklistItemCreateInputAuditFinding;
+  /** @nullable */
+  riskLevel: AuditChecklistItemCreateInputRiskLevel;
   evidenceIds?: string[];
 }
 
@@ -4187,6 +4346,7 @@ export const AuditChecklistImportItemAuditFinding = {
   Major_NC: 'Major NC',
   OFI: 'OFI',
   Not_applicable: 'Not applicable',
+  Good_Practices: 'Good Practices',
 } as const;
 
 export interface AuditChecklistImportItem {
@@ -4384,6 +4544,8 @@ export interface AuditExecutionSummary {
   readonly auditLeadId: string | null;
   /** @nullable */
   readonly auditLeadName: string | null;
+  /** @nullable */
+  readonly auditLeadEmail?: string | null;
   /** @minimum 0 */
   readonly findingCount: number;
   /** @minimum 0 */
@@ -4402,6 +4564,8 @@ export type AuditFindingRegisterItemActionTakersItem = {
   id: string;
   /** @nullable */
   name: string | null;
+  /** @nullable */
+  email?: string | null;
 };
 
 export interface AuditFindingRegisterItem {
@@ -4429,6 +4593,8 @@ export interface AuditFindingRegisterItem {
   readonly auditTeamLeadId: string | null;
   /** @nullable */
   readonly auditTeamLeadName: string | null;
+  /** @nullable */
+  readonly auditTeamLeadEmail?: string | null;
   readonly actionTakers: AuditFindingRegisterItemActionTakersItem[];
 }
 
@@ -4445,11 +4611,15 @@ export const AuditReportApprovalStatus = {
 export type AuditReportApprovalPendingApproversItem = {
   id: string;
   name: string;
+  /** @nullable */
+  email?: string | null;
 };
 
 export type AuditReportApprovalHistoryItem = {
   decision: string;
   userName: string;
+  /** @nullable */
+  userEmail?: string | null;
   level: number;
   remarks: string;
   at: string;
@@ -4488,6 +4658,8 @@ export interface Audit {
   readonly planNumber?: string | null;
   /** Whether the linked non-deleted Audit Plan is available in this organization; supplied on audit detail */
   readonly planAvailable?: boolean;
+  /** Saved user IDs from the linked Audit Plan 5. Auditee field used to pre-fill Opening and Closing Meeting attendees before first save */
+  readonly planAuditeeUserIds?: readonly string[];
   /**
      * Linked project name
      * @nullable
@@ -4540,6 +4712,135 @@ export interface AuditReportApprovalDecisionInput {
   decision: AuditReportApprovalDecisionInputDecision;
   /** @maxLength 4000 */
   remarks?: string;
+}
+
+export type AuditDirectorAssignmentScopeType = typeof AuditDirectorAssignmentScopeType[keyof typeof AuditDirectorAssignmentScopeType];
+
+
+export const AuditDirectorAssignmentScopeType = {
+  project: 'project',
+  department: 'department',
+} as const;
+
+export type AuditDirectorAssignmentState = typeof AuditDirectorAssignmentState[keyof typeof AuditDirectorAssignmentState];
+
+
+export const AuditDirectorAssignmentState = {
+  active: 'active',
+  scheduled: 'scheduled',
+  ended: 'ended',
+  cancelled: 'cancelled',
+} as const;
+
+export interface AuditDirectorAssignment {
+  id: string;
+  scopeType: AuditDirectorAssignmentScopeType;
+  scopeId: string;
+  scopeName: string;
+  userId: string;
+  userName: string;
+  userEmail?: string;
+  /** @nullable */
+  designation: string | null;
+  hasSignature: boolean;
+  effectiveFrom: string;
+  /** @nullable */
+  effectiveTo: string | null;
+  /** @nullable */
+  cancelledAt: string | null;
+  active: boolean;
+  state: AuditDirectorAssignmentState;
+}
+
+export type AuditDirectorAssignmentInputScopeType = typeof AuditDirectorAssignmentInputScopeType[keyof typeof AuditDirectorAssignmentInputScopeType];
+
+
+export const AuditDirectorAssignmentInputScopeType = {
+  project: 'project',
+  department: 'department',
+} as const;
+
+export interface AuditDirectorAssignmentInput {
+  scopeType: AuditDirectorAssignmentInputScopeType;
+  /** @minLength 1 */
+  scopeId: string;
+  /** @minLength 1 */
+  userId: string;
+  effectiveFrom: string;
+}
+
+export type AuditDirectorAssignmentScopeTargetScopeType = typeof AuditDirectorAssignmentScopeTargetScopeType[keyof typeof AuditDirectorAssignmentScopeTargetScopeType];
+
+
+export const AuditDirectorAssignmentScopeTargetScopeType = {
+  project: 'project',
+  department: 'department',
+} as const;
+
+export interface AuditDirectorAssignmentScopeTarget {
+  scopeType: AuditDirectorAssignmentScopeTargetScopeType;
+  /** @minLength 1 */
+  scopeId: string;
+}
+
+export interface AuditDirectorAssignmentBulkInput {
+  /**
+     * @minItems 1
+     * @maxItems 500
+     */
+  scopes: AuditDirectorAssignmentScopeTarget[];
+  /** @minLength 1 */
+  userId: string;
+  effectiveFrom: string;
+}
+
+export interface AuditDirectorAssignmentBulkResult {
+  items: AuditDirectorAssignment[];
+  createdCount: number;
+}
+
+export interface AuditDirectorAssignmentEndInput {
+  effectiveTo: string;
+}
+
+export interface AuditDirectorAssignmentChoice {
+  id: string;
+  name: string;
+  code: string;
+}
+
+export interface AuditDirectorUserChoice {
+  id: string;
+  name: string;
+  email: string;
+  /** @nullable */
+  designation: string | null;
+  hasSignature: boolean;
+}
+
+export interface AuditDirectorAssignmentList {
+  items: AuditDirectorAssignment[];
+  projects: AuditDirectorAssignmentChoice[];
+  departments: AuditDirectorAssignmentChoice[];
+  users: AuditDirectorUserChoice[];
+  today: string;
+  dateFormat: string;
+}
+
+export interface AuditConclusionSummaryInput {
+  /**
+     * Current editable conclusion text
+     * @maxLength 10000
+     */
+  existingConclusion: string;
+}
+
+export interface AuditConclusionSummary {
+  /**
+     * @minLength 1
+     * @maxLength 10000
+     */
+  summary: string;
 }
 
 export type AuditReportSectionFieldsItem = {
@@ -4612,6 +4913,8 @@ export const CarApprovalStatus = {
 export type CarApprovalHistoryItem = {
   decision: string;
   userName: string;
+  /** @nullable */
+  userEmail?: string | null;
   level: number;
   remarks: string;
   at: string;
@@ -4736,6 +5039,8 @@ export type CarActivityPageItemsItem = {
   id: string;
   action: string;
   actorName: string;
+  /** @nullable */
+  actorEmail?: string | null;
   createdAt: string;
   /** @nullable */
   status?: string | null;
@@ -4753,6 +5058,8 @@ export interface CarActivityPage {
 export interface CarRegisterOption {
   id: string;
   name: string;
+  /** @nullable */
+  email?: string | null;
 }
 
 export interface CarRegisterEntry {
@@ -4791,6 +5098,8 @@ export interface CarRegisterEntry {
   dueDate?: string | null;
   canNumber?: boolean;
   actionTakerName: string;
+  /** @nullable */
+  actionTakerEmail?: string | null;
   evidenceIds: string[];
   status: string;
   canRespond: boolean;
@@ -5024,6 +5333,40 @@ export type AuditPlanPage = PageMeta & {
   items: AuditPlan[];
 };
 
+export interface AuditDelegationTypeOption {
+  value: string;
+  label: string;
+  isProcessAudit: boolean;
+}
+
+export interface AuditDelegationOptions {
+  auditTypes: AuditDelegationTypeOption[];
+  projects: LessonDelegationOption[];
+  departments: LessonDelegationOption[];
+  users: LessonDelegationOption[];
+}
+
+export interface AuditTaskDelegationInput {
+  auditType?: string;
+  projectId?: string;
+  departmentId?: string;
+  delegatorId: string;
+  delegateId: string;
+  /**
+     * @minItems 1
+     * @maxItems 200
+     */
+  taskKeys: string[];
+  startDate: string;
+  endDate: string;
+}
+
+export interface AuditDelegationTaskOption {
+  key: string;
+  title: string;
+  action: string;
+}
+
 export type AuditMyActionKind = typeof AuditMyActionKind[keyof typeof AuditMyActionKind];
 
 
@@ -5226,6 +5569,10 @@ export type AuditFindingPageResponse = AuditFindingPage;
 export type CarPageResponse = CorrectiveActionReportPage;
 
 export type ApprovalReviewBody = ApprovalReview;
+
+export type AuditProgrammeReviewBody = AuditProgrammeReviewInput;
+
+export type AuditProgrammeWithdrawalBody = AuditProgrammeWithdrawalInput;
 
 export type SubmitForReviewBody = SubmitForReview;
 
@@ -6818,6 +7165,18 @@ page?: PageParameter;
  * @maximum 200
  */
 limit?: LimitParameter;
+};
+
+export type GetAuditDelegationOptionsParams = {
+projectId?: string;
+departmentId?: string;
+};
+
+export type ListAuditDelegationPendingTasksParams = {
+projectId?: string;
+departmentId?: string;
+delegatorId: string;
+delegateId: string;
 };
 
 export type ListAuditWorkspaceAuditLogParams = {

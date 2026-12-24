@@ -1,4 +1,5 @@
 import type { Document, Element } from "@xmldom/xmldom";
+import { wrapAuditTableText } from "./audit-pptx-ofi-layout";
 
 const A = "http://schemas.openxmlformats.org/drawingml/2006/main";
 const P = "http://schemas.openxmlformats.org/presentationml/2006/main";
@@ -15,24 +16,9 @@ type Fragment = { section: number; column: number; y: number; continued: boolean
   commentY: number; commentHeight: number; entries: Entry[] };
 export type DesignProcurementPage = Fragment[];
 
-/** Explicit conservative wrapping keeps saved text intact, including long identifiers. */
+/** Word-aware proportional wrapping keeps saved text intact and uses available column width. */
 function wrap(value: string, width: number): string[] {
-  const capacity = (width - PAD * 4) / 139700;
-  const weight = (c: string) => /[MW@%]|[^\u0000-\u024f]/u.test(c) ? 1.1 : 0.65;
-  return value.split(/\r?\n/).flatMap(paragraph => {
-    const result: string[] = [];
-    let line = "", used = 0;
-    for (const char of paragraph) {
-      if (used + weight(char) > capacity && line) {
-        const space = line.lastIndexOf(" ");
-        const cut = space > line.length / 2 ? space + 1 : line.length;
-        result.push(line.slice(0, cut)); line = line.slice(cut);
-        used = Array.from(line).reduce((sum, c) => sum + weight(c), 0);
-      }
-      line += char; used += weight(char);
-    }
-    return [...result, line];
-  });
+  return wrapAuditTableText(value, width, 11, PAD);
 }
 
 export function designProcurementPages(rows: string[][][], comments: string[], check: string): DesignProcurementPage[] {
