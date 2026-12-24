@@ -3155,6 +3155,15 @@ export async function auditPlanEmailPdf(orgId: string, id: string, timeZone = "U
   const bytes = await renderAuditPlanPdf(data);
   return Buffer.from(bytes);
 }
+
+export async function auditPlanForExecutionEmailPdf(orgId: string, auditId: string, timeZone = "UTC") {
+  const [audit] = await db.select({ auditPlanId: audits.auditPlanId }).from(audits).where(and(
+    active(audits, orgId), eq(audits.id, auditId),
+  )).limit(1);
+  if (!audit) throw new HttpError(404, "Audit not found in the event organization");
+  if (!audit.auditPlanId) throw new HttpError(404, "Audit Plan not found for this Audit");
+  return auditPlanEmailPdf(orgId, audit.auditPlanId, timeZone);
+}
 router.put("/plans/:id", asyncHandler(async (req, res) => {
   let data = body<AnyRow>(Api.UpdateAuditPlanBody, req);
   const [before] = await db.select().from(auditPlans).where(and(active(auditPlans, actor(req).organizationId), eq(auditPlans.id, String(req.params.id))));

@@ -1,4 +1,4 @@
-import { AUDIT_PLAN_OVERDUE_EVENT, isAuditPlanReminderEvent, AUDIT_PLAN_REMINDER_DAYS, AUDIT_PLAN_REMINDER_EVENT, isAuditPlanReminderCustomMode, validAuditPlanReminderDays, emailReportOptions, selectedEmailReports } from '@workspace/field-controls';
+import { AUDIT_PLAN_OVERDUE_EVENT, isAuditPlanReminderEvent, AUDIT_PLAN_REMINDER_DAYS, AUDIT_PLAN_REMINDER_EVENT, isAuditPlanReminderCustomMode, validAuditPlanReminderDays, emailReportOptions, requiredEmailReportSelections, selectedEmailReports } from '@workspace/field-controls';
 import { EmailRuleAttachmentEditor } from './email-rule-attachment-editor';
 import { NativeSelection } from '@/components/ui/native-selection';
 import { SearchableSelectionList } from '@/components/ui/selection-search';
@@ -382,7 +382,10 @@ function RuleEditor({ rule, onClose }: { rule: EmailEventRule | null, onClose: (
         subjectTemplate: draft.subjectTemplate,
         bodyTemplate: draft.bodyTemplate,
         reportAttachment: null,
-        reportAttachments: emailReportOptions(draft.eventType).filter(option => draft.reportAttachments.includes(option.value)).map(option => option.value),
+        reportAttachments: [...new Set([
+          ...requiredEmailReportSelections(draft.eventType),
+          ...emailReportOptions(draft.eventType).filter(option => draft.reportAttachments.includes(option.value)).map(option => option.value),
+        ])],
         bodyRichText: draft.bodyRichText,
         templateMode: draft.eventType === 'lessons.lesson_form.approve' ? draft.templateMode : 'standard',
         ...(draft.receiverMode === 'linked_approver' ? { senderMode: 'form_creator' as const } : {}),

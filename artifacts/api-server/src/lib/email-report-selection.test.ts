@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { emailReportOptions, validEmailReportSelection } from "@workspace/field-controls";
+import { emailReportOptions, requiredEmailReportSelections, validEmailReportSelection } from "@workspace/field-controls";
 import { CreateEmailRuleBody } from "@workspace/api-zod";
 const mocks = vi.hoisted(() => ({ generate: vi.fn(), deliver: vi.fn(), remove: vi.fn() }));
 vi.mock("./email-report-generator", () => ({ generateEmailReport: mocks.generate }));
@@ -43,12 +43,17 @@ describe("Email report event boundaries", () => {
   it("offers only matching reports and none for events without a report", () => {
     expect(emailReportOptions("lessons.lesson_form.approve").map(x => x.value)).toEqual(["lesson_pdf"]);
     expect(emailReportOptions("audit.audit.complete").map(x => x.value)).toEqual([
-      "audit_report_pdf", "audit_report_pptx", "audit_attendance_register_docx", "audit_checklist_xlsx", "audit_additional_documents",
+      "audit_report_pdf", "audit_report_pptx", "audit_plan_pdf", "audit_attendance_register_docx", "audit_checklist_xlsx", "audit_additional_documents",
     ]);
     for (const action of ["approve_report", "approved_final", "send_back_report"]) {
       expect(emailReportOptions(`audit.audit.${action}`).map(x => x.value)).toContain("audit_additional_documents");
       expect(emailReportOptions(`audit.audit.${action}`).map(x => x.value)).toContain("audit_checklist_xlsx");
+      expect(emailReportOptions(`audit.audit.${action}`).map(x => x.value)).toContain("audit_plan_pdf");
     }
+    expect(requiredEmailReportSelections("audit.audit.complete")).toEqual([
+      "audit_plan_pdf", "audit_attendance_register_docx", "audit_additional_documents", "audit_checklist_xlsx",
+    ]);
+    expect(requiredEmailReportSelections("audit.audit_plan.send_for_audit")).toEqual([]);
     expect(emailReportOptions("audit.audit_plan.send_for_audit").map(x => x.value)).toEqual(["audit_plan_pdf"]);
     expect(emailReportOptions("qaqc.qaqc_report.submit").map(x => x.value)).toEqual(["qaqc_report_pdf"]);
     expect(emailReportOptions("lessons.lesson_form.delete")).toEqual([]);
@@ -89,9 +94,30 @@ describe("Email report event boundaries", () => {
       { selection: "audit_report_pdf", eventType: "audit.audit.approved_final", entityId },
       { selection: "audit_report_pptx", eventType: "audit.audit.approved_final", entityId },
       { selection: "audit_attendance_register_docx", eventType: "audit.audit.approved_final", entityId },
+      { selection: "audit_plan_pdf", eventType: "audit.audit.approved_final", entityId },
+      { selection: "audit_additional_documents", eventType: "audit.audit.approved_final", entityId },
+      { selection: "audit_checklist_xlsx", eventType: "audit.audit.approved_final", entityId },
     ]);
     expect(inserted[0].context.emailReportRequest).toBeUndefined();
   });
+  it.each(["complete", "approve_report", "approved_final", "send_back_report"])(
+    "always queues the required Audit Report attachments for %s", async action => {
+      const { database, inserted } = fixture();
+      const eventType = `audit.audit.${action}`;
+      await enqueueEmail(database, {
+        ...input,
+        context: { ...input.context, app: "audit", eventType },
+        ruleTemplate: { reportAttachments: [] },
+      });
+      expect(inserted).toHaveLength(1);
+      expect(inserted[0].context.emailReportRequests).toEqual([
+        { selection: "audit_plan_pdf", eventType, entityId },
+        { selection: "audit_attendance_register_docx", eventType, entityId },
+        { selection: "audit_additional_documents", eventType, entityId },
+        { selection: "audit_checklist_xlsx", eventType, entityId },
+      ]);
+    },
+  );
   it.each(["monthly", "daily"].flatMap(type =>
     ["create", "update", "submit", "approve", "send_back", "approved_final"].map(action => `qaqc.${type}_report.${action}`),
   ))("queues the report and dashboard in the same email for %s", async eventType => {

@@ -125,12 +125,13 @@ Daily Report custom placeholders cover Project Name, Report Date, Created By and
 
 **How to apply:** Report Date means the selected report date, not creation/submission time. Created By means the original creator, not the current actor. Restrict comments to Daily Send Back, isolate Daily from Monthly/CSAT, and leave creation/activation and Email Rule edits to administrators.
 
-Audit completion and report-review rules can include the same Word Attendance
-Register offered in the Audit Workspace, optionally alongside other reports.
+Every Audit Report email event must include the linked Audit Plan, Word Attendance
+Register, stored Additional Documents and Audit Checklist. Optional Audit Report
+PDF/PowerPoint selections remain separate.
 
-**Why:** The user requested this as a selectable attachment, not an automatic
-change to existing rules or recipient audiences.
+**Why:** The user explicitly made these four documents mandatory on every QMS Audit
+Audit Report email, superseding the earlier optional Attendance Register behavior.
 
-**How to apply:** Use the triggering individual audit, the workspace renderer,
-and the existing private attachment queue and retry behavior. Do not offer it
-for Programme, Schedule, Plan or CAR events.
+**How to apply:** Resolve all files from the triggering individual Audit, use the
+existing workspace renderers and private retryable queue, and do not apply this
+bundle to Programme, Schedule, Plan or CAR events.

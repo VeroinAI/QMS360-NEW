@@ -3,7 +3,7 @@ import { db, organizationSettings, outboundEmails, users } from "@workspace/db";
 import { deliverEmail, type EmailDeliveryInput, type EmailDeliveryResult, type EmailReportAttachment } from "./email";
 import { removeEmailPdfAttachment } from "./email-attachments";
 import { logger } from "./logger";
-import { renderEmailRuleTemplate, validEmailReportSelection, validEmailReportSelections, selectedEmailReports, type EmailRuleTemplate } from "@workspace/field-controls";
+import { renderEmailRuleTemplate, validEmailReportSelection, validEmailReportSelections, selectedEmailReports, requiredEmailReportSelections, type EmailRuleTemplate } from "@workspace/field-controls";
 import type { EmailReportRequest } from "./email-report-generator";
 import { prepareCustomPlaceholderValues, type PlaceholderEventContext } from "./email-placeholder-values";
 
@@ -76,7 +76,8 @@ export async function enqueueEmail(database: Database, input: EmailDeliveryInput
   delete context.emailAttachments;
   if (input.attachments?.length) context.emailAttachments = input.attachments;
   if (context.kind === "email_event_rule") {
-    // Explicit No attachment also suppresses old hard-coded workflow PDFs.
+    // Explicit No attachment suppresses optional reports, but Audit Report
+    // events always include their required plan, attendance, evidence and checklist files.
     delete context.emailAttachments;
     delete context.emailReportRequest;
     delete context.emailReportRequests;
@@ -84,7 +85,10 @@ export async function enqueueEmail(database: Database, input: EmailDeliveryInput
     if (!validEmailReportSelection(eventType, input.ruleTemplate?.reportAttachment)
       || !validEmailReportSelections(eventType, input.ruleTemplate?.reportAttachments))
       throw new Error("Report does not belong to this email event");
-    const selections = selectedEmailReports(input.ruleTemplate);
+    const selections = [...new Set([
+      ...selectedEmailReports(input.ruleTemplate),
+      ...requiredEmailReportSelections(eventType),
+    ])];
     const requests: EmailReportRequest[] = [];
     for (const selection of selections) {
       if (selection === "audit_schedule_pdf" && input.attachments?.length) context.emailAttachments = input.attachments;
@@ -93,7 +97,8 @@ export async function enqueueEmail(database: Database, input: EmailDeliveryInput
         requests.push({ selection, eventType, entityId: context.entityId });
       }
     }
-    if (input.ruleTemplate?.reportAttachments !== undefined && requests.length) context.emailReportRequests = requests;
+    if ((input.ruleTemplate?.reportAttachments !== undefined || requests.length > 1) && requests.length)
+      context.emailReportRequests = requests;
     else if (requests.length) context.emailReportRequest = requests[0];
   }
   const eventType = typeof context.eventType === "string" ? context.eventType : null;

@@ -1,5 +1,16 @@
 /** Server/client allowlist: never accept file paths or arbitrary report URLs. */
 export type EmailReportId = "lesson_pdf" | "qaqc_report_pdf" | "qaqc_dashboard_pdf" | "audit_schedule_pdf" | "audit_plan_pdf" | "audit_report_pdf" | "audit_report_pptx" | "audit_attendance_register_docx" | "audit_checklist_xlsx" | "audit_additional_documents" | "audit_car_report_docx";
+const AUDIT_REPORT_EVENTS = new Set(["complete", "approve_report", "approved_final", "send_back_report"]);
+const REQUIRED_AUDIT_REPORT_ATTACHMENTS: EmailReportId[] = [
+  "audit_plan_pdf", "audit_attendance_register_docx", "audit_additional_documents", "audit_checklist_xlsx",
+];
+
+export function requiredEmailReportSelections(eventType: string): EmailReportId[] {
+  const [app, entity, action] = eventType.split(".");
+  return app === "audit" && entity === "audit" && AUDIT_REPORT_EVENTS.has(action ?? "")
+    ? [...REQUIRED_AUDIT_REPORT_ATTACHMENTS] : [];
+}
+
 export function emailReportOptions(eventType: string): Array<{ value: EmailReportId; label: string }> {
   const [app, entity, action] = eventType.split(".");
   if (!action || action === "delete") return [];
@@ -27,6 +38,7 @@ export function emailReportOptions(eventType: string): Array<{ value: EmailRepor
     return [
       { value: "audit_report_pdf", label: "Completed Audit report (PDF)" },
       { value: "audit_report_pptx", label: "Completed Audit report (PowerPoint)" },
+      { value: "audit_plan_pdf", label: "Audit Plan (PDF)" },
       { value: "audit_attendance_register_docx", label: "Attendance Register (Word)" },
       { value: "audit_checklist_xlsx", label: "Audit Checklist (Excel)" },
       { value: "audit_additional_documents", label: "Additional Documents Attachment" },

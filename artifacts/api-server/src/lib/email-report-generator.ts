@@ -125,6 +125,9 @@ export async function generateEmailReport(
     }
     const audit = await import("../routes/audit");
     if (request.selection === "audit_checklist_xlsx") return audit.auditChecklistEmailXlsx(organizationId, request.entityId);
+    if (request.selection === "audit_plan_pdf" && request.eventType.startsWith("audit.audit.")) {
+      return audit.auditPlanForExecutionEmailPdf(organizationId, request.entityId);
+    }
     if (request.selection === "audit_report_pdf" && usesPptxLayoutForAuditEmailPdf(request.eventType)) {
       return audit.auditExecutionEmailPowerPointPdf(organizationId, request.entityId);
     }

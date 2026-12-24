@@ -1,4 +1,4 @@
-import { emailReportOptions } from '@workspace/field-controls';
+import { emailReportOptions, requiredEmailReportSelections } from '@workspace/field-controls';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuCheckboxItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
 import { ChevronDown } from 'lucide-react';
 import { Label } from '@/components/ui/label';
@@ -7,9 +7,11 @@ export function EmailRuleAttachmentEditor({ eventType, value, onChange }: {
   eventType: string; value: string[]; onChange: (value: string[]) => void;
 }) {
   const options = emailReportOptions(eventType);
-  const selected = options.filter(option => value.includes(option.value));
+  const required = requiredEmailReportSelections(eventType);
+  const selectedValues = new Set([...value, ...required]);
+  const selected = options.filter(option => selectedValues.has(option.value));
   return <div className="mt-4 space-y-2">
-    <Label htmlFor="email-rule-report-attachment">Attachment (optional)</Label>
+    <Label htmlFor="email-rule-report-attachment">{required.length ? 'Attachments' : 'Attachment (optional)'}</Label>
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button type="button" id="email-rule-report-attachment" aria-label="Attachment"
@@ -19,18 +21,22 @@ export function EmailRuleAttachmentEditor({ eventType, value, onChange }: {
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-[var(--radix-dropdown-menu-trigger-width)] max-h-64 overflow-y-auto">
-        <DropdownMenuCheckboxItem checked={!selected.length} onCheckedChange={() => onChange([])} onSelect={event => event.preventDefault()}>
+        <DropdownMenuCheckboxItem checked={!selected.length} disabled={required.length > 0}
+          onCheckedChange={() => onChange([])} onSelect={event => event.preventDefault()}>
           No attachment
         </DropdownMenuCheckboxItem>
         {options.length > 0 && <DropdownMenuSeparator />}
-        {options.map(option => <DropdownMenuCheckboxItem key={option.value} checked={value.includes(option.value)}
+        {options.map(option => <DropdownMenuCheckboxItem key={option.value}
+          checked={selectedValues.has(option.value)} disabled={required.includes(option.value)}
           onSelect={event => event.preventDefault()}
           onCheckedChange={checked => onChange(checked ? [...new Set([...value, option.value])] : value.filter(item => item !== option.value))}>
-          {option.label}
+          {option.label}{required.includes(option.value) ? ' (required)' : ''}
         </DropdownMenuCheckboxItem>)}
       </DropdownMenuContent>
     </DropdownMenu>
-    <p className="text-xs text-muted-foreground">{options.length
+    <p className="text-xs text-muted-foreground">{required.length
+      ? 'The Audit Plan, Attendance Register, Additional Documents and Audit Checklist are always attached. You can also select the Audit Report PDF or PowerPoint.'
+      : options.length
       ? 'Select one or more attachments. Selected reports and files are attached to the same email. No attachment clears the selection.'
       : eventType ? 'This event has no standalone attachment. Its email will be sent without an attachment.'
         : 'Select an event to see its available attachments.'}</p>
