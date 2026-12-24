@@ -36,6 +36,14 @@ RUN pnpm --filter @workspace/api-server run build
 RUN pnpm --filter @workspace/api-server deploy --prod --legacy /deploy
 
 FROM node:22-slim AS runtime
+# src/lib/pptx-to-pdf.ts shells out to `libreoffice --headless` to turn the
+# audit PowerPoint report into the PDF attached to audit emails. Impress is
+# the only component that needs; Carlito/Liberation are metric-compatible
+# with Calibri/Arial so slide text keeps its layout.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      libreoffice-impress fonts-crosextra-carlito fonts-liberation fonts-dejavu-core \
+ && rm -rf /var/lib/apt/lists/*
 # Mirrors the build stage's own path (not /app) -- esbuild-plugin-pino
 # bakes pino's worker-thread scripts (dist/thread-stream-worker.mjs etc.)
 # in as absolute paths computed at build time from this exact location, so
