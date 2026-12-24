@@ -635,6 +635,8 @@ export * from './projectClosureTargets';
 export * from './projectCostCentreInput';
 export * from './projectCostCentreResult';
 export * from './projectIdParameter';
+export * from './projectLogo';
+export * from './projectLogoInput';
 export * from './projectPage';
 export * from './projectPageResponse';
 export * from './promptAnswer';

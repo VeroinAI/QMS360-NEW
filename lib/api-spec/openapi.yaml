@@ -560,6 +560,67 @@ paths:
         "401": {description: Authentication required}
         "403": {description: Administrator access required}
         "404": {description: Project not available within current project access}
+  /integrations/project-master/{projectId}/logo:
+    get:
+      operationId: getProjectLogo
+      tags: [integrations]
+      summary: Read the project logo
+      security: [{bearerAuth: []}]
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema: {type: string, pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'}
+      responses:
+        "200":
+          description: Project logo
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ProjectLogo"}
+        "403": {description: Administrator access required}
+        "404": {description: Project not available within current project access}
+    put:
+      operationId: updateProjectLogo
+      tags: [integrations]
+      summary: Upload or replace the project logo
+      security: [{bearerAuth: []}]
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema: {type: string, pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ProjectLogoInput"}
+      responses:
+        "200":
+          description: Project logo
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ProjectLogo"}
+        "403": {description: Administrator access required}
+        "404": {description: Project not available within current project access}
+        "422": {description: Invalid or oversized image}
+    delete:
+      operationId: deleteProjectLogo
+      tags: [integrations]
+      summary: Remove the project logo
+      security: [{bearerAuth: []}]
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema: {type: string, pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'}
+      responses:
+        "200":
+          description: Project logo
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ProjectLogo"}
+        "403": {description: Administrator access required}
+        "404": {description: Project not available within current project access}
   /platform/role-assignment-departments:
     get:
       operationId: listRoleAssignmentDepartments
@@ -3760,6 +3821,16 @@ components:
         rfi: {type: ["number", "null"], minimum: 0, maximum: 100}
         rmi: {type: ["number", "null"], minimum: 0, maximum: 100}
         pqi: {type: ["number", "null"], minimum: 0, maximum: 100}
+    ProjectLogoInput:
+      type: object
+      required: [logoDataUrl]
+      properties:
+        logoDataUrl: {type: string, maxLength: 1400000, description: PNG, JPEG or WebP data URL of at most 1 MB}
+    ProjectLogo:
+      type: object
+      required: [logoDataUrl]
+      properties:
+        logoDataUrl: {type: [string, "null"]}
     ProjectAdditionalDataInput:
       type: object
       additionalProperties: false

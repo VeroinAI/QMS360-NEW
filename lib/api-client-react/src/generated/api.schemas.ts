@@ -1402,6 +1402,19 @@ export interface DronaProjectMasterRecord {
   dronaLinks: DronaProjectMasterRecordDronaLinksItem[];
 }
 
+export interface ProjectLogoInput {
+  /**
+     * PNG
+     * @maxLength 1400000
+     */
+  logoDataUrl: string;
+}
+
+export interface ProjectLogo {
+  /** @nullable */
+  logoDataUrl: string | null;
+}
+
 export interface ProjectAdditionalDataInput {
   /**
      * @maxLength 100

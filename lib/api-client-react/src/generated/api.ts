@@ -354,6 +354,8 @@ import type {
   ProjectAdditionalDataResult,
   ProjectCostCentreInput,
   ProjectCostCentreResult,
+  ProjectLogo,
+  ProjectLogoInput,
   ProjectPageResponse,
   PromptAnswerBody,
   PromptBody,
@@ -2953,6 +2955,226 @@ export const useUpdateProjectAdditionalData = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getUpdateProjectAdditionalDataMutationOptions(options));
+    }
+
+export const getGetProjectLogoUrl = (projectId: string,) => {
+
+
+
+
+  return `/api/integrations/project-master/${projectId}/logo`
+}
+
+/**
+ * @summary Read the project logo
+ */
+export const getProjectLogo = async (projectId: string, options?: Parameters<typeof customFetch>[1]): Promise<ProjectLogo> => {
+
+  return customFetch<ProjectLogo>(getGetProjectLogoUrl(projectId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetProjectLogoQueryKey = (projectId: string,) => {
+    return [
+    `/api/integrations/project-master/${projectId}/logo`
+    ] as const;
+    }
+
+
+export const getGetProjectLogoQueryOptions = <TData = Awaited<ReturnType<typeof getProjectLogo>>, TError = ErrorType<void>>(projectId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getProjectLogo>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetProjectLogoQueryKey(projectId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getProjectLogo>>> = ({ signal }) => getProjectLogo(projectId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: projectId !== null && projectId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getProjectLogo>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetProjectLogoQueryResult = NonNullable<Awaited<ReturnType<typeof getProjectLogo>>>
+export type GetProjectLogoQueryError = ErrorType<void>
+
+
+/**
+ * @summary Read the project logo
+ */
+
+export function useGetProjectLogo<TData = Awaited<ReturnType<typeof getProjectLogo>>, TError = ErrorType<void>>(
+ projectId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getProjectLogo>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetProjectLogoQueryOptions(projectId,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateProjectLogoUrl = (projectId: string,) => {
+
+
+
+
+  return `/api/integrations/project-master/${projectId}/logo`
+}
+
+/**
+ * @summary Upload or replace the project logo
+ */
+export const updateProjectLogo = async (projectId: string,
+    projectLogoInput: ProjectLogoInput, options?: Parameters<typeof customFetch>[1]): Promise<ProjectLogo> => {
+
+  return customFetch<ProjectLogo>(getUpdateProjectLogoUrl(projectId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(projectLogoInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateProjectLogoMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateProjectLogo>>, TError,{projectId: string;data: BodyType<ProjectLogoInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateProjectLogo>>, TError,{projectId: string;data: BodyType<ProjectLogoInput>}, TContext> => {
+
+const mutationKey = ['updateProjectLogo'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateProjectLogo>>, {projectId: string;data: BodyType<ProjectLogoInput>}> = (props) => {
+          const {projectId,data} = props ?? {};
+
+          return  updateProjectLogo(projectId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateProjectLogoMutationResult = NonNullable<Awaited<ReturnType<typeof updateProjectLogo>>>
+    export type UpdateProjectLogoMutationBody = BodyType<ProjectLogoInput>
+    export type UpdateProjectLogoMutationError = ErrorType<void>
+
+    /**
+ * @summary Upload or replace the project logo
+ */
+export const useUpdateProjectLogo = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateProjectLogo>>, TError,{projectId: string;data: BodyType<ProjectLogoInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateProjectLogo>>,
+        TError,
+        {projectId: string;data: BodyType<ProjectLogoInput>},
+        TContext
+      > => {
+      return useMutation(getUpdateProjectLogoMutationOptions(options));
+    }
+
+export const getDeleteProjectLogoUrl = (projectId: string,) => {
+
+
+
+
+  return `/api/integrations/project-master/${projectId}/logo`
+}
+
+/**
+ * @summary Remove the project logo
+ */
+export const deleteProjectLogo = async (projectId: string, options?: Parameters<typeof customFetch>[1]): Promise<ProjectLogo> => {
+
+  return customFetch<ProjectLogo>(getDeleteProjectLogoUrl(projectId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteProjectLogoMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteProjectLogo>>, TError,{projectId: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteProjectLogo>>, TError,{projectId: string}, TContext> => {
+
+const mutationKey = ['deleteProjectLogo'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteProjectLogo>>, {projectId: string}> = (props) => {
+          const {projectId} = props ?? {};
+
+          return  deleteProjectLogo(projectId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteProjectLogoMutationResult = NonNullable<Awaited<ReturnType<typeof deleteProjectLogo>>>
+
+    export type DeleteProjectLogoMutationError = ErrorType<void>
+
+    /**
+ * @summary Remove the project logo
+ */
+export const useDeleteProjectLogo = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteProjectLogo>>, TError,{projectId: string}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof deleteProjectLogo>>,
+        TError,
+        {projectId: string},
+        TContext
+      > => {
+      return useMutation(getDeleteProjectLogoMutationOptions(options));
     }
 
 export const getListRoleAssignmentDepartmentsUrl = (params: ListRoleAssignmentDepartmentsParams,) => {

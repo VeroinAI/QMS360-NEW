@@ -1,9 +1,10 @@
-import { Router } from "express";
-import { GetProjectAdditionalDataParams, GetProjectAdditionalDataResponse, UpdateProjectAdditionalDataBody, UpdateProjectAdditionalDataParams, UpdateProjectAdditionalDataResponse } from "@workspace/api-zod";
+import { Router, type Request, type Response } from "express";
+import { GetProjectLogoParams, UpdateProjectLogoBody, GetProjectAdditionalDataParams, GetProjectAdditionalDataResponse, UpdateProjectAdditionalDataBody, UpdateProjectAdditionalDataParams, UpdateProjectAdditionalDataResponse } from "@workspace/api-zod";
 import { ListDronaProjectMasterQueryParams, ListDronaProjectMasterResponse, UpdateDronaProjectCostCentreBody, UpdateDronaProjectCostCentreParams, UpdateDronaProjectCostCentreResponse } from "@workspace/api-zod";
 import { requireAdmin, requireAuth } from "../middlewares/auth";
 import { restrictDronaProjects } from "../lib/drona/session";
-import { readDronaProjectMaster, saveDronaProjectCostCentre, saveProjectAdditionalData } from "../lib/drona/project-master";
+import { readDronaProjectMaster, readProjectLogo, saveDronaProjectCostCentre, saveProjectAdditionalData, saveProjectLogo } from "../lib/drona/project-master";
+import { normaliseProjectLogo } from "../lib/project-logo";
 import { pagination } from "../lib/workspace";
 
 const router = Router();
@@ -103,4 +104,35 @@ router.patch("/integrations/project-master/:projectId/additional-data", requireA
   }
   res.json(UpdateProjectAdditionalDataResponse.parse(record));
 });
+const logoScope = (req: Request) => ({
+  organizationId: req.currentUser!.organizationId, page: 1, limit: 1,
+  scope: restrictDronaProjects(req.dronaProjectIds, { unrestricted: true, projectIds: [] }),
+  environment: process.env.AUTH_STRATEGY === "drona" ? process.env.DRONA_ENVIRONMENT : undefined,
+});
+async function sendLogo(req: Request, res: Response, action: (input: ReturnType<typeof logoScope>, projectId: string) => Promise<{ logoDataUrl: string | null } | null>) {
+  const params = GetProjectLogoParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: "Provide a valid project identifier." });
+    return;
+  }
+  const record = await action(logoScope(req), params.data.projectId);
+  if (!record) {
+    res.status(404).json({ error: "Project is not available within your current project access." });
+    return;
+  }
+  res.json(record);
+}
+router.get("/integrations/project-master/:projectId/logo", requireAuth, requireAdmin,
+  (req, res) => sendLogo(req, res, readProjectLogo));
+router.put("/integrations/project-master/:projectId/logo", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+  const body = UpdateProjectLogoBody.safeParse(req.body);
+  if (!body.success) {
+    res.status(422).json({ error: "Choose a PNG, JPEG or WebP logo of 1 MB or smaller." });
+    return;
+  }
+  const logo = await normaliseProjectLogo(body.data.logoDataUrl);
+  await sendLogo(req, res, (input, projectId) => saveProjectLogo(input, projectId, logo));
+});
+router.delete("/integrations/project-master/:projectId/logo", requireAuth, requireAdmin,
+  (req, res) => sendLogo(req, res, (input, projectId) => saveProjectLogo(input, projectId, null)));
 export default router;

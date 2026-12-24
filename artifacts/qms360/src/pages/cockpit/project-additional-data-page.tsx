@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/hooks/use-toast';
+import { ProjectLogoEditor } from './project-logo-editor';
 import { ProjectAdditionalDataEditor } from './project-additional-data-editor';
 
 const RETURN_PATH = '/cockpit?tab=project-master';
@@ -45,8 +46,9 @@ export function ProjectAdditionalDataPage() {
     {record && <Card>
       <CardHeader><CardTitle>Additional Data — {record.code || '—'}</CardTitle>
         <CardDescription>{record.name || '—'}. Maintain additional project information, cost center and closure targets. Source project records are not changed.</CardDescription></CardHeader>
-      <CardContent>
+      <CardContent className="space-y-5">
         {!canEdit && !currentUser.isLoading && <p className="mb-4 text-sm text-muted-foreground" role="status">View only. Only Super Admin and Org Admin can change these values.</p>}
+        <ProjectLogoEditor key={`logo-${record.id}`} projectId={record.id} canEdit={canEdit} />
         <ProjectAdditionalDataEditor key={record.id} record={record} canEdit={canEdit} onSaved={saved} onPendingChange={onPendingChange} onCancel={back} />
       </CardContent>
     </Card>}

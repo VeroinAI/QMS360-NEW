@@ -1132,6 +1132,59 @@ export const UpdateProjectAdditionalDataResponse = zod.object({
 
 
 /**
+ * @summary Read the project logo
+ */
+export const getProjectLogoPathProjectIdRegExp = new RegExp('^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$');
+
+
+export const GetProjectLogoParams = zod.object({
+  "projectId": zod.coerce.string().regex(getProjectLogoPathProjectIdRegExp)
+})
+
+export const GetProjectLogoResponse = zod.object({
+  "logoDataUrl": zod.string().nullable()
+})
+
+
+/**
+ * @summary Upload or replace the project logo
+ */
+export const updateProjectLogoPathProjectIdRegExp = new RegExp('^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$');
+
+
+export const UpdateProjectLogoParams = zod.object({
+  "projectId": zod.coerce.string().regex(updateProjectLogoPathProjectIdRegExp)
+})
+
+export const updateProjectLogoBodyLogoDataUrlMax = 1400000;
+
+
+
+export const UpdateProjectLogoBody = zod.object({
+  "logoDataUrl": zod.string().max(updateProjectLogoBodyLogoDataUrlMax).describe('PNG')
+})
+
+export const UpdateProjectLogoResponse = zod.object({
+  "logoDataUrl": zod.string().nullable()
+})
+
+
+/**
+ * @summary Remove the project logo
+ */
+export const deleteProjectLogoPathProjectIdRegExp = new RegExp('^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$');
+
+
+export const DeleteProjectLogoParams = zod.object({
+  "projectId": zod.coerce.string().regex(deleteProjectLogoPathProjectIdRegExp)
+})
+
+export const DeleteProjectLogoResponse = zod.object({
+  "logoDataUrl": zod.string().nullable()
+})
+
+
+/**
  * @summary List active Department Master options within application administration scope
  */
 export const ListRoleAssignmentDepartmentsQueryParams = zod.object({

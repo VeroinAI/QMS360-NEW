@@ -131,6 +131,23 @@ export async function saveDronaProjectCostCentre(input: ProjectMasterInput, proj
   return record ? { ...record, updatedAt: timestampIso(record.updatedAt, "updatedAt") } : null;
 }
 
+/** Null logo removes it. Returns null when the project is outside the caller's scope. */
+export async function saveProjectLogo(input: ProjectMasterInput, projectId: string, logo: string | null) {
+  const { where } = await projectMasterWhere(input);
+  const next = logo === null ? sql`COALESCE(p.custom_fields, '{}'::jsonb) - 'qmsLogo'`
+    : sql`COALESCE(p.custom_fields, '{}'::jsonb) || jsonb_build_object('qmsLogo', ${logo}::text)`;
+  const result = await db.execute(sql`UPDATE shared.projects p SET custom_fields = ${next}, updated_at = now()
+    WHERE ${where} AND p.id = ${projectId}::uuid RETURNING p.custom_fields->>'qmsLogo' AS "logoDataUrl"`);
+  return (result.rows[0] as { logoDataUrl: string | null } | undefined) ?? null;
+}
+
+export async function readProjectLogo(input: ProjectMasterInput, projectId: string) {
+  const { where } = await projectMasterWhere(input);
+  const result = await db.execute(sql`SELECT p.custom_fields->>'qmsLogo' AS "logoDataUrl"
+    FROM shared.projects p WHERE ${where} AND p.id = ${projectId}::uuid`);
+  return (result.rows[0] as { logoDataUrl: string | null } | undefined) ?? null;
+}
+
 /** QMS-owned data only; one atomic merge preserves source fields and unrelated JSON metadata. */
 export async function saveProjectAdditionalData(input: ProjectMasterInput, projectId: string, data: ProjectAdditionalDataInput) {
   const { where } = await projectMasterWhere(input);
