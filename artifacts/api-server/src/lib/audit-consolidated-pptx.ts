@@ -1,3 +1,4 @@
+import { fitOverallConclusion } from "./audit-pptx-overall-conclusion";
 import { readFile } from "node:fs/promises";
 import { DOMParser, XMLSerializer, type Document, type Element, type Node } from "@xmldom/xmldom";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
@@ -74,6 +75,17 @@ function setText(container: Element, value: string) {
     }
     body.appendChild(doc.createElementNS(A, "a:normAutofit"));
   }
+}
+
+function sizeOverallConclusion(doc: Document, text: string, size: number) {
+  const node = shape(doc, 32);
+  if (!node) return;
+  setText(node, text);
+  for (const tag of ["rPr", "endParaRPr"]) for (const run of elements(node, A, tag)) run.setAttribute("sz", String(size));
+  // The size is already fitted; PowerPoint does not recalculate autofit on open.
+  const body = elements(node, A, "bodyPr")[0]!;
+  for (const fit of elements(body, A, "normAutofit")) body.removeChild(fit);
+  body.appendChild(doc.createElementNS(A, "a:noAutofit"));
 }
 
 function setShape(doc: Document, id: number, text: string) {
@@ -358,6 +370,8 @@ export async function renderConsolidatedAuditPptx(input: {
       [PPTX_EMPTY, PPTX_EMPTY, PPTX_EMPTY, PPTX_EMPTY],
       participantTextWidths,
     )[0]!;
+    const conclusionFit = slideNumber === 6 && mapping?.shapes[32] !== undefined
+      ? fitOverallConclusion(mapping.shapes[32]) : undefined;
     const themeRows = (section("findings-summary")?.tables[1]?.rows ?? [])
       .filter(row => row.some(cell => ![PPTX_EMPTY, PPTX_UNMAPPED].includes(mappedText(cell))));
     const themes = chunks(themeRows, 3);
@@ -370,6 +384,7 @@ export async function renderConsolidatedAuditPptx(input: {
       summary?.length ?? 1,
       cars?.length ?? 1,
       control?.length ?? 1,
+      conclusionFit?.pages.length ?? 1,
       conforming?.length ?? 1,
       slideNumber === 13 ? photos.length : 1, slideNumber === 7 ? themes.length : 1,
       ...(slideNumber === 4 ? scopeText.map(pages => pages.length) : [1]));
@@ -386,6 +401,7 @@ export async function renderConsolidatedAuditPptx(input: {
       if (ncr) prepareNcrTable(slideTables[0]!, setText);
       if (slideNumber === 8) removeProgressTotal(doc);
       for (const [id, text] of Object.entries(mapping?.shapes ?? {})) setShape(doc, Number(id), text);
+      if (conclusionFit) sizeOverallConclusion(doc, conclusionFit.pages[page] ?? "", conclusionFit.size);
       if (input.reportLayout === "process") applyProcessAuditPptxLayout(doc, slideNumber,
         mappedText(section("audit-overview")?.fields.find(field => field.label === "Audit title")?.value), setText);
       if (designProcurement) renderDesignProcurementPage(doc, designProcurement[page]!, setText);
