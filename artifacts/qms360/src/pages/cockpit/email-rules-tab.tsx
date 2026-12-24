@@ -1,4 +1,4 @@
-import { AUDIT_PLAN_REMINDER_DAYS, AUDIT_PLAN_REMINDER_EVENT, isAuditPlanReminderCustomMode, validAuditPlanReminderDays, emailReportOptions, selectedEmailReports } from '@workspace/field-controls';
+import { AUDIT_PLAN_OVERDUE_EVENT, isAuditPlanReminderEvent, AUDIT_PLAN_REMINDER_DAYS, AUDIT_PLAN_REMINDER_EVENT, isAuditPlanReminderCustomMode, validAuditPlanReminderDays, emailReportOptions, selectedEmailReports } from '@workspace/field-controls';
 import { EmailRuleAttachmentEditor } from './email-rule-attachment-editor';
 import { NativeSelection } from '@/components/ui/native-selection';
 import { SearchableSelectionList } from '@/components/ui/selection-search';
@@ -232,7 +232,9 @@ function EmailRulesList() {
                     <p className="text-xs text-muted-foreground font-mono mt-0.5">{rule.eventType}</p>
                   </TableCell>
                   <TableCell>
-                    {rule.eventType === AUDIT_PLAN_REMINDER_EVENT ? (
+                    {rule.eventType === AUDIT_PLAN_OVERDUE_EVENT ? (
+                      <span className="text-sm">Once, on the planned start date, if no plan exists</span>
+                    ) : rule.eventType === AUDIT_PLAN_REMINDER_EVENT ? (
                       <span className="text-sm">Daily until a plan is created, starting {rule.recipientConfig?.reminderDays ?? AUDIT_PLAN_REMINDER_DAYS} days before planned start</span>
                     ) : rule.createdByUserId ? (
                       <span className="text-sm">If created by specific user</span>
@@ -311,7 +313,7 @@ function RuleEditor({ rule, onClose }: { rule: EmailEventRule | null, onClose: (
     eventType: rule?.eventType ?? '',
     reminderDays: String(rule?.recipientConfig?.reminderDays ?? AUDIT_PLAN_REMINDER_DAYS),
     createdByUserId: rule?.createdByUserId ?? '',
-    receiverMode: rule?.eventType === AUDIT_PLAN_REMINDER_EVENT && !isAuditPlanReminderCustomMode(rule.recipientMode) ? ''
+    receiverMode: rule && isAuditPlanReminderEvent(rule.eventType) && !isAuditPlanReminderCustomMode(rule.recipientMode) ? ''
       : rule?.recipientMode === 'linked_approver' ? 'linked_approver'
       : rule?.recipientMode === 'linked_creator' ? 'linked_creator'
       : rule?.recipientMode === 'workspace_role' ? 'role'
@@ -335,7 +337,8 @@ function RuleEditor({ rule, onClose }: { rule: EmailEventRule | null, onClose: (
 
   const set = (patch: Partial<typeof draft>) => setDraft(d => ({ ...d, ...patch }));
   const eventApp = draft.eventType.split('.')[0] ?? '';
-  const isPlanReminder = draft.eventType === AUDIT_PLAN_REMINDER_EVENT;
+  const isPlanReminder = isAuditPlanReminderEvent(draft.eventType);
+  const isPlanOverdue = draft.eventType === AUDIT_PLAN_OVERDUE_EVENT;
   const reminderDaysValid = validAuditPlanReminderDays(Number(draft.reminderDays));
   const hasRoleApplication = ['audit', 'lessons', 'qaqc'].includes(eventApp);
   const roleOptionsQuery = useEmailRuleRoleOptions(
@@ -357,7 +360,7 @@ function RuleEditor({ rule, onClose }: { rule: EmailEventRule | null, onClose: (
     : draft.cc.mode === 'internal_user' && !draft.cc.userId ? 'Select a CC user.' : undefined;
 
   const save = () => {
-    if (ccSelectionError || (isPlanReminder && (!reminderDaysValid || reminderToError || reminderCcError))) return;
+    if (ccSelectionError || (isPlanReminder && ((!isPlanOverdue && !reminderDaysValid) || reminderToError || reminderCcError))) return;
     if (ccRolesError) {
       toast({ title: 'Review CC roles', description: ccRolesError, variant: 'destructive' });
       return;
@@ -375,7 +378,7 @@ function RuleEditor({ rule, onClose }: { rule: EmailEventRule | null, onClose: (
       recipientConfig: {
         ccRoleNames: [],
         ccRecipient: ccRecipientFromDraft(draft.cc),
-        ...(isPlanReminder ? { reminderDays: Number(draft.reminderDays) } : {}),
+        ...(isPlanReminder && !isPlanOverdue ? { reminderDays: Number(draft.reminderDays) } : {}),
         subjectTemplate: draft.subjectTemplate,
         bodyTemplate: draft.bodyTemplate,
         reportAttachment: null,
@@ -476,7 +479,7 @@ function RuleEditor({ rule, onClose }: { rule: EmailEventRule | null, onClose: (
                       eventType,
                       reportAttachments: draft.reportAttachments.filter(value => emailReportOptions(eventType).some(option => option.value === value)),
                       ...(eventType.split('.')[0] !== eventApp ? { roleNames: [], roleName: '', cc: {...draft.cc, roleNames: [], roleName: ''} } : {}),
-                      ...(eventType === AUDIT_PLAN_REMINDER_EVENT
+                      ...(isAuditPlanReminderEvent(eventType)
                         ? { receiverMode: '' as const, createdByUserId: '', cc: initialCcDraft(undefined) }
                         : eventType === FINAL_AUDIT_SCHEDULE_EVENT
                         ? { receiverMode: 'role' as const }
@@ -513,7 +516,7 @@ function RuleEditor({ rule, onClose }: { rule: EmailEventRule | null, onClose: (
                   </div>
                 )}
               </div>
-              {isPlanReminder ? <div>
+              {isPlanOverdue ? <p className="text-sm text-muted-foreground">Sent once, from 9 AM on the planned start date, when no Audit Plan exists. A rescheduled audit can send it again for its new date.</p> : isPlanReminder ? <div>
                 <Label htmlFor="audit-plan-reminder-days">Calendar days before planned start</Label>
                 <Input id="audit-plan-reminder-days" type="number" min={1} max={365} step={1} value={draft.reminderDays}
                   aria-invalid={!reminderDaysValid} onChange={event => set({ reminderDays: event.target.value })} />
@@ -649,7 +652,7 @@ function RuleEditor({ rule, onClose }: { rule: EmailEventRule | null, onClose: (
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button disabled={!draft.name.trim() || !draft.eventType || busy || !!ccRolesError || !!ccSelectionError || (isPlanReminder && (!reminderDaysValid || !!reminderToError || !!reminderCcError))} onClick={save}>
+          <Button disabled={!draft.name.trim() || !draft.eventType || busy || !!ccRolesError || !!ccSelectionError || (isPlanReminder && ((!isPlanOverdue && !reminderDaysValid) || !!reminderToError || !!reminderCcError))} onClick={save}>
             <Save className="mr-2 h-4 w-4" />
             {draft.subjectTemplate.trim() || draft.bodyTemplate.trim() ? 'Save rule & template' : isNew ? 'Create rule' : 'Save changes'}
           </Button>
@@ -672,7 +675,7 @@ function EmailSimulator() {
   
   const result = simulate.data;
   const isScheduleSendBack = isAuditSendBackEvent(eventType);
-  const isScheduledReminder = eventType === AUDIT_PLAN_REMINDER_EVENT;
+  const isScheduledReminder = isAuditPlanReminderEvent(eventType);
 
   const runSimulation = () => {
     simulate.mutate({

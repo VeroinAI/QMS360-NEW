@@ -5,7 +5,7 @@ import {
 } from "@workspace/db";
 import {
   AUDIT_PLAN_REMINDER_ACTION, AUDIT_PLAN_REMINDER_DAYS, AUDIT_PLAN_REMINDER_EVENT, AUDIT_PLAN_REMINDER_CUSTOM_MODES,
-  isAuditPlanReminderCustomMode, plannedDate, validAuditPlanReminderDays,
+  AUDIT_PLAN_OVERDUE_ACTION, AUDIT_PLAN_OVERDUE_EVENT, isAuditPlanReminderCustomMode, plannedDate, validAuditPlanReminderDays,
 } from "@workspace/field-controls";
 import { auditDepartmentId } from "./audit-department-scope";
 import { auditeeAssignmentMatches, type ParticipantContext } from "./audit-participant-scope";
@@ -25,6 +25,17 @@ const PROGRAM_MANAGER = "audit_program_manager";
 const TEAM_LEAD = "audit_team_lead";
 const PARTICIPANTS = "audit_reminder_participants";
 const reminderModes = [PARTICIPANTS, ...AUDIT_PLAN_REMINDER_CUSTOM_MODES];
+/** The countdown repeats daily; the overdue escalation goes once per planned start date. */
+const KINDS = {
+  countdown: { event: AUDIT_PLAN_REMINDER_EVENT, action: AUDIT_PLAN_REMINDER_ACTION, modes: reminderModes },
+  overdue: { event: AUDIT_PLAN_OVERDUE_EVENT, action: AUDIT_PLAN_OVERDUE_ACTION, modes: [...AUDIT_PLAN_REMINDER_CUSTOM_MODES] as string[] },
+};
+type Kind = keyof typeof KINDS;
+const sentForStart = (org: string, scheduleId: string | undefined) => and(
+  eq(auditAuditLogEntries.organizationId, org), eq(auditAuditLogEntries.entityType, "audit_schedule"),
+  eq(auditAuditLogEntries.action, AUDIT_PLAN_OVERDUE_ACTION),
+  scheduleId ? eq(auditAuditLogEntries.entityId, scheduleId) : undefined,
+);
 const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 
 function details(status: string): ScheduleDetails {
@@ -102,7 +113,9 @@ async function configuredRecipients(
     .map(row => ({ email: row.email.trim(), name: row.name }));
 }
 
-async function sendReminder(rule: Rule, scheduleId: string, window: ReminderWindow, days: number, departments: Awaited<ReturnType<typeof roleDepartments>>) {
+async function sendReminder(rule: Rule, scheduleId: string, window: ReminderWindow, days: number, departments: Awaited<ReturnType<typeof roleDepartments>>, kind: Kind) {
+  const { event, action, modes } = KINDS[kind];
+  const overdue = kind === "overdue";
   const org = rule.organizationId;
   await db.transaction(async tx => {
     // Same lock as Audit Plan creation: recheck absence under the lock before queueing.
@@ -118,15 +131,17 @@ async function sendReminder(rule: Rule, scheduleId: string, window: ReminderWind
     )).limit(1);
     if (plan) return;
 
-    const [prior] = await tx.select({ id: auditAuditLogEntries.id }).from(auditAuditLogEntries).where(queuedOnDay(org, scheduleId, window)).limit(1);
+    const [prior] = await tx.select({ id: auditAuditLogEntries.id }).from(auditAuditLogEntries).where(overdue
+      ? and(sentForStart(org, scheduleId), sql`${auditAuditLogEntries.after}->>'plannedStartDate' = ${start}`)
+      : queuedOnDay(org, scheduleId, window)).limit(1);
     if (prior) return;
 
     const [current] = await tx.select().from(emailEventRules).where(and(
       eq(emailEventRules.id, rule.id), eq(emailEventRules.organizationId, org),
-      eq(emailEventRules.eventType, AUDIT_PLAN_REMINDER_EVENT), isNull(emailEventRules.deletedAt),
+      eq(emailEventRules.eventType, event), isNull(emailEventRules.deletedAt),
     )).limit(1);
-    if (!current?.enabled || current.createdByUserId || !reminderModes.includes(current.recipientMode)
-      || (current.recipientConfig?.reminderDays ?? AUDIT_PLAN_REMINDER_DAYS) !== days) return;
+    if (!current?.enabled || current.createdByUserId || !modes.includes(current.recipientMode)
+      || (!overdue && (current.recipientConfig?.reminderDays ?? AUDIT_PLAN_REMINDER_DAYS) !== days)) return;
     const meta = details(schedule.status);
     if (!meta.parentId || !UUID.test(meta.parentId)) return;
     const [parent] = await tx.select().from(auditSchedules).where(and(
@@ -170,24 +185,26 @@ async function sendReminder(rule: Rule, scheduleId: string, window: ReminderWind
     )).limit(1) : [];
     const source = project?.name ?? departments.find(department => department.id === departmentId)?.name;
     const reference = meta.qaqcReference || meta.auditNumber;
-    const subject = `Audit Plan not created: ${schedule.title.replace(/[\r\n]+/g, " ")}`;
+    const subject = `${overdue ? "Cancel or reschedule audit" : "Audit Plan not created"}: ${schedule.title.replace(/[\r\n]+/g, " ")}`;
     const text = [
-      "An Audit Plan has not been created for the approved audit below.",
+      overdue ? "The planned start date of the approved audit below has been reached and no Audit Plan has been created."
+        : "An Audit Plan has not been created for the approved audit below.",
       `Audit: ${schedule.title}`, reference && `Audit reference: ${reference}`, source && `Project / Department: ${source}`,
       `Planned start: ${start}`, meta.plannedEndDate && `Planned end: ${meta.plannedEndDate}`,
-      "Please create the Audit Plan in QMS360 → QMS Audit → Plans.",
+      overdue ? "Please cancel or reschedule this audit in QMS360 → QMS Audit."
+        : "Please create the Audit Plan in QMS360 → QMS Audit → Plans.",
     ].filter(Boolean).join("\n");
     const { queued } = await enqueueEmail(database, {
       organizationId: org, recipientIds: [], recipients, ccRecipients, subject, text,
       ruleTemplate: current.recipientConfig,
       templateValues: { system_name: "QMS360", audit_name: schedule.title, audit_schedule_name: schedule.title,
         record_name: schedule.title, record_reference: reference, audit_start_date: start, audit_end_date: meta.plannedEndDate },
-      placeholderEvent: { eventType: AUDIT_PLAN_REMINDER_EVENT, entityId: scheduleId,
+      placeholderEvent: { eventType: event, entityId: scheduleId,
         record: { ...schedule, title: schedule.title, auditScheduleId: scheduleId } },
-      context: { kind: "email_event_rule", app: "audit", eventType: AUDIT_PLAN_REMINDER_EVENT, entityId: scheduleId, ruleId: current.id },
+      context: { kind: "email_event_rule", app: "audit", eventType: event, entityId: scheduleId, ruleId: current.id },
     });
     if (queued) await tx.insert(auditAuditLogEntries).values({
-      organizationId: org, action: AUDIT_PLAN_REMINDER_ACTION, entityType: "audit_schedule",
+      organizationId: org, action, entityType: "audit_schedule",
       entityId: scheduleId, after: { plannedStartDate: start, reminderDate: window.localDay, ruleId: current.id, queuedRecipients: queued },
     });
   });
@@ -198,11 +215,21 @@ export async function runAuditPlanReminders(now = new Date(), organizationId?: s
   if (running) return;
   running = true;
   try {
+    await runKind("countdown", now, organizationId);
+    await runKind("overdue", now, organizationId);
+  } finally {
+    running = false;
+  }
+}
+
+async function runKind(kind: Kind, now: Date, organizationId?: string) {
+  const { event, modes } = KINDS[kind];
+  const overdue = kind === "overdue";
     const rows = await db.select({ rule: emailEventRules, timeZone: sql<string>`coalesce(${organizationSettings.timezone}, ${organizations.timezone})` })
       .from(emailEventRules).innerJoin(organizations, and(eq(organizations.id, emailEventRules.organizationId), isNull(organizations.deletedAt)))
       .leftJoin(organizationSettings, and(eq(organizationSettings.organizationId, emailEventRules.organizationId), isNull(organizationSettings.deletedAt)))
-      .where(and(eq(emailEventRules.eventType, AUDIT_PLAN_REMINDER_EVENT), isNull(emailEventRules.deletedAt),
-        isNull(emailEventRules.createdByUserId), inArray(emailEventRules.recipientMode, reminderModes),
+      .where(and(eq(emailEventRules.eventType, event), isNull(emailEventRules.deletedAt),
+        isNull(emailEventRules.createdByUserId), inArray(emailEventRules.recipientMode, modes),
         organizationId ? eq(emailEventRules.organizationId, organizationId) : undefined))
       .orderBy(asc(emailEventRules.priority), asc(emailEventRules.createdAt), asc(emailEventRules.id));
     const seen = new Set<string>();
@@ -211,30 +238,31 @@ export async function runAuditPlanReminders(now = new Date(), organizationId?: s
       if (seen.has(org)) continue;
       seen.add(org);
       const days = rule.recipientConfig?.reminderDays ?? AUDIT_PLAN_REMINDER_DAYS;
-      if (!rule.enabled || !validAuditPlanReminderDays(days)) continue;
+      if (!rule.enabled || (!overdue && !validAuditPlanReminderDays(days))) continue;
       try {
-        const window = auditReminderWindow(now, timeZone, days);
+        const window = auditReminderWindow(now, timeZone, overdue ? 0 : days);
         if (!window) continue;
         const candidates = await db.select().from(auditSchedules).where(and(
           eq(auditSchedules.organizationId, org), eq(auditSchedules.workflowState, "approved"), isNull(auditSchedules.deletedAt),
           notExists(db.select({ id: auditPlans.id }).from(auditPlans).where(and(
             eq(auditPlans.organizationId, org), eq(auditPlans.auditScheduleId, auditSchedules.id), isNull(auditPlans.deletedAt),
           ))),
-          notExists(db.select({ id: auditAuditLogEntries.id }).from(auditAuditLogEntries)
+          overdue ? undefined : notExists(db.select({ id: auditAuditLogEntries.id }).from(auditAuditLogEntries)
             .where(queuedOnDay(org, auditSchedules.id, window))),
         ));
-        const eligible = candidates.filter(row => auditPlanReminderEligible(row, window.latestStartDate, false));
+        const sent = new Set(!overdue ? [] : (await db.select({ id: auditAuditLogEntries.entityId, after: auditAuditLogEntries.after })
+          .from(auditAuditLogEntries).where(sentForStart(org, undefined)))
+          .map(row => `${row.id}|${(row.after as { plannedStartDate?: string } | null)?.plannedStartDate}`));
+        const eligible = candidates.filter(row => auditPlanReminderEligible(row, window.latestStartDate, false)
+          && !sent.has(`${row.id}|${plannedDate(details(row.status).plannedStartDate)}`));
         if (!eligible.length) continue;
         const departments = eligible.some(row => !row.projectId) ? await roleDepartments(org) : [];
         for (const schedule of eligible) {
-          await sendReminder(rule, schedule.id, window, days, departments).catch(error =>
+          await sendReminder(rule, schedule.id, window, days, departments, kind).catch(error =>
             logger.error({ error, organizationId: org, scheduleId: schedule.id }, "Missing Audit Plan reminder failed"));
         }
       } catch (error) {
         logger.error({ error, organizationId: org }, "Could not evaluate missing Audit Plan reminders");
       }
     }
-  } finally {
-    running = false;
-  }
 }

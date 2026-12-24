@@ -4,7 +4,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { AUDIT_PLAN_REMINDER_EVENT, isAuditPlanReminderCustomMode } from '@workspace/field-controls';
+import { isAuditPlanReminderEvent, isAuditPlanReminderCustomMode } from '@workspace/field-controls';
 
 export type CcDraft = {
   mode: EmailCcRecipient['mode'] | 'none'; userId: string; name: string; email: string;
@@ -32,7 +32,7 @@ export function initialCcDraft(config: EmailEventRule['recipientConfig']): CcDra
 }
 export function ccModeError(mode: CcDraft['mode'], toMode: EmailEventRule['recipientMode'], eventType: string): string | undefined {
   if(mode==='none')return;
-  if(eventType===AUDIT_PLAN_REMINDER_EVENT)
+  if(isAuditPlanReminderEvent(eventType))
     return isAuditPlanReminderCustomMode(mode) ? undefined : 'Select a specific CC user, email address, or Audit workspace role.';
   if(mode===toMode&&mode!=='workspace_role')return 'CC recipient mode must differ from Recipient mode. Choose another CC mode or select No CC.';
   if((mode==='linked_approver'||mode==='linked_creator')&&!eventType.startsWith('lessons.lesson_form.'))
@@ -69,7 +69,7 @@ export function EmailRuleCcEditor({value,onChange,toMode,eventType,users,project
   users:{id:string;fullName:string}[];projects:{id:string;name:string}[];roles:{id:string;name:string}[];
   rolesLoading?:boolean;rolesError?:string;
 }) {
-  const reminder = eventType === AUDIT_PLAN_REMINDER_EVENT;
+  const reminder = isAuditPlanReminderEvent(eventType);
   const auditEvent = eventType.startsWith('audit.');
   const error=ccModeError(value.mode,toMode,eventType);
   const unavailable = unavailableCcRoles(value.roleNames, roles);

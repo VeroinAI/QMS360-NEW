@@ -27,3 +27,7 @@ an admin explicitly selects a new To option and saves.
 
 **Why:** Business users need to route this event to particular people or roles without
 changing who receives other Audit workflow emails or risking a tenant-wide role broadcast.
+
+A separate opt-in event escalates to Cancellation/Rescheduling: once per planned
+start date, from that date, when no plan exists. It only notifies; it does not
+change the schedule. The daily reminder was left running alongside it.

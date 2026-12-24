@@ -1,4 +1,4 @@
-import { AUDIT_PLAN_REMINDER_EVENT, isAuditPlanReminderCustomMode } from "@workspace/field-controls";
+import { isAuditPlanReminderEvent, isAuditPlanReminderCustomMode } from "@workspace/field-controls";
 
 export type CcTarget = {
   mode: string; userId?: string; name?: string; email?: string;
@@ -9,7 +9,7 @@ const modes = ['all_users', 'internal_user', 'external_email', 'workspace_role',
 export function emailCcTargetError(toMode: string, cc: CcTarget | undefined, eventType: string): string | undefined {
   if (!cc) return;
   if (!modes.includes(cc.mode)) return 'Select a valid CC recipient mode.';
-  const reminder = eventType === AUDIT_PLAN_REMINDER_EVENT;
+  const reminder = isAuditPlanReminderEvent(eventType ?? "");
   if (reminder && !isAuditPlanReminderCustomMode(cc.mode)) return 'Select a specific user, email address, or Audit workspace role for CC.';
   if (!reminder && cc.mode === toMode && cc.mode !== 'workspace_role') return 'CC recipient mode must differ from Recipient mode. Select a different CC mode or remove CC.';
   if (['workspace_role','project_role'].includes(cc.mode) && !['audit','lessons','qaqc'].includes(eventType.split('.')[0]!))
