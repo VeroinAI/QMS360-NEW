@@ -131,16 +131,16 @@ when no evidence is linked. Unlike OFI, NCR objective evidence excludes generic
 finding notes; use linked uploaded file references only.
 
 **Why:** The user corrected the NCR register's reference and evidence semantics,
-then supplied a revised six-column register image. The revised layout supersedes
-the earlier restriction on changing NCR table geometry.
+then supplied a revised register image. They later clarified that the Finding
+column must not repeat the Audit Area shown in its separate column.
 
 **How to apply:** Identify NCR by section content (template slide 11), not its
 displayed page number. Preserve historical unnumbered findings as missing data,
 legacy/checklist coexistence and OFI's independent notes-as-evidence behavior.
 Use the column order **Ref, Date, Finding, Objective evidence, Audit Area, Grade**.
 Date means the saved Finding Date, using the organization date format, never
-the record creation or upload date. Finding retains the audit-area context and
-saved description shown in the reference image. Do not infer missing dates or
+the record creation or upload date. Finding contains only the saved description;
+show Audit Area only in its dedicated column. Do not infer missing dates or
 issue numbers. Preserve the shaded Grade column and readable, fully retained
 continuations; do not turn continued text into additional findings. PDF/JSON
 and other report sections remain independent.
