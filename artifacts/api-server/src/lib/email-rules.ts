@@ -181,6 +181,19 @@ export async function resolveEmailTarget(database: typeof db, event: RecipientEv
         sender = triggeringUser;
       }
     }
+  } else if (rule.recipientMode === "audit_finding_action_takers"
+    && event.app === "audit" && event.entityType === "audit" && event.action === "complete" && event.entityId) {
+    const rows = Array.isArray(event.record?.findingRegister) ? event.record.findingRegister : [];
+    const userIds = [...new Set(rows.flatMap((row: any) =>
+      Array.isArray(row?.actionTakers) ? row.actionTakers.map((person: any) => person?.id) : [])
+      .filter((id: unknown): id is string => typeof id === "string" && id.length > 0))];
+    if (userIds.length) {
+      const activeUsers = await database.select({ email: users.email, name: users.fullName }).from(users).where(and(
+        eq(users.organizationId, event.organizationId), eq(users.accessStatus, "active"),
+        isNull(users.deletedAt), inArray(users.id, userIds),
+      ));
+      recipients = activeUsers.filter(user => emailPattern.test(user.email));
+    }
   } else if (["workspace_role", "project_members", "project_role"].includes(rule.recipientMode)) {
     const config = rule.recipientConfig ?? {};
     const projectIds = (config.projectIds ?? []).filter(Boolean);

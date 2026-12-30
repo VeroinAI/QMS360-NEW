@@ -50,6 +50,7 @@ function isAuditApprovalEvent(eventType: string) {
 
 const FINAL_AUDIT_SCHEDULE_EVENT = 'audit.audit_programme.approved_final';
 const INTERMEDIATE_AUDIT_SCHEDULE_EVENT = 'audit.audit_programme.approve';
+const AUDIT_COMPLETE_EVENT = 'audit.audit.complete';
 
 function emailRuleEventLabel(event: { value: string; label: string }) {
   if (event.value === FINAL_AUDIT_SCHEDULE_EVENT) {
@@ -314,6 +315,7 @@ function RuleEditor({ rule, onClose }: { rule: EmailEventRule | null, onClose: (
     reminderDays: String(rule?.recipientConfig?.reminderDays ?? AUDIT_PLAN_REMINDER_DAYS),
     createdByUserId: rule?.createdByUserId ?? '',
     receiverMode: rule && isAuditPlanReminderEvent(rule.eventType) && !isAuditPlanReminderCustomMode(rule.recipientMode) ? ''
+      : rule?.recipientMode === 'audit_finding_action_takers' ? 'finding_action_takers'
       : rule?.recipientMode === 'linked_approver' ? 'linked_approver'
       : rule?.recipientMode === 'linked_creator' ? 'linked_creator'
       : rule?.recipientMode === 'workspace_role' ? 'role'
@@ -331,6 +333,7 @@ function RuleEditor({ rule, onClose }: { rule: EmailEventRule | null, onClose: (
     bodyTemplate: rule?.recipientConfig?.bodyTemplate ?? '',
     reportAttachments: selectedEmailReports(rule?.recipientConfig),
     bodyRichText: (rule?.recipientConfig?.bodyRichText ?? null) as EmailRichDocument | null,
+    includeAuditFindingTable: rule?.recipientConfig?.includeAuditFindingTable ?? false,
     templateMode: (rule?.recipientConfig?.templateMode === 'lesson_learned_visual' && rule?.eventType === 'lessons.lesson_form.approve'
       ? 'lesson_learned_visual' : 'standard') as 'standard' | 'lesson_learned_visual',
   });
@@ -387,6 +390,7 @@ function RuleEditor({ rule, onClose }: { rule: EmailEventRule | null, onClose: (
           ...emailReportOptions(draft.eventType).filter(option => draft.reportAttachments.includes(option.value)).map(option => option.value),
         ])],
         bodyRichText: draft.bodyRichText,
+        includeAuditFindingTable: draft.eventType === AUDIT_COMPLETE_EVENT && draft.includeAuditFindingTable,
         templateMode: draft.eventType === 'lessons.lesson_form.approve' ? draft.templateMode : 'standard',
         ...(draft.receiverMode === 'linked_approver' ? { senderMode: 'form_creator' as const } : {}),
         ...(draft.receiverMode === 'linked_creator' ? { senderMode: 'approving_user' as const } : {}),
@@ -486,6 +490,8 @@ function RuleEditor({ rule, onClose }: { rule: EmailEventRule | null, onClose: (
                         ? { receiverMode: '' as const, createdByUserId: '', cc: initialCcDraft(undefined) }
                         : eventType === FINAL_AUDIT_SCHEDULE_EVENT
                         ? { receiverMode: 'role' as const }
+                        : eventType !== AUDIT_COMPLETE_EVENT && draft.receiverMode === 'finding_action_takers'
+                          ? { receiverMode: 'default' as const }
                         : (isPlanReminder || isAuditApprovalEvent(eventType) || (linkedModeSelected && !eventType.startsWith('lessons.lesson_form.')))
                           ? { receiverMode: 'default' as const } : {}),
                     });
@@ -494,6 +500,24 @@ function RuleEditor({ rule, onClose }: { rule: EmailEventRule | null, onClose: (
                   <option value="">Select an event...</option>
                   {events.map(ev => <option key={ev.value} value={ev.value}>{emailRuleEventLabel(ev)} ({ev.value})</option>)}
                 </NativeSelection>
+                {draft.eventType === AUDIT_COMPLETE_EVENT && (
+                  <div className="mt-3 rounded-md border p-3">
+                    <label className="flex cursor-pointer items-start gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        className="mt-0.5 size-4 accent-primary"
+                        checked={draft.includeAuditFindingTable}
+                        onChange={event => set({ includeAuditFindingTable: event.target.checked })}
+                      />
+                      <span>
+                        <span className="font-medium">Include complete findings table in the email body</span>
+                        <span className="mt-1 block text-xs text-muted-foreground">
+                          The system inserts the Audit Findings table before a complimentary close such as “Regards”. If no close is detected, it adds the table after your message.
+                        </span>
+                      </span>
+                    </label>
+                  </div>
+                )}
                 {/^qaqc\.(monthly_report|daily_report)\./.test(draft.eventType) && (
                   <p className="mt-2 text-xs text-muted-foreground">
                     Applies only to {draft.eventType.startsWith('qaqc.monthly_report.') ? 'Monthly QA/QC reports' : 'Daily Submissions'}.
@@ -566,6 +590,9 @@ function RuleEditor({ rule, onClose }: { rule: EmailEventRule | null, onClose: (
                     {!isPlanReminder && <>
                     <SelectItem value="project">All members of a project</SelectItem>
                     <SelectItem value="project_role">Role members in a project</SelectItem>
+                    {draft.eventType === AUDIT_COMPLETE_EVENT && (
+                      <SelectItem value="finding_action_takers">Findings Action Takers</SelectItem>
+                    )}
                     <SelectItem value="linked_approver" disabled={!draft.eventType.startsWith('lessons.lesson_form.')}>Linked Lessons approver</SelectItem>
                     <SelectItem value="linked_creator" disabled={!draft.eventType.startsWith('lessons.lesson_form.')}>Linked Lessons creator</SelectItem>
                     </>}
@@ -579,6 +606,11 @@ function RuleEditor({ rule, onClose }: { rule: EmailEventRule | null, onClose: (
                 )}
                 {draft.receiverMode === 'linked_approver' && <p className="mt-1 text-xs text-muted-foreground">Uses the approver linked to this Lessons Learned form. The form creator is used as the Reply-To address; From is the configured SMTP address.</p>}
                 {draft.receiverMode === 'linked_creator' && <p className="mt-1 text-xs text-muted-foreground">Uses the creator of this Lessons Learned form as recipient. The approving user is used as the Reply-To address; From is the configured SMTP address.</p>}
+                {draft.receiverMode === 'finding_action_takers' && (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    One email is addressed to the distinct active users assigned as Action Takers to findings in the Audit being marked Complete. If no active Action Takers have email addresses, no message is sent.
+                  </p>
+                )}
               </div>
               {isPlanReminder && rule?.recipientMode === 'audit_reminder_participants' && <p className="text-xs text-muted-foreground">This saved rule uses automatic recipients. Choose a new To option to replace them when you save.</p>}
               {reminderToError && <p role="alert" className="text-sm text-destructive">{reminderToError}</p>}

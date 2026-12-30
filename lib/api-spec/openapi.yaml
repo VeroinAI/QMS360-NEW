@@ -3338,7 +3338,7 @@ components:
         priority: {type: number}
         eventType: {type: string, pattern: "^[a-z0-9_-]+\\.[a-z0-9_-]+\\.[a-z0-9_-]+$"}
         createdByUserId: {type: [string, "null"]}
-        recipientMode: {type: string, enum: [all_users, internal_user, external_email, workspace_role, project_members, project_role, linked_approver, linked_creator, audit_reminder_participants]}
+        recipientMode: {type: string, enum: [all_users, internal_user, external_email, workspace_role, project_members, project_role, linked_approver, linked_creator, audit_reminder_participants, audit_finding_action_takers]}
         recipientConfig: {$ref: "#/components/schemas/EmailRecipientConfig"}
         receiverUserId: {type: [string, "null"]}
         receiverName: {type: [string, "null"]}
@@ -3352,7 +3352,7 @@ components:
         priority: {type: number, minimum: 0}
         eventType: {type: string, pattern: "^[a-z0-9_-]+\\.[a-z0-9_-]+\\.[a-z0-9_-]+$"}
         createdByUserId: {type: [string, "null"]}
-        recipientMode: {type: string, enum: [all_users, internal_user, external_email, workspace_role, project_members, project_role, linked_approver, linked_creator, audit_reminder_participants]}
+        recipientMode: {type: string, enum: [all_users, internal_user, external_email, workspace_role, project_members, project_role, linked_approver, linked_creator, audit_reminder_participants, audit_finding_action_takers]}
         recipientConfig: {$ref: "#/components/schemas/EmailRecipientConfig"}
         receiverUserId: {type: [string, "null"]}
         receiverName: {type: [string, "null"]}
@@ -3389,6 +3389,9 @@ components:
           type: string
           enum: [standard, lesson_learned_visual]
           description: Optional email layout mode. lesson_learned_visual is available only on lessons.lesson_form.approve and renders the business-approved HTML Lesson Learned summary with inline logo/photos and AI one-liners.
+        includeAuditFindingTable:
+          type: boolean
+          description: Include the triggering completed Audit's findings table before a detected complimentary close. Available only for audit.audit.complete.
     EmailCcRecipient:
       type: object
       required: [mode]

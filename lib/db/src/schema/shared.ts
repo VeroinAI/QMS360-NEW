@@ -253,6 +253,7 @@ export const emailEventRules = sharedSchema.table("email_event_rules", {
     bodyTemplate?: string;
     reportAttachment?: string | null;
     bodyRichText?: Record<string, unknown> | null;
+    includeAuditFindingTable?: boolean;
   }>().notNull().default({}),
   receiverUserId: uuid("receiver_user_id").references(() => users.id),
   receiverName: text("receiver_name"),

@@ -90,8 +90,14 @@ async function validate(input: any, organizationId: string) {
     if (input.createdByUserId) throw new HttpError(422, "Scheduled reminders cannot be triggered by a specific user.");
     if (input.eventType === AUDIT_PLAN_REMINDER_EVENT && !validAuditPlanReminderDays(template.reminderDays ?? AUDIT_PLAN_REMINDER_DAYS))
       throw new HttpError(422, "Reminder lead time must be a whole number from 1 to 365.");
-  } else if (!["all_users", "internal_user", "external_email", "workspace_role", "project_members", "project_role", "linked_approver", "linked_creator"].includes(input.recipientMode)) {
+  } else if (!["all_users", "internal_user", "external_email", "workspace_role", "project_members", "project_role", "linked_approver", "linked_creator", "audit_finding_action_takers"].includes(input.recipientMode)) {
     throw new HttpError(422, "Select a recipient mode");
+  }
+  if (input.recipientMode === "audit_finding_action_takers" && input.eventType !== "audit.audit.complete") {
+    throw new HttpError(422, "Findings Action Takers is only available for Audit completion emails.");
+  }
+  if (template.includeAuditFindingTable && input.eventType !== "audit.audit.complete") {
+    throw new HttpError(422, "The Audit findings table is only available for Audit completion emails.");
   }
   const isLessonsFormEvent = input.eventType.startsWith("lessons.lesson_form.");
   if (input.recipientMode === "linked_approver" && !isLessonsFormEvent) throw new HttpError(422, "Linked Lessons approver is only available for Lessons Learned form events");

@@ -7,6 +7,7 @@ export type EmailRuleTemplate = {
   reportAttachment?: string | null;
   reportAttachments?: string[];
   templateMode?: EmailRuleTemplateMode;
+  includeAuditFindingTable?: boolean;
 };
 /** JSON from API/storage is validated before being used as a document. */
 export function emailRuleBodyText(template: Pick<EmailRuleTemplate, "bodyTemplate" | "bodyRichText">) {
@@ -50,6 +51,72 @@ export function unknownEmailTemplateFields(template: string, allowedNames: reado
   return [...new Set([...template.matchAll(tokenPattern)].map(match => fieldKey(match[1]))
     .filter(key => !(emailTemplateFields as readonly string[]).includes(key) && !allowedNames.includes(key)))];
 }
+const findingEmailColumns = [
+  ["projectDepartment", "Project/Department"],
+  ["clauseReference", "Clause Reference"],
+  ["auditArea", "Audit Area"],
+  ["description", "Description"],
+  ["findingType", "Finding Type"],
+  ["riskLevel", "Risk Level"],
+] as const;
+const closingLine = /^\s*(?:(?:kind|best|warm|with)\s+regards|regards|sincerely|yours sincerely|respectfully|thank you|thanks|cheers)\b(?:\s*[,!:].*)?\s*$/i;
+function findingCell(value: unknown) {
+  return typeof value === "string" && value.trim() ? value.trim() : "—";
+}
+function findingLead(row: Record<string, unknown>) {
+  const name = findingCell(row.auditTeamLeadName);
+  const email = findingCell(row.auditTeamLeadEmail);
+  if (name !== "—" && email !== "—") return `${name} (${email})`;
+  return name !== "—" ? name : email;
+}
+function escapeHtml(value: string) {
+  return value.replace(/[&<>"']/g, char => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  }[char]!));
+}
+function auditFindingEmailBlock(value: unknown) {
+  if (!Array.isArray(value)) return null;
+  const rows = value.filter((row): row is Record<string, unknown> => !!row && typeof row === "object" && !Array.isArray(row));
+  const columns = [...findingEmailColumns, ["auditTeamLead", "Audit Team Lead"]] as const;
+  const leadFor = (row: Record<string, unknown>) => findingLead(row);
+  const htmlRows = rows.length ? rows.map(row => {
+    const cells = [...findingEmailColumns.map(([key]) => findingCell(row[key])), leadFor(row)];
+    return `<tr>${cells.map(cell => `<td style="border:1px solid #d8d4dc;padding:8px;vertical-align:top;white-space:pre-wrap;word-break:break-word">${escapeHtml(cell)}</td>`).join("")}</tr>`;
+  }).join("") : `<tr><td colspan="${columns.length}" style="border:1px solid #d8d4dc;padding:8px">No findings recorded.</td></tr>`;
+  const html = `<div style="margin:16px 0;font-family:Arial,sans-serif"><p style="margin:0 0 8px;font-weight:600">Audit Findings</p><table role="table" style="border-collapse:collapse;width:100%;font-size:12px"><thead><tr>${columns.map(([, label]) => `<th scope="col" style="background:#5b2d82;color:#fff;border:1px solid #5b2d82;padding:8px;text-align:left;text-transform:uppercase">${escapeHtml(label)}</th>`).join("")}</tr></thead><tbody>${htmlRows}</tbody></table></div>`;
+  const headers = columns.map(([, label]) => label).join(" | ");
+  const plainRows = rows.map(row => [...findingEmailColumns.map(([key]) => findingCell(row[key])), leadFor(row)].join(" | "));
+  return { html, text: ["Audit Findings", headers, ...(plainRows.length ? plainRows : ["No findings recorded."])].join("\n") };
+}
+function insertFindingBlockInText(text: string, block: string) {
+  const lines = text.split("\n");
+  const closeAt = lines.findIndex(line => closingLine.test(line));
+  if (closeAt >= 0) {
+    lines.splice(closeAt, 0, block, "");
+    return lines.join("\n");
+  }
+  return `${text.replace(/\s*$/, "")}${text.trim() ? "\n\n" : ""}${block}`;
+}
+function visibleHtmlText(value: string) {
+  return value.replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]*>/g, "")
+    .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+}
+function insertFindingBlockInHtml(html: string, block: string) {
+  const paragraphs = [...html.matchAll(/<p\b[^>]*>[\s\S]*?<\/p>/gi)];
+  const closeParagraph = paragraphs.find(paragraph =>
+    visibleHtmlText(paragraph[0]).split("\n").some(line => closingLine.test(line)));
+  if (closeParagraph?.index !== undefined) {
+    return `${html.slice(0, closeParagraph.index)}${block}${html.slice(closeParagraph.index)}`;
+  }
+  const wrapperEnd = html.toLowerCase().lastIndexOf("</div>");
+  return wrapperEnd >= 0 ? `${html.slice(0, wrapperEnd)}${block}${html.slice(wrapperEnd)}` : `${html}${block}`;
+}
+function htmlFromPlainText(text: string) {
+  return `<div>${text.split("\n").map(line =>
+    `<p style="margin:0 0 12px;white-space:pre-wrap">${escapeHtml(line) || "<br>"}</p>`,
+  ).join("")}</div>`;
+}
 export function renderEmailRuleTemplate(
   template: EmailRuleTemplate | undefined,
   defaults: { subject: string; text: string },
@@ -68,10 +135,19 @@ export function renderEmailRuleTemplate(
   const hasAppLinkToken = [...body.matchAll(tokenPattern)].some(match => fieldKey(match[1]!) === "app_link");
   const linkedPlainBody = !rich && hasAppLinkToken && linkForToken("app_link")
     ? renderEmailRichText(plainTextToEmailRichText(body), resolve, linkForToken) : undefined;
+  let text = rich?.text ?? (body.trim() ? render(body) : defaults.text);
+  let html = rich?.html ?? linkedPlainBody?.html;
+  if (template?.includeAuditFindingTable) {
+    const block = auditFindingEmailBlock(values.audit_finding_rows);
+    if (block) {
+      text = insertFindingBlockInText(text, block.text);
+      html = insertFindingBlockInHtml(html ?? htmlFromPlainText(rich?.text ?? (body.trim() ? render(body) : defaults.text)), block.html);
+    }
+  }
   return {
     subject: template?.subjectTemplate?.trim() ? render(template.subjectTemplate).replace(/[\r\n]+/g, " ") : defaults.subject,
-    text: rich?.text ?? (body.trim() ? render(body) : defaults.text),
-    ...(rich ? { html: rich.html } : linkedPlainBody ? { html: linkedPlainBody.html } : {}),
+    text,
+    ...(html ? { html } : {}),
   };
 }
 export const auditEmailTemplateExamples = {

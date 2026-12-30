@@ -71,6 +71,34 @@ describe("Email body rich formatting", () => {
     expect(renderEmailRuleTemplate({ bodyRichText: document("{app_link}") }, defaults, { app_link: "javascript:alert(1)" }).html)
       .not.toContain("<a ");
   });
+  it("inserts the findings table before a complimentary close in plain and HTML email bodies", () => {
+    const result = renderEmailRuleTemplate({
+      bodyTemplate: "Dear team,\n\nPlease review the audit findings.\n\nRegards,\nQuality Team",
+      bodyRichText: null,
+      includeAuditFindingTable: true,
+    }, defaults, {
+      audit_finding_rows: [{
+        projectDepartment: "Tower <B>", clauseReference: "4.4.1 (b)", auditArea: "QMS",
+        description: "Evidence & records", findingType: "Minor NC", riskLevel: "Medium",
+        auditTeamLeadName: "Sam", auditTeamLeadEmail: "sam@example.test",
+      }],
+    });
+    expect(result.text.indexOf("Audit Findings")).toBeLessThan(result.text.indexOf("Regards,"));
+    expect(result.text).toContain("Tower <B> | 4.4.1 (b) | QMS | Evidence & records | Minor NC | Medium | Sam (sam@example.test)");
+    expect(result.html!.indexOf("Audit Findings")).toBeLessThan(result.html!.indexOf("Regards,"));
+    expect(result.html).toContain("Tower &lt;B&gt;");
+    expect(result.html).toContain("Evidence &amp; records");
+    expect(result.html).toContain('background:#5b2d82;color:#fff');
+  });
+  it("adds the findings table after a message without a detected complimentary close", () => {
+    const result = renderEmailRuleTemplate({
+      bodyRichText: document("Audit completion notice"),
+      includeAuditFindingTable: true,
+    }, defaults, { audit_finding_rows: [] });
+    expect(result.text.indexOf("Audit completion notice")).toBeLessThan(result.text.indexOf("Audit Findings"));
+    expect(result.text).toContain("No findings recorded.");
+    expect(result.html!.indexOf("Audit completion notice")).toBeLessThan(result.html!.indexOf("Audit Findings"));
+  });
   it("keeps blank lines and soft breaks in HTML and plain alternatives", () => {
     const body = plainTextToEmailRichText("First\n\nLast");
     body.content[2].content!.push({ type: "hardBreak" }, { type: "text", text: "Soft" });

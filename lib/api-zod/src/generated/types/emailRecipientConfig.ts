@@ -51,4 +51,6 @@ export interface EmailRecipientConfig {
   bodyRichText?: EmailRecipientConfigBodyRichText;
   /** Optional email layout mode. lesson_learned_visual is available only on lessons.lesson_form.approve and renders the business-approved HTML Lesson Learned summary with inline logo/photos and AI one-liners. */
   templateMode?: EmailRecipientConfigTemplateMode;
+  /** Include the triggering completed Audit's findings table before a detected complimentary close. Available only for audit.audit.complete. */
+  includeAuditFindingTable?: boolean;
 }

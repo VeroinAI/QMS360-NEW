@@ -16780,7 +16780,7 @@ export const ListEmailRulesResponseItem = zod.object({
   "priority": zod.number(),
   "eventType": zod.string().regex(listEmailRulesResponseEventTypeRegExp),
   "createdByUserId": zod.string().nullish(),
-  "recipientMode": zod.enum(['all_users', 'internal_user', 'external_email', 'workspace_role', 'project_members', 'project_role', 'linked_approver', 'linked_creator', 'audit_reminder_participants']),
+  "recipientMode": zod.enum(['all_users', 'internal_user', 'external_email', 'workspace_role', 'project_members', 'project_role', 'linked_approver', 'linked_creator', 'audit_reminder_participants', 'audit_finding_action_takers']),
   "recipientConfig": zod.object({
   "reminderDays": zod.number().min(1).max(listEmailRulesResponseRecipientConfigReminderDaysMax).optional().describe('Calendar days before the individual audit\'s planned start'),
   "ccRecipient": zod.object({
@@ -16802,7 +16802,8 @@ export const ListEmailRulesResponseItem = zod.object({
   "reportAttachment": zod.union([zod.literal(null),zod.literal('lesson_pdf'),zod.literal('qaqc_report_pdf'),zod.literal('qaqc_dashboard_pdf'),zod.literal('audit_schedule_pdf'),zod.literal('audit_plan_pdf'),zod.literal('audit_report_pdf'),zod.literal('audit_report_pptx'),zod.literal('audit_attendance_register_docx')]).nullish().describe('Legacy single report selection. Used only when reportAttachments is omitted.'),
   "reportAttachments": zod.array(zod.enum(['lesson_pdf', 'qaqc_report_pdf', 'qaqc_dashboard_pdf', 'audit_schedule_pdf', 'audit_plan_pdf', 'audit_report_pdf', 'audit_report_pptx', 'audit_attendance_register_docx', 'audit_checklist_xlsx', 'audit_additional_documents', 'audit_car_report_docx'])).max(listEmailRulesResponseRecipientConfigReportAttachmentsMax).optional().describe('Event-specific generated reports to attach together. An empty array means no attachments and overrides the legacy single selection.'),
   "bodyRichText": zod.record(zod.string(), zod.unknown()).nullish().describe('Validated rich email body document, supporting paragraphs, bold, italic, underline and hex text colors. Plain bodyTemplate is derived from this document.'),
-  "templateMode": zod.enum(['standard', 'lesson_learned_visual']).optional().describe('Optional email layout mode. lesson_learned_visual is available only on lessons.lesson_form.approve and renders the business-approved HTML Lesson Learned summary with inline logo\/photos and AI one-liners.')
+  "templateMode": zod.enum(['standard', 'lesson_learned_visual']).optional().describe('Optional email layout mode. lesson_learned_visual is available only on lessons.lesson_form.approve and renders the business-approved HTML Lesson Learned summary with inline logo\/photos and AI one-liners.'),
+  "includeAuditFindingTable": zod.boolean().optional().describe('Include the triggering completed Audit\'s findings table before a detected complimentary close. Available only for audit.audit.complete.')
 }).optional(),
   "receiverUserId": zod.string().nullish(),
   "receiverName": zod.string().nullish(),
@@ -16849,7 +16850,7 @@ export const CreateEmailRuleBody = zod.object({
   "priority": zod.number().min(createEmailRuleBodyPriorityMin),
   "eventType": zod.string().regex(createEmailRuleBodyEventTypeRegExp),
   "createdByUserId": zod.string().nullish(),
-  "recipientMode": zod.enum(['all_users', 'internal_user', 'external_email', 'workspace_role', 'project_members', 'project_role', 'linked_approver', 'linked_creator', 'audit_reminder_participants']),
+  "recipientMode": zod.enum(['all_users', 'internal_user', 'external_email', 'workspace_role', 'project_members', 'project_role', 'linked_approver', 'linked_creator', 'audit_reminder_participants', 'audit_finding_action_takers']),
   "recipientConfig": zod.object({
   "reminderDays": zod.number().min(1).max(createEmailRuleBodyRecipientConfigReminderDaysMax).optional().describe('Calendar days before the individual audit\'s planned start'),
   "ccRecipient": zod.object({
@@ -16871,7 +16872,8 @@ export const CreateEmailRuleBody = zod.object({
   "reportAttachment": zod.union([zod.literal(null),zod.literal('lesson_pdf'),zod.literal('qaqc_report_pdf'),zod.literal('qaqc_dashboard_pdf'),zod.literal('audit_schedule_pdf'),zod.literal('audit_plan_pdf'),zod.literal('audit_report_pdf'),zod.literal('audit_report_pptx'),zod.literal('audit_attendance_register_docx')]).nullish().describe('Legacy single report selection. Used only when reportAttachments is omitted.'),
   "reportAttachments": zod.array(zod.enum(['lesson_pdf', 'qaqc_report_pdf', 'qaqc_dashboard_pdf', 'audit_schedule_pdf', 'audit_plan_pdf', 'audit_report_pdf', 'audit_report_pptx', 'audit_attendance_register_docx', 'audit_checklist_xlsx', 'audit_additional_documents', 'audit_car_report_docx'])).max(createEmailRuleBodyRecipientConfigReportAttachmentsMax).optional().describe('Event-specific generated reports to attach together. An empty array means no attachments and overrides the legacy single selection.'),
   "bodyRichText": zod.record(zod.string(), zod.unknown()).nullish().describe('Validated rich email body document, supporting paragraphs, bold, italic, underline and hex text colors. Plain bodyTemplate is derived from this document.'),
-  "templateMode": zod.enum(['standard', 'lesson_learned_visual']).optional().describe('Optional email layout mode. lesson_learned_visual is available only on lessons.lesson_form.approve and renders the business-approved HTML Lesson Learned summary with inline logo\/photos and AI one-liners.')
+  "templateMode": zod.enum(['standard', 'lesson_learned_visual']).optional().describe('Optional email layout mode. lesson_learned_visual is available only on lessons.lesson_form.approve and renders the business-approved HTML Lesson Learned summary with inline logo\/photos and AI one-liners.'),
+  "includeAuditFindingTable": zod.boolean().optional().describe('Include the triggering completed Audit\'s findings table before a detected complimentary close. Available only for audit.audit.complete.')
 }).optional(),
   "receiverUserId": zod.string().nullish(),
   "receiverName": zod.string().nullish(),
@@ -16915,7 +16917,7 @@ export const CreateEmailRuleResponse = zod.object({
   "priority": zod.number(),
   "eventType": zod.string().regex(createEmailRuleResponseEventTypeRegExp),
   "createdByUserId": zod.string().nullish(),
-  "recipientMode": zod.enum(['all_users', 'internal_user', 'external_email', 'workspace_role', 'project_members', 'project_role', 'linked_approver', 'linked_creator', 'audit_reminder_participants']),
+  "recipientMode": zod.enum(['all_users', 'internal_user', 'external_email', 'workspace_role', 'project_members', 'project_role', 'linked_approver', 'linked_creator', 'audit_reminder_participants', 'audit_finding_action_takers']),
   "recipientConfig": zod.object({
   "reminderDays": zod.number().min(1).max(createEmailRuleResponseRecipientConfigReminderDaysMax).optional().describe('Calendar days before the individual audit\'s planned start'),
   "ccRecipient": zod.object({
@@ -16937,7 +16939,8 @@ export const CreateEmailRuleResponse = zod.object({
   "reportAttachment": zod.union([zod.literal(null),zod.literal('lesson_pdf'),zod.literal('qaqc_report_pdf'),zod.literal('qaqc_dashboard_pdf'),zod.literal('audit_schedule_pdf'),zod.literal('audit_plan_pdf'),zod.literal('audit_report_pdf'),zod.literal('audit_report_pptx'),zod.literal('audit_attendance_register_docx')]).nullish().describe('Legacy single report selection. Used only when reportAttachments is omitted.'),
   "reportAttachments": zod.array(zod.enum(['lesson_pdf', 'qaqc_report_pdf', 'qaqc_dashboard_pdf', 'audit_schedule_pdf', 'audit_plan_pdf', 'audit_report_pdf', 'audit_report_pptx', 'audit_attendance_register_docx', 'audit_checklist_xlsx', 'audit_additional_documents', 'audit_car_report_docx'])).max(createEmailRuleResponseRecipientConfigReportAttachmentsMax).optional().describe('Event-specific generated reports to attach together. An empty array means no attachments and overrides the legacy single selection.'),
   "bodyRichText": zod.record(zod.string(), zod.unknown()).nullish().describe('Validated rich email body document, supporting paragraphs, bold, italic, underline and hex text colors. Plain bodyTemplate is derived from this document.'),
-  "templateMode": zod.enum(['standard', 'lesson_learned_visual']).optional().describe('Optional email layout mode. lesson_learned_visual is available only on lessons.lesson_form.approve and renders the business-approved HTML Lesson Learned summary with inline logo\/photos and AI one-liners.')
+  "templateMode": zod.enum(['standard', 'lesson_learned_visual']).optional().describe('Optional email layout mode. lesson_learned_visual is available only on lessons.lesson_form.approve and renders the business-approved HTML Lesson Learned summary with inline logo\/photos and AI one-liners.'),
+  "includeAuditFindingTable": zod.boolean().optional().describe('Include the triggering completed Audit\'s findings table before a detected complimentary close. Available only for audit.audit.complete.')
 }).optional(),
   "receiverUserId": zod.string().nullish(),
   "receiverName": zod.string().nullish(),
@@ -16987,7 +16990,7 @@ export const UpdateEmailRuleBody = zod.object({
   "priority": zod.number().min(updateEmailRuleBodyPriorityMin),
   "eventType": zod.string().regex(updateEmailRuleBodyEventTypeRegExp),
   "createdByUserId": zod.string().nullish(),
-  "recipientMode": zod.enum(['all_users', 'internal_user', 'external_email', 'workspace_role', 'project_members', 'project_role', 'linked_approver', 'linked_creator', 'audit_reminder_participants']),
+  "recipientMode": zod.enum(['all_users', 'internal_user', 'external_email', 'workspace_role', 'project_members', 'project_role', 'linked_approver', 'linked_creator', 'audit_reminder_participants', 'audit_finding_action_takers']),
   "recipientConfig": zod.object({
   "reminderDays": zod.number().min(1).max(updateEmailRuleBodyRecipientConfigReminderDaysMax).optional().describe('Calendar days before the individual audit\'s planned start'),
   "ccRecipient": zod.object({
@@ -17009,7 +17012,8 @@ export const UpdateEmailRuleBody = zod.object({
   "reportAttachment": zod.union([zod.literal(null),zod.literal('lesson_pdf'),zod.literal('qaqc_report_pdf'),zod.literal('qaqc_dashboard_pdf'),zod.literal('audit_schedule_pdf'),zod.literal('audit_plan_pdf'),zod.literal('audit_report_pdf'),zod.literal('audit_report_pptx'),zod.literal('audit_attendance_register_docx')]).nullish().describe('Legacy single report selection. Used only when reportAttachments is omitted.'),
   "reportAttachments": zod.array(zod.enum(['lesson_pdf', 'qaqc_report_pdf', 'qaqc_dashboard_pdf', 'audit_schedule_pdf', 'audit_plan_pdf', 'audit_report_pdf', 'audit_report_pptx', 'audit_attendance_register_docx', 'audit_checklist_xlsx', 'audit_additional_documents', 'audit_car_report_docx'])).max(updateEmailRuleBodyRecipientConfigReportAttachmentsMax).optional().describe('Event-specific generated reports to attach together. An empty array means no attachments and overrides the legacy single selection.'),
   "bodyRichText": zod.record(zod.string(), zod.unknown()).nullish().describe('Validated rich email body document, supporting paragraphs, bold, italic, underline and hex text colors. Plain bodyTemplate is derived from this document.'),
-  "templateMode": zod.enum(['standard', 'lesson_learned_visual']).optional().describe('Optional email layout mode. lesson_learned_visual is available only on lessons.lesson_form.approve and renders the business-approved HTML Lesson Learned summary with inline logo\/photos and AI one-liners.')
+  "templateMode": zod.enum(['standard', 'lesson_learned_visual']).optional().describe('Optional email layout mode. lesson_learned_visual is available only on lessons.lesson_form.approve and renders the business-approved HTML Lesson Learned summary with inline logo\/photos and AI one-liners.'),
+  "includeAuditFindingTable": zod.boolean().optional().describe('Include the triggering completed Audit\'s findings table before a detected complimentary close. Available only for audit.audit.complete.')
 }).optional(),
   "receiverUserId": zod.string().nullish(),
   "receiverName": zod.string().nullish(),
@@ -17053,7 +17057,7 @@ export const UpdateEmailRuleResponse = zod.object({
   "priority": zod.number(),
   "eventType": zod.string().regex(updateEmailRuleResponseEventTypeRegExp),
   "createdByUserId": zod.string().nullish(),
-  "recipientMode": zod.enum(['all_users', 'internal_user', 'external_email', 'workspace_role', 'project_members', 'project_role', 'linked_approver', 'linked_creator', 'audit_reminder_participants']),
+  "recipientMode": zod.enum(['all_users', 'internal_user', 'external_email', 'workspace_role', 'project_members', 'project_role', 'linked_approver', 'linked_creator', 'audit_reminder_participants', 'audit_finding_action_takers']),
   "recipientConfig": zod.object({
   "reminderDays": zod.number().min(1).max(updateEmailRuleResponseRecipientConfigReminderDaysMax).optional().describe('Calendar days before the individual audit\'s planned start'),
   "ccRecipient": zod.object({
@@ -17075,7 +17079,8 @@ export const UpdateEmailRuleResponse = zod.object({
   "reportAttachment": zod.union([zod.literal(null),zod.literal('lesson_pdf'),zod.literal('qaqc_report_pdf'),zod.literal('qaqc_dashboard_pdf'),zod.literal('audit_schedule_pdf'),zod.literal('audit_plan_pdf'),zod.literal('audit_report_pdf'),zod.literal('audit_report_pptx'),zod.literal('audit_attendance_register_docx')]).nullish().describe('Legacy single report selection. Used only when reportAttachments is omitted.'),
   "reportAttachments": zod.array(zod.enum(['lesson_pdf', 'qaqc_report_pdf', 'qaqc_dashboard_pdf', 'audit_schedule_pdf', 'audit_plan_pdf', 'audit_report_pdf', 'audit_report_pptx', 'audit_attendance_register_docx', 'audit_checklist_xlsx', 'audit_additional_documents', 'audit_car_report_docx'])).max(updateEmailRuleResponseRecipientConfigReportAttachmentsMax).optional().describe('Event-specific generated reports to attach together. An empty array means no attachments and overrides the legacy single selection.'),
   "bodyRichText": zod.record(zod.string(), zod.unknown()).nullish().describe('Validated rich email body document, supporting paragraphs, bold, italic, underline and hex text colors. Plain bodyTemplate is derived from this document.'),
-  "templateMode": zod.enum(['standard', 'lesson_learned_visual']).optional().describe('Optional email layout mode. lesson_learned_visual is available only on lessons.lesson_form.approve and renders the business-approved HTML Lesson Learned summary with inline logo\/photos and AI one-liners.')
+  "templateMode": zod.enum(['standard', 'lesson_learned_visual']).optional().describe('Optional email layout mode. lesson_learned_visual is available only on lessons.lesson_form.approve and renders the business-approved HTML Lesson Learned summary with inline logo\/photos and AI one-liners.'),
+  "includeAuditFindingTable": zod.boolean().optional().describe('Include the triggering completed Audit\'s findings table before a detected complimentary close. Available only for audit.audit.complete.')
 }).optional(),
   "receiverUserId": zod.string().nullish(),
   "receiverName": zod.string().nullish(),
@@ -17131,7 +17136,7 @@ export const ReorderEmailRulesResponseItem = zod.object({
   "priority": zod.number(),
   "eventType": zod.string().regex(reorderEmailRulesResponseEventTypeRegExp),
   "createdByUserId": zod.string().nullish(),
-  "recipientMode": zod.enum(['all_users', 'internal_user', 'external_email', 'workspace_role', 'project_members', 'project_role', 'linked_approver', 'linked_creator', 'audit_reminder_participants']),
+  "recipientMode": zod.enum(['all_users', 'internal_user', 'external_email', 'workspace_role', 'project_members', 'project_role', 'linked_approver', 'linked_creator', 'audit_reminder_participants', 'audit_finding_action_takers']),
   "recipientConfig": zod.object({
   "reminderDays": zod.number().min(1).max(reorderEmailRulesResponseRecipientConfigReminderDaysMax).optional().describe('Calendar days before the individual audit\'s planned start'),
   "ccRecipient": zod.object({
@@ -17153,7 +17158,8 @@ export const ReorderEmailRulesResponseItem = zod.object({
   "reportAttachment": zod.union([zod.literal(null),zod.literal('lesson_pdf'),zod.literal('qaqc_report_pdf'),zod.literal('qaqc_dashboard_pdf'),zod.literal('audit_schedule_pdf'),zod.literal('audit_plan_pdf'),zod.literal('audit_report_pdf'),zod.literal('audit_report_pptx'),zod.literal('audit_attendance_register_docx')]).nullish().describe('Legacy single report selection. Used only when reportAttachments is omitted.'),
   "reportAttachments": zod.array(zod.enum(['lesson_pdf', 'qaqc_report_pdf', 'qaqc_dashboard_pdf', 'audit_schedule_pdf', 'audit_plan_pdf', 'audit_report_pdf', 'audit_report_pptx', 'audit_attendance_register_docx', 'audit_checklist_xlsx', 'audit_additional_documents', 'audit_car_report_docx'])).max(reorderEmailRulesResponseRecipientConfigReportAttachmentsMax).optional().describe('Event-specific generated reports to attach together. An empty array means no attachments and overrides the legacy single selection.'),
   "bodyRichText": zod.record(zod.string(), zod.unknown()).nullish().describe('Validated rich email body document, supporting paragraphs, bold, italic, underline and hex text colors. Plain bodyTemplate is derived from this document.'),
-  "templateMode": zod.enum(['standard', 'lesson_learned_visual']).optional().describe('Optional email layout mode. lesson_learned_visual is available only on lessons.lesson_form.approve and renders the business-approved HTML Lesson Learned summary with inline logo\/photos and AI one-liners.')
+  "templateMode": zod.enum(['standard', 'lesson_learned_visual']).optional().describe('Optional email layout mode. lesson_learned_visual is available only on lessons.lesson_form.approve and renders the business-approved HTML Lesson Learned summary with inline logo\/photos and AI one-liners.'),
+  "includeAuditFindingTable": zod.boolean().optional().describe('Include the triggering completed Audit\'s findings table before a detected complimentary close. Available only for audit.audit.complete.')
 }).optional(),
   "receiverUserId": zod.string().nullish(),
   "receiverName": zod.string().nullish(),
@@ -17418,7 +17424,7 @@ export const SimulateEmailRuleResponse = zod.object({
   "priority": zod.number(),
   "eventType": zod.string().regex(simulateEmailRuleResponseRuleOneEventTypeRegExp),
   "createdByUserId": zod.string().nullish(),
-  "recipientMode": zod.enum(['all_users', 'internal_user', 'external_email', 'workspace_role', 'project_members', 'project_role', 'linked_approver', 'linked_creator', 'audit_reminder_participants']),
+  "recipientMode": zod.enum(['all_users', 'internal_user', 'external_email', 'workspace_role', 'project_members', 'project_role', 'linked_approver', 'linked_creator', 'audit_reminder_participants', 'audit_finding_action_takers']),
   "recipientConfig": zod.object({
   "reminderDays": zod.number().min(1).max(simulateEmailRuleResponseRuleOneRecipientConfigReminderDaysMax).optional().describe('Calendar days before the individual audit\'s planned start'),
   "ccRecipient": zod.object({
@@ -17440,7 +17446,8 @@ export const SimulateEmailRuleResponse = zod.object({
   "reportAttachment": zod.union([zod.literal(null),zod.literal('lesson_pdf'),zod.literal('qaqc_report_pdf'),zod.literal('qaqc_dashboard_pdf'),zod.literal('audit_schedule_pdf'),zod.literal('audit_plan_pdf'),zod.literal('audit_report_pdf'),zod.literal('audit_report_pptx'),zod.literal('audit_attendance_register_docx')]).nullish().describe('Legacy single report selection. Used only when reportAttachments is omitted.'),
   "reportAttachments": zod.array(zod.enum(['lesson_pdf', 'qaqc_report_pdf', 'qaqc_dashboard_pdf', 'audit_schedule_pdf', 'audit_plan_pdf', 'audit_report_pdf', 'audit_report_pptx', 'audit_attendance_register_docx', 'audit_checklist_xlsx', 'audit_additional_documents', 'audit_car_report_docx'])).max(simulateEmailRuleResponseRuleOneRecipientConfigReportAttachmentsMax).optional().describe('Event-specific generated reports to attach together. An empty array means no attachments and overrides the legacy single selection.'),
   "bodyRichText": zod.record(zod.string(), zod.unknown()).nullish().describe('Validated rich email body document, supporting paragraphs, bold, italic, underline and hex text colors. Plain bodyTemplate is derived from this document.'),
-  "templateMode": zod.enum(['standard', 'lesson_learned_visual']).optional().describe('Optional email layout mode. lesson_learned_visual is available only on lessons.lesson_form.approve and renders the business-approved HTML Lesson Learned summary with inline logo\/photos and AI one-liners.')
+  "templateMode": zod.enum(['standard', 'lesson_learned_visual']).optional().describe('Optional email layout mode. lesson_learned_visual is available only on lessons.lesson_form.approve and renders the business-approved HTML Lesson Learned summary with inline logo\/photos and AI one-liners.'),
+  "includeAuditFindingTable": zod.boolean().optional().describe('Include the triggering completed Audit\'s findings table before a detected complimentary close. Available only for audit.audit.complete.')
 }).optional(),
   "receiverUserId": zod.string().nullish(),
   "receiverName": zod.string().nullish(),

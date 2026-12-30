@@ -19,4 +19,5 @@ export const EmailEventRuleRecipientMode = {
   linked_approver: 'linked_approver',
   linked_creator: 'linked_creator',
   audit_reminder_participants: 'audit_reminder_participants',
+  audit_finding_action_takers: 'audit_finding_action_takers',
 } as const;

@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { PgDialect } from "drizzle-orm/pg-core";
 
 const { enqueueEmail } = vi.hoisted(() => ({ enqueueEmail: vi.fn() }));
 vi.mock("./email-queue", () => ({ enqueueEmail }));
 
-import { auditProgrammeFinalRoleOverride, configuredWorkspaceRoleNames, queueAuditApprovalEmail, resolveEmailRule } from "./email-rules";
-import { db, emailEventRules, auditSchedules, auditUserWorkspaceRoles, projects } from "@workspace/db";
+import { auditProgrammeFinalRoleOverride, configuredWorkspaceRoleNames, queueAuditApprovalEmail, resolveEmailRule, resolveEmailTarget } from "./email-rules";
+import { db, emailEventRules, auditSchedules, auditUserWorkspaceRoles, projects, users } from "@workspace/db";
 
 function fakeDatabase(rule: any, roleUsers: Array<{ userId: string }> = []) {
   return {
@@ -119,6 +120,47 @@ describe("email rule workspace role recipients", () => {
       { email: "REVIEWER@example.com", name: "Reviewer duplicate" },
       { email: "manager@example.com", name: "Manager" },
     ]);
+  });
+
+  it("resolves distinct active finding action takers only for an Audit completion event", async () => {
+    const queryParams: unknown[][] = [];
+    const select = vi.fn(() => {
+      let table: unknown;
+      const query: any = {
+        from(value: unknown) { table = value; return query; },
+        where(condition: any) {
+          queryParams.push(new PgDialect().sqlToQuery(condition).params);
+          return Promise.resolve(table === users ? [
+            { email: "owner@example.test", name: "Finding Owner" },
+            { email: "OWNER@example.test", name: "Duplicate Owner" },
+          ] : []);
+        },
+      };
+      return query;
+    });
+    const database = { select } as unknown as typeof db;
+    const rule = {
+      recipientMode: "audit_finding_action_takers",
+      receiverEmail: null, receiverName: null, receiverUserId: null, recipientConfig: {},
+    } as any;
+    const result = await resolveEmailTarget(database, {
+      organizationId: "org-1", app: "audit", entityType: "audit", action: "complete", entityId: "audit-1",
+      record: { findingRegister: [
+        { actionTakers: [{ id: "owner-1" }, { id: "owner-2" }] },
+        { actionTakers: [{ id: "owner-1" }] },
+      ] },
+    }, rule);
+    expect(result.recipients).toEqual([{ email: "OWNER@example.test", name: "Duplicate Owner" }]);
+    expect(queryParams[0]).toContain("org-1");
+    expect(queryParams[0]).toContain("active");
+
+    const before = select.mock.calls.length;
+    const noMatch = await resolveEmailTarget(database, {
+      organizationId: "org-1", app: "audit", entityType: "audit", action: "update", entityId: "audit-1",
+      record: { findingRegister: [{ actionTakers: [{ id: "owner-1" }] }] },
+    }, rule);
+    expect(noMatch.recipients).toEqual([]);
+    expect(select).toHaveBeenCalledTimes(before);
   });
 
   it("scopes Audit workspace-role Email Rule recipients to the linked project", async () => {

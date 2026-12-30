@@ -130,6 +130,7 @@ import { ATTENDANCE_REGISTER_MIME, attendanceIdentities, isAttendanceUserId, ren
 
 import { captureCarSignature, checklistSignatureStatus } from "../lib/car-signature-evidence";
 import { draftAuditConclusion, AiUnavailableError } from "../lib/ai";
+import { logger } from "../lib/logger";
 
 const router = Router();
 const requireAuditAdmin = requireAppAdmin("audit");
@@ -3731,6 +3732,13 @@ router.post("/audits/:id/complete", asyncHandler(async (req, res) => {
   if (result.changed) {
     await auditLog(req, "complete", "audit", result.row.id, result.before, result.row);
     await notifyReportApproval(req, result.row);
+    void auditFindingRegisterRows(actor(req).organizationId, actor(req).id, [result.row], new Set([result.row.id]))
+      .then(findingRegister => dispatchEmailRule({
+        organizationId: actor(req).organizationId, app: "audit", entityType: "audit", action: "complete",
+        actorId: actor(req).id, entityId: result.row.id,
+        record: { ...result.row, title: auditMeta(result.row).title ?? result.row.referenceNumber, findingRegister },
+      }))
+      .catch(error => logger.error({ error, auditId: result.row.id }, "Could not prepare the Audit completion email"));
   }
   res.json(auditDto(result.row, true));
 }));

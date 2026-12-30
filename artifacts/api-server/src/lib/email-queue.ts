@@ -115,6 +115,8 @@ export async function enqueueEmail(database: Database, input: EmailDeliveryInput
       eventType, entityId, actorId: typeof context.actorId === "string" ? context.actorId : null,
     }, input.ruleTemplate)
     : () => ({});
+  const findingRows = Array.isArray(input.placeholderEvent?.record?.findingRegister)
+    ? input.placeholderEvent.record.findingRegister : [];
   const recipient = recipients[0]!;
   const audience = {
     name: recipients.map(item => item.name || item.email).join(", "),
@@ -124,6 +126,7 @@ export async function enqueueEmail(database: Database, input: EmailDeliveryInput
     system_name: "QMS360", ...input.templateValues,
     recipient_name: audience.name, recipient_email: audience.email,
     ...customValues(audience),
+    audit_finding_rows: findingRows,
   });
   await database.insert(outboundEmails).values([{
     organizationId: input.organizationId,
