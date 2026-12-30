@@ -284,6 +284,8 @@ export * from './dronaUserCandidate';
 export * from './dronaUserImport';
 export * from './dronaUserImportResult';
 export * from './dronaUserSearch';
+export * from './emailAppLinkConfiguration';
+export * from './emailAppLinkInput';
 export * from './emailCcRecipient';
 export * from './emailCcRecipientMode';
 export * from './emailDeliverySettings';

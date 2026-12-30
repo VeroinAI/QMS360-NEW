@@ -2,8 +2,9 @@ import { SearchableSelectionList } from '@/components/ui/selection-search';
 import { useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
-  getListEmailPlaceholdersQueryKey, useCreateEmailPlaceholder, useDeleteEmailPlaceholder, useEmailRuleEventCatalog,
+  getGetEmailAppLinkQueryKey, getListEmailPlaceholdersQueryKey, useCreateEmailPlaceholder, useDeleteEmailPlaceholder, useEmailRuleEventCatalog,
   useListEmailPlaceholders, useSetEmailPlaceholderActivation, useUpdateEmailPlaceholder,
+  useGetEmailAppLink, useUpdateEmailAppLink,
 } from '@workspace/api-client-react';
 import type { EmailPlaceholderDefinition, EmailPlaceholderInput } from '@workspace/api-client-react';
 import { AlertTriangle, ArrowLeft, ArrowRight, Braces, Check, CloudUpload, HardDrive, Info, Lock, Pencil, Plus, Power, PowerOff, RefreshCw, Search, Server, Trash2 } from 'lucide-react';
@@ -49,9 +50,11 @@ export function EmailPlaceholdersTab({ userId, organizationName }: { userId?: st
   const allEvents: EventOption[] = useMemo(() => eventsQuery.data ?? [], [eventsQuery.data]);
   // Separate client caches by identity as well as server-side organization scoping.
   const registry = useListEmailPlaceholders({ query: { queryKey: [...getListEmailPlaceholdersQueryKey(), userId], refetchOnMount: 'always', refetchInterval: 30_000, enabled: !!userId } });
+  const appLink = useGetEmailAppLink({ query: { queryKey: [...getGetEmailAppLinkQueryKey(), userId], refetchOnMount: 'always', enabled: !!userId } });
   const defs = useMemo(() => registry.data ?? [], [registry.data]);
   const createM = useCreateEmailPlaceholder();
   const updateM = useUpdateEmailPlaceholder();
+  const updateAppLinkM = useUpdateEmailAppLink();
   const deleteM = useDeleteEmailPlaceholder();
   const activationM = useSetEmailPlaceholderActivation();
   const invalidate = () => qc.invalidateQueries({ queryKey: getListEmailPlaceholdersQueryKey() });
@@ -60,6 +63,8 @@ export function EmailPlaceholdersTab({ userId, organizationName }: { userId?: st
   const [loaded, setLoaded] = useState<{ key: string; drafts: PlaceholderDraft[]; error: string | null } | null>(null);
   const [workspace, setWorkspace] = useState<WorkspaceKey>('lessons');
   const [editing, setEditing] = useState<Editing | null>(null);
+  const [editingAppLink, setEditingAppLink] = useState(false);
+  const [appLinkDraft, setAppLinkDraft] = useState('');
   const [deleting, setDeleting] = useState<EmailPlaceholderDefinition | null>(null);
   const [deletingLocal, setDeletingLocal] = useState<PlaceholderDraft | null>(null);
   const [toggling, setToggling] = useState<EmailPlaceholderDefinition | null>(null);
@@ -142,6 +147,20 @@ export function EmailPlaceholdersTab({ userId, organizationName }: { userId?: st
     });
     setDeleting(null);
   };
+  const openAppLinkEditor = () => {
+    setAppLinkDraft(appLink.data?.url ?? '');
+    setEditingAppLink(true);
+  };
+  const saveAppLink = async () => {
+    try {
+      const result = await updateAppLinkM.mutateAsync({ data: { url: appLinkDraft.trim() } });
+      await qc.invalidateQueries({ queryKey: getGetEmailAppLinkQueryKey() });
+      setEditingAppLink(false);
+      toast({ title: result.url ? 'Generic app link saved' : 'Generic app link cleared', description: result.url ? 'The {app_link} placeholder is available in all email events.' : 'The {app_link} placeholder is unavailable until a URL is saved.' });
+    } catch (e) {
+      toast({ title: 'Generic app link not saved', description: errMsg(e), variant: 'destructive' });
+    }
+  };
 
   const editingExisting = editing?.kind === 'server' ? editing.def : editing?.kind === 'local' ? editing.draft : null;
 
@@ -151,6 +170,20 @@ export function EmailPlaceholdersTab({ userId, organizationName }: { userId?: st
       <AlertTitle>Shared registry for {organizationName || 'your organization'}</AlertTitle>
       <AlertDescription>Definitions saved here are shared with every administrator in your organization. New and imported placeholders start <strong>inactive</strong>; only active ones are offered in email rules. Deactivating makes future emails use the fallback; emails already queued are unchanged.</AlertDescription>
     </Alert>
+
+    <Card data-testid="card-generic-app-link">
+      <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div><CardTitle className="flex items-center gap-2"><Braces className="h-4 w-4 text-primary" />Generic placeholder</CardTitle><CardDescription>Configure one organization-wide URL for {formatToken('app_link')}. Once saved, it can be inserted in any email event and is sent as a clickable link.</CardDescription></div>
+        <Button type="button" variant="outline" size="sm" onClick={openAppLinkEditor} disabled={!userId || appLink.isLoading} data-testid="button-edit-app-link"><Pencil className="mr-1 h-4 w-4" />Edit URL</Button>
+      </CardHeader>
+      <CardContent>
+        {appLink.error
+          ? <p role="alert" className="text-sm text-destructive">The generic URL could not be loaded. Refresh this page and try again.</p>
+          : appLink.data?.url
+            ? <p className="break-all rounded-md bg-muted px-3 py-2 font-mono text-sm" data-testid="text-app-link-url">{appLink.data.url}</p>
+            : <p className="text-sm text-muted-foreground" data-testid="text-app-link-unconfigured">No URL is saved. Email rules cannot use {formatToken('app_link')} until one is entered.</p>}
+      </CardContent>
+    </Card>
 
     <div role="radiogroup" aria-label="Workspace" className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
       {WORKSPACES.map((w) => {
@@ -256,6 +289,18 @@ export function EmailPlaceholdersTab({ userId, organizationName }: { userId?: st
           if (persistLocal(drafts.map((x) => (x.id === d.id ? d : x)), 'Browser draft updated')) { setWorkspace(d.workspace); setEditing(null); }
         } else void saveServer(d);
       }} />}
+
+    <Dialog open={editingAppLink} onOpenChange={setEditingAppLink}>
+      <DialogContent>
+        <DialogHeader><DialogTitle>Edit {formatToken('app_link')}</DialogTitle><DialogDescription>Enter an absolute HTTP or HTTPS URL. The saved URL is shared across all email events and appears as a clickable link wherever {formatToken('app_link')} is used.</DialogDescription></DialogHeader>
+        <div className="space-y-2">
+          <Label htmlFor="input-app-link-url">URL</Label>
+          <Input id="input-app-link-url" type="url" maxLength={2048} value={appLinkDraft} onChange={event => setAppLinkDraft(event.target.value)} placeholder="https://example.com/" data-testid="input-app-link-url" />
+          <p className="text-xs text-muted-foreground">Leave blank to clear it. The URL cannot be cleared while any email rule still references {formatToken('app_link')}.</p>
+        </div>
+        <DialogFooter><Button type="button" variant="outline" onClick={() => setEditingAppLink(false)}>Cancel</Button><Button type="button" onClick={() => void saveAppLink()} disabled={updateAppLinkM.isPending} data-testid="button-save-app-link">{updateAppLinkM.isPending ? 'Saving…' : 'Save URL'}</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
 
     <AlertDialog open={!!toggling} onOpenChange={(o) => { if (!o) setToggling(null); }}>
       <AlertDialogContent className="w-[calc(100vw_-_2rem)] max-h-[90dvh] overflow-y-auto [overflow-wrap:anywhere] [&>*]:min-w-0">

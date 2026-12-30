@@ -17237,6 +17237,24 @@ export const CreateEmailPlaceholderResponse = zod.object({
 }))
 
 
+export const GetEmailAppLinkResponse = zod.object({
+  "url": zod.string().nullable()
+})
+
+
+export const updateEmailAppLinkBodyUrlMax = 2048;
+
+
+
+export const UpdateEmailAppLinkBody = zod.object({
+  "url": zod.string().max(updateEmailAppLinkBodyUrlMax).describe('Empty clears the URL when no email rule uses app_link')
+})
+
+export const UpdateEmailAppLinkResponse = zod.object({
+  "url": zod.string().nullable()
+})
+
+
 export const UpdateEmailPlaceholderParams = zod.object({
   "id": zod.coerce.string()
 })

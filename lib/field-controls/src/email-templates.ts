@@ -1,4 +1,4 @@
-import { emailRichTextToPlain, renderEmailRichText, type EmailRichDocument } from "./email-rich-text";
+import { emailRichTextToPlain, plainTextToEmailRichText, renderEmailRichText, type EmailRichDocument } from "./email-rich-text";
 export type EmailRuleTemplateMode = "standard" | "lesson_learned_visual";
 export type EmailRuleTemplate = {
   subjectTemplate?: string;
@@ -14,11 +14,27 @@ export function emailRuleBodyText(template: Pick<EmailRuleTemplate, "bodyTemplat
 }
 export const emailTemplateFields = [
   "recipient_name", "recipient_email", "actor_name", "creator_name", "system_name",
+  "app_link",
   "record_reference", "record_name", "audit_name", "audit_schedule_name",
   "audit_start_date", "audit_end_date", "approval_level", "next_approval_level",
   "review_comments", "audit_area", "audit_description", "audit_finding",
   "project_name", "original_planned_audit_dates", "revised_audit_dates", "reschedule_reason",
 ] as const;
+/** Only absolute HTTP(S) URLs can become clickable email links. */
+export function normalizeEmailAppLink(value: unknown): string | null {
+  if (typeof value !== "string" || !value.trim() || value.length > 2048) return null;
+  try {
+    const URLConstructor = (globalThis as unknown as {
+      URL?: new (value: string) => { protocol: string; hostname: string; username: string; password: string; toString(): string };
+    }).URL;
+    if (!URLConstructor) return null;
+    const url = new URLConstructor(value.trim());
+    if (!["http:", "https:"].includes(url.protocol) || !url.hostname || url.username || url.password) return null;
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
 const aliases: Record<string, string> = {
   audit_program_manager_name: "creator_name", program_manager_name: "creator_name",
   process_product_owner_name: "recipient_name", action_taker: "recipient_name",
@@ -43,14 +59,19 @@ export function renderEmailRuleTemplate(
     const replacement = values[fieldKey(token)];
     return replacement == null || replacement === "" ? "Not available" : String(replacement);
   };
+  const linkForToken = (token: string) => fieldKey(token) === "app_link"
+    ? normalizeEmailAppLink(values.app_link) ?? undefined : undefined;
   const render = (value: string) => value.replace(tokenPattern, (_match, token: string) => resolve(token));
   const body = template ? emailRuleBodyText(template) : "";
   const rich = template?.bodyRichText && body.trim()
-    ? renderEmailRichText(template.bodyRichText, resolve) : undefined;
+    ? renderEmailRichText(template.bodyRichText, resolve, linkForToken) : undefined;
+  const hasAppLinkToken = [...body.matchAll(tokenPattern)].some(match => fieldKey(match[1]!) === "app_link");
+  const linkedPlainBody = !rich && hasAppLinkToken && linkForToken("app_link")
+    ? renderEmailRichText(plainTextToEmailRichText(body), resolve, linkForToken) : undefined;
   return {
     subject: template?.subjectTemplate?.trim() ? render(template.subjectTemplate).replace(/[\r\n]+/g, " ") : defaults.subject,
     text: rich?.text ?? (body.trim() ? render(body) : defaults.text),
-    ...(rich ? { html: rich.html } : {}),
+    ...(rich ? { html: rich.html } : linkedPlainBody ? { html: linkedPlainBody.html } : {}),
   };
 }
 export const auditEmailTemplateExamples = {

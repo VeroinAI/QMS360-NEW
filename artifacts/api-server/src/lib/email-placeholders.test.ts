@@ -9,8 +9,8 @@ import {
   type PlaceholderDefinition,
 } from '@workspace/field-controls';
 import {
-  compatiblePlaceholderNames, definitionInput, listPlaceholderDefinitions,
-  readPlaceholderRegistry, ruleReferencesPlaceholder, validateCustomRuleTemplate,
+  compatiblePlaceholderNames, definitionInput, getOrganizationEmailAppLink, listPlaceholderDefinitions,
+  readPlaceholderRegistry, ruleReferencesPlaceholder, validateAppLinkReference, validateCustomRuleTemplate,
   registryBrandingUpdate,
 } from './email-placeholder-registry';
 import {
@@ -414,6 +414,36 @@ describe('Registry and email rule safety', () => {
     expect(query.sql).toContain('|| jsonb_build_object');
     expect(query.sql).toContain("'emailPlaceholders'");
     expect(query.params).toContain(JSON.stringify([definition()]));
+  });
+});
+
+describe('Generic app_link placeholder', () => {
+  const url = 'https://qms.example.test/app/review?source=email&record=42';
+  it('resolves the organization URL for unrelated event types and queues it as a clickable link', async () => {
+    const { fake } = fixture([], new Map([[organizationSettings, [{
+      organizationId: org, branding: { emailAppLink: url, emailPlaceholders: [] },
+    }]]]));
+    const queued: any[] = [];
+    (fake as any).insert = () => ({ values: async (rows: any[]) => queued.push(...rows) });
+    for (const eventType of ['lessons.lesson_form.submit', 'audit.audit_plan.create', 'qaqc.monthly_report.approved_final']) {
+      const values = await prepareCustomPlaceholderValues(fake, org, { eventType }, { bodyTemplate: '{app_link}' });
+      expect(values({ email: 'person@example.test' }).app_link).toBe(url);
+    }
+    await enqueueEmail(fake, {
+      organizationId: org, recipientIds: [], recipients: [{ email: 'person@example.test' }],
+      subject: 'Review', text: 'Default',
+      ruleTemplate: { bodyTemplate: 'Open {app_link}', bodyRichText: null },
+      context: { app: 'audit', eventType: 'audit.audit_plan.create' },
+    });
+    expect(queued[0].bodyText).toBe(`Open ${url}`);
+    expect(queued[0].bodyHtml).toContain(`<a href="${url.replaceAll('&', '&amp;')}"`);
+  });
+  it('keeps app_link unavailable until an organization URL is saved', async () => {
+    const { fake } = fixture([]);
+    await expect(getOrganizationEmailAppLink(fake, org)).resolves.toBeNull();
+    await expect(validateAppLinkReference(fake, org, { bodyTemplate: 'Open {app_link}' }))
+      .rejects.toThrow('Configure the app_link URL');
+    await expect(validateAppLinkReference(fake, org, { bodyTemplate: 'No link used' })).resolves.toBeUndefined();
   });
 });
 

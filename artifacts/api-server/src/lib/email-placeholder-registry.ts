@@ -3,7 +3,7 @@ import { and, eq, isNull, sql } from 'drizzle-orm';
 import { db, emailEventRules, organizationSettings } from '@workspace/db';
 import {
   buildDraft, definitionMatchesEvent, draftToState, eventsForWorkspace, isValidDraft,
-  unknownEmailTemplateFields, emailRuleBodyText, validateStep, type EventOption, type PlaceholderDefinition, type WizardState,
+  normalizeEmailAppLink, unknownEmailTemplateFields, emailRuleBodyText, validateStep, type EventOption, type PlaceholderDefinition, type WizardState,
 } from '@workspace/field-controls';
 import { HttpError, writeAuditLog } from './workspace';
 
@@ -19,6 +19,55 @@ export async function listPlaceholderDefinitions(database: typeof db, organizati
   const [row] = await database.select({ branding: organizationSettings.branding }).from(organizationSettings)
     .where(and(eq(organizationSettings.organizationId, organizationId), isNull(organizationSettings.deletedAt))).limit(1);
   return readPlaceholderRegistry(row?.branding);
+}
+export async function getOrganizationEmailAppLink(database: typeof db, organizationId: string): Promise<string | null> {
+  const [row] = await database.select({ branding: organizationSettings.branding }).from(organizationSettings)
+    .where(and(eq(organizationSettings.organizationId, organizationId), isNull(organizationSettings.deletedAt))).limit(1);
+  const value = row?.branding?.emailAppLink;
+  if (value == null || value === '') return null;
+  const url = normalizeEmailAppLink(value);
+  if (!url) throw new HttpError(500, 'The saved app_link URL is invalid. Update it in Email Placeholders.');
+  return url;
+}
+export async function updateOrganizationEmailAppLink(organizationId: string, actorId: string, input: string) {
+  const trimmed = input.trim();
+  const url = trimmed ? normalizeEmailAppLink(trimmed) : null;
+  if (trimmed && !url) throw new HttpError(422, 'Enter a complete HTTP or HTTPS URL without embedded credentials.');
+  return db.transaction(async tx => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`email-placeholders:${organizationId}`}))`);
+    await tx.insert(organizationSettings).values({ organizationId })
+      .onConflictDoNothing({ target: organizationSettings.organizationId, where: sql`${organizationSettings.deletedAt} IS NULL` });
+    const [settings] = await tx.select().from(organizationSettings).where(and(
+      eq(organizationSettings.organizationId, organizationId), isNull(organizationSettings.deletedAt),
+    )).for('update').limit(1);
+    if (!settings) throw new Error('Organization settings could not be loaded');
+    const current = settings.branding?.emailAppLink;
+    const currentConfigured = Boolean(normalizeEmailAppLink(current));
+    if (!url) {
+      const rules = await tx.select({ recipientConfig: emailEventRules.recipientConfig }).from(emailEventRules)
+        .where(and(eq(emailEventRules.organizationId, organizationId), isNull(emailEventRules.deletedAt)));
+      if (rules.some(rule => ruleReferencesPlaceholder({ recipientConfig: rule.recipientConfig as any }, 'app_link'))) {
+        throw new HttpError(409, 'Remove {app_link} from all email rules before clearing its URL.');
+      }
+    }
+    await tx.update(organizationSettings).set({
+      branding: sql`${organizationSettings.branding} || ${JSON.stringify({ emailAppLink: url })}::jsonb`,
+      updatedAt: new Date(),
+    }).where(eq(organizationSettings.id, settings.id));
+    await writeAuditLog(tx as unknown as typeof db, 'audit', {
+      organizationId, actorId, entityType: 'email_placeholder', entityId: 'app_link', action: 'update',
+      before: { configured: currentConfigured }, after: { configured: Boolean(url) },
+    });
+    return { url };
+  });
+}
+export async function validateAppLinkReference(database: typeof db, organizationId: string, template: {
+  subjectTemplate?: string; bodyTemplate?: string; bodyRichText?: Record<string, unknown> | null;
+}) {
+  if (!ruleReferencesPlaceholder({ recipientConfig: template }, 'app_link')) return;
+  if (!await getOrganizationEmailAppLink(database, organizationId)) {
+    throw new HttpError(422, 'Configure the app_link URL in Email Placeholders before using {app_link} in an email rule.');
+  }
 }
 export function compatiblePlaceholderNames(definitions: PlaceholderDefinition[], eventType: string) {
   // Inactive references remain valid in saved rules; delivery uses their explicit fallback.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  SOURCE_CATALOG, blankWizardState, buildDraft, changeSource, changeWorkspace,
+  BUILT_IN_PLACEHOLDERS, SOURCE_CATALOG, blankWizardState, buildDraft, changeSource, changeWorkspace,
   eventsForSource, eventsForWorkspace, findSource, formatsForType, generateToken,
   isValidDraft, loadDrafts, parseStored, saveDrafts, serialize, storageKey, validateStep,
 } from './email-placeholder-model';
@@ -53,6 +53,7 @@ describe('Email placeholder wizard scope and sources', () => {
     const names = SOURCE_CATALOG.map(source => generateToken(source.workspace, source));
     expect(new Set(names).size).toBe(names.length);
     expect(names.every(name => /^[a-z][a-z0-9_]*$/.test(name))).toBe(true);
+    expect(BUILT_IN_PLACEHOLDERS).toContain('app_link');
   });
   it('clears incompatible state on a workspace change', () => {
     expect(changeWorkspace({ ...state, description: 'Draft', eventIds: ['lessons.lesson_form.submit'] }, 'audit'))

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import nodemailer from "nodemailer";
 import { db } from "@workspace/db";
 import {
-  emailRichTextToPlain, emailRuleBodyText, plainTextToEmailRichText,
+  emailRichTextToPlain, emailRuleBodyText, normalizeEmailAppLink, plainTextToEmailRichText,
   renderEmailRuleTemplate, validateEmailRichText, type EmailRichDocument, type EmailRichMark,
 } from "@workspace/field-controls";
 import { CreateEmailRuleBody } from "@workspace/api-zod";
@@ -52,6 +52,24 @@ describe("Email body rich formatting", () => {
     expect(result.html).toContain("&lt;img src=x&gt;");
     expect(result.html).toContain("&lt;script&gt;");
     expect(result.text).toBe('<img src=x> <script>alert("x")</script>&');
+  });
+  it("renders app_link as a clickable safe HTTP(S) URL in rich and plain email bodies", () => {
+    const url = "https://qms.example.test/path?a=1&b=2";
+    expect(normalizeEmailAppLink(url)).toBe(url);
+    const rich = renderEmailRuleTemplate({ bodyRichText: document("Open {app_link}") }, defaults, { app_link: url });
+    expect(rich.text).toBe(`Open ${url}`);
+    expect(rich.html).toContain(`<a href="https://qms.example.test/path?a=1&amp;b=2" target="_blank" rel="noopener noreferrer">${url.replace("&", "&amp;")}</a>`);
+
+    const plain = renderEmailRuleTemplate({ bodyTemplate: "Open {app_link}", bodyRichText: null }, defaults, { app_link: url });
+    expect(plain.text).toBe(`Open ${url}`);
+    expect(plain.html).toContain('<a href="https://qms.example.test/path?a=1&amp;b=2"');
+  });
+  it("rejects unsafe app_link schemes and credential-bearing URLs", () => {
+    for (const url of ["javascript:alert(1)", "data:text/html,hi", "//example.test/path", "https://user:pass@example.test/"]) {
+      expect(normalizeEmailAppLink(url)).toBeNull();
+    }
+    expect(renderEmailRuleTemplate({ bodyRichText: document("{app_link}") }, defaults, { app_link: "javascript:alert(1)" }).html)
+      .not.toContain("<a ");
   });
   it("keeps blank lines and soft breaks in HTML and plain alternatives", () => {
     const body = plainTextToEmailRichText("First\n\nLast");

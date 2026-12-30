@@ -865,6 +865,19 @@ export interface EmailPlaceholderActivation {
   active: boolean;
 }
 
+export interface EmailAppLinkInput {
+  /**
+     * Empty clears the URL when no email rule uses app_link
+     * @maxLength 2048
+     */
+  url: string;
+}
+
+export interface EmailAppLinkConfiguration {
+  /** @nullable */
+  url: string | null;
+}
+
 export type EmailPlaceholderDefinition = EmailPlaceholderInput & {
   id: string;
   name: string;

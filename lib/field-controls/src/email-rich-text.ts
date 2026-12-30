@@ -71,7 +71,11 @@ function markedHtml(text: string, marks: EmailRichMark[]) {
 }
 
 /** Resolve tokens across text nodes; the replacement inherits the token's starting marks. */
-export function renderEmailRichText(value: unknown, resolve: (token: string) => string) {
+export function renderEmailRichText(
+  value: unknown,
+  resolve: (token: string) => string,
+  linkForToken?: (token: string) => string | undefined,
+) {
   validateEmailRichText(value);
   const texts: string[] = [];
   const paragraphs = value.content.map(paragraph => {
@@ -96,7 +100,11 @@ export function renderEmailRichText(value: unknown, resolve: (token: string) => 
       append(cursor, start);
       const replacement = resolve(match[1]);
       plain += replacement;
-      html += markedHtml(replacement, segments.find(s => s.start <= start && s.end > start)?.marks ?? []);
+      const replacementHtml = markedHtml(replacement, segments.find(s => s.start <= start && s.end > start)?.marks ?? []);
+      const href = linkForToken?.(match[1]);
+      html += href
+        ? `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${replacementHtml}</a>`
+        : replacementHtml;
       cursor = start + match[0].length;
     }
     append(cursor, text.length);

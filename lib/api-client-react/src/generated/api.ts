@@ -148,6 +148,8 @@ import type {
   DronaUserImport,
   DronaUserImportResult,
   DronaUserSearch,
+  EmailAppLinkConfiguration,
+  EmailAppLinkInput,
   EmailDeliverySettings,
   EmailEventRule,
   EmailEventRuleInput,
@@ -32089,6 +32091,142 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getCreateEmailPlaceholderMutationOptions(options));
+    }
+
+export const getGetEmailAppLinkUrl = () => {
+
+
+
+
+  return `/api/email-placeholders/app-link`
+}
+
+export const getEmailAppLink = async ( options?: Parameters<typeof customFetch>[1]): Promise<EmailAppLinkConfiguration> => {
+
+  return customFetch<EmailAppLinkConfiguration>(getGetEmailAppLinkUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetEmailAppLinkQueryKey = () => {
+    return [
+    `/api/email-placeholders/app-link`
+    ] as const;
+    }
+
+
+export const getGetEmailAppLinkQueryOptions = <TData = Awaited<ReturnType<typeof getEmailAppLink>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getEmailAppLink>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetEmailAppLinkQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getEmailAppLink>>> = ({ signal }) => getEmailAppLink({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getEmailAppLink>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetEmailAppLinkQueryResult = NonNullable<Awaited<ReturnType<typeof getEmailAppLink>>>
+export type GetEmailAppLinkQueryError = ErrorType<unknown>
+
+
+
+export function useGetEmailAppLink<TData = Awaited<ReturnType<typeof getEmailAppLink>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getEmailAppLink>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetEmailAppLinkQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateEmailAppLinkUrl = () => {
+
+
+
+
+  return `/api/email-placeholders/app-link`
+}
+
+export const updateEmailAppLink = async (emailAppLinkInput: EmailAppLinkInput, options?: Parameters<typeof customFetch>[1]): Promise<EmailAppLinkConfiguration> => {
+
+  return customFetch<EmailAppLinkConfiguration>(getUpdateEmailAppLinkUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(emailAppLinkInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateEmailAppLinkMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateEmailAppLink>>, TError,{data: BodyType<EmailAppLinkInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateEmailAppLink>>, TError,{data: BodyType<EmailAppLinkInput>}, TContext> => {
+
+const mutationKey = ['updateEmailAppLink'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateEmailAppLink>>, {data: BodyType<EmailAppLinkInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateEmailAppLink(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateEmailAppLinkMutationResult = NonNullable<Awaited<ReturnType<typeof updateEmailAppLink>>>
+    export type UpdateEmailAppLinkMutationBody = BodyType<EmailAppLinkInput>
+    export type UpdateEmailAppLinkMutationError = ErrorType<unknown>
+
+    export const useUpdateEmailAppLink = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateEmailAppLink>>, TError,{data: BodyType<EmailAppLinkInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateEmailAppLink>>,
+        TError,
+        {data: BodyType<EmailAppLinkInput>},
+        TContext
+      > => {
+      return useMutation(getUpdateEmailAppLinkMutationOptions(options));
     }
 
 export const getUpdateEmailPlaceholderUrl = (id: string,) => {

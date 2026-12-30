@@ -135,3 +135,16 @@ Audit Report email, superseding the earlier optional Attendance Register behavio
 **How to apply:** Resolve all files from the triggering individual Audit, use the
 existing workspace renderers and private retryable queue, and do not apply this
 bundle to Programme, Schedule, Plan or CAR events.
+
+The built-in `{app_link}` placeholder is organization-wide, not workspace-scoped.
+Administrators configure its HTTP(S) URL from Email Placeholders; do not offer it
+for rule insertion or accept a rule that uses it until the URL exists. Render the
+configured URL as a clickable link in HTML mail and as readable URL text in the
+plain-text alternative. This exception does not change custom-placeholder scopes.
+
+**Why:** The business needs one reusable application link in any email event and
+requires admins to set it centrally before rules can use it.
+
+**How to apply:** Keep the URL in organization settings, validate it as HTTP(S),
+protect it from being cleared while rules reference it, and preserve the usual
+tenant boundary for both editing and queued rendering.

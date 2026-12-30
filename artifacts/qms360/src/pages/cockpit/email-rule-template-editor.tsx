@@ -1,6 +1,6 @@
 import { NativeSelection } from '@/components/ui/native-selection';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { customFetch, type EmailPlaceholderDefinition } from '@workspace/api-client-react';
+import { customFetch, getGetEmailAppLinkQueryKey, type EmailPlaceholderDefinition, useGetEmailAppLink } from '@workspace/api-client-react';
 import { auditEmailTemplateExamples, emailTemplateFields, renderEmailRuleTemplate, type EmailRuleTemplate, type EmailRuleTemplateMode, type EmailRichDocument } from '@workspace/field-controls';
 import { AlertTriangle, Braces, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -32,6 +32,8 @@ export function EmailRuleTemplateEditor({ template, onChange, eventType = '', de
   const [visualPreview, setVisualPreview] = useState<{ subject: string; html: string } | null>(null);
   const [visualLoading, setVisualLoading] = useState(false);
   const [visualError, setVisualError] = useState<string | null>(null);
+  const appLinkConfig = useGetEmailAppLink({ query: { queryKey: getGetEmailAppLinkQueryKey(), refetchOnMount: 'always' } });
+  const appLinkAvailable = Boolean(appLinkConfig.data?.url);
 
   useEffect(() => {
     if (templateMode !== 'lesson_learned_visual') return;
@@ -89,6 +91,7 @@ export function EmailRuleTemplateEditor({ template, onChange, eventType = '', de
   const compatible = compatibleDefinitions(definitions, eventType);
   const active = compatible.filter((d) => d.active);
   const refs = referencedNames(`${template.subjectTemplate ?? ''}\n${template.bodyTemplate ?? ''}`);
+  const usesAppLink = refs.has('app_link');
   const inactiveReferenced = compatible.filter((d) => !d.active && refs.has(d.name));
   const customValues = Object.fromEntries(compatible.map((d) => {
     const src = findSource(d.workspace, d.sourceKey);
@@ -96,7 +99,8 @@ export function EmailRuleTemplateEditor({ template, onChange, eventType = '', de
   }));
   const preview = renderEmailRuleTemplate(template, {
     subject: '[Default event subject]', text: '[Default event body]',
-  }, { ...previewValues, ...customValues, system_name: 'QMS360' });
+  }, { ...previewValues, ...customValues, system_name: 'QMS360', ...(appLinkConfig.data?.url ? { app_link: appLinkConfig.data.url } : {}) });
+  const insertableBuiltIns = emailTemplateFields.filter(key => key !== 'app_link' || appLinkAvailable);
   return <section className="space-y-4 rounded-lg border bg-muted/20 p-4" aria-label="Email template">
     <div>
       <h4 className="text-sm font-semibold">Email template</h4>
@@ -197,9 +201,17 @@ export function EmailRuleTemplateEditor({ template, onChange, eventType = '', de
     <details className="text-sm">
       <summary className="cursor-pointer font-medium">Insert a placeholder at the cursor</summary>
       <div className="mt-2 flex flex-wrap gap-1.5">
-        {emailTemplateFields.map(key => <Button type="button" key={key} variant="outline" size="sm"
+        {insertableBuiltIns.map(key => <Button type="button" key={key} variant="outline" size="sm"
           className="h-7 font-mono text-xs" onClick={() => insertPlaceholder(`{${key}}`)}>{`{${key}}`}</Button>)}
       </div>
+      {!appLinkAvailable && <p className="mt-2 text-xs text-muted-foreground">{appLinkConfig.isLoading
+        ? `Checking whether ${formatToken('app_link')} is configured…`
+        : appLinkConfig.error
+          ? `${formatToken('app_link')} availability could not be checked. Refresh and try again.`
+          : `Configure ${formatToken('app_link')} in Email Placeholders before inserting it.`}</p>}
+      {usesAppLink && !appLinkAvailable && !appLinkConfig.isLoading && <p role="alert" className="mt-2 text-sm text-destructive">
+        Save a URL for {formatToken('app_link')} in Email Placeholders before saving this rule.
+      </p>}
       <div className="mt-3 rounded-md border border-dashed p-2.5" data-testid="section-custom-placeholders">
         <p className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground"><Braces className="h-3.5 w-3.5" />Custom placeholders for this event</p>
         {!eventType ? <p className="text-xs text-muted-foreground">Select an event to see compatible custom placeholders.</p>

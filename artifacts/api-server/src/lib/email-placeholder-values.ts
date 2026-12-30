@@ -8,7 +8,7 @@ import {
   auditLogEntries, lessonsAuditLogEntries, auditAuditLogEntries,
 } from '@workspace/db';
 import { definitionMatchesEvent, findSource, unknownEmailTemplateFields, emailRuleBodyText, type FormatKey, type PlaceholderDefinition } from '@workspace/field-controls';
-import { listPlaceholderDefinitions, ruleReferencesPlaceholder } from './email-placeholder-registry';
+import { getOrganizationEmailAppLink, listPlaceholderDefinitions, ruleReferencesPlaceholder } from './email-placeholder-registry';
 
 export const EMAIL_PLACEHOLDER_TABLES: Record<string, PgTable> = {
   'shared.projects': projects,
@@ -60,13 +60,21 @@ export function renderCustomPlaceholderValues(definitions: PlaceholderDefinition
     d.name, d.active ? formatPlaceholderValue(getValue(d), d.format, d.fallback) : d.fallback,
   ]));
 }
-export async function prepareCustomPlaceholderValues(database: typeof db, organizationId: string, event: PlaceholderEventContext, template: { subjectTemplate?: string; bodyTemplate?: string; bodyRichText?: Record<string, unknown> | null }) {
-  if (!unknownEmailTemplateFields(`${template.subjectTemplate ?? ''}\n${emailRuleBodyText(template)}`).length) {
+export async function prepareCustomPlaceholderValues(
+  database: typeof db,
+  organizationId: string,
+  event: PlaceholderEventContext,
+  template: { subjectTemplate?: string; bodyTemplate?: string; bodyRichText?: Record<string, unknown> | null },
+): Promise<(recipient: { name?: string | null; email: string }) => Record<string, string>> {
+  const usesAppLink = ruleReferencesPlaceholder({ recipientConfig: template }, 'app_link');
+  if (!unknownEmailTemplateFields(`${template.subjectTemplate ?? ''}\n${emailRuleBodyText(template)}`).length && !usesAppLink) {
     return (_recipient: { name?: string | null; email: string }): Record<string, string> => ({});
   }
+  const appLink = usesAppLink ? await getOrganizationEmailAppLink(database, organizationId) : null;
   const definitions = (await listPlaceholderDefinitions(database, organizationId))
     .filter(d => definitionMatchesEvent(d, event.eventType) && ruleReferencesPlaceholder({ recipientConfig: template }, d.name));
-  if (!definitions.length) return (_recipient: { name?: string | null; email: string }): Record<string, string> => ({});
+  if (!definitions.length) return (_recipient: { name?: string | null; email: string }): Record<string, string> =>
+    usesAppLink ? { app_link: appLink ?? 'Not available' } : {};
   const active = definitions.filter(d => d.active);
   const table = ENTITY_TABLES[event.eventType.split('.').slice(0, 2).join('.')];
   const needsApprover = table === lessonLearnedForms && active.some(d => d.sourceKey === 'approver_full_name');
@@ -194,7 +202,8 @@ export async function prepareCustomPlaceholderValues(database: typeof db, organi
     const from = clean(start), to = clean(end);
     return from && to ? `${from} to ${to}` : (from ?? to);
   };
-  return (recipient: { name?: string | null; email: string }) => renderCustomPlaceholderValues(definitions, event.eventType, d => {
+  const renderCustomValues = (recipient: { name?: string | null; email: string }) =>
+    renderCustomPlaceholderValues(definitions, event.eventType, d => {
     const source = findSource(d.workspace, d.sourceKey)!;
     if (source.key === 'audit_project_name') return event.eventType.startsWith('audit.') ? auditProjectName : undefined;
     if (source.key === 'audit_schedule_original_planned_dates') {
@@ -248,5 +257,9 @@ export async function prepareCustomPlaceholderValues(database: typeof db, organi
     if (source.key === 'lesson_form_send_back_remarks' && record.reviewDecision !== 'send_back') return undefined;
     const key = Object.entries(getTableColumns(sourceTable)).find(([, column]) => column.name === parts.at(-1))?.[0];
     return key ? record[key] : undefined;
+    });
+  return (recipient: { name?: string | null; email: string }) => ({
+    ...(usesAppLink ? { app_link: appLink ?? 'Not available' } : {}),
+    ...renderCustomValues(recipient),
   });
 }

@@ -9,8 +9,11 @@ import { requireAdmin, requireAuth } from "../middlewares/auth";
 import { asyncHandler, HttpError, writeAuditLog } from "../lib/workspace";
 import { resolveEmailRule } from "../lib/email-rules";
 import { emailCcTargetError } from "../lib/email-cc-validation";
-import { listPlaceholderDefinitions, mutatePlaceholderRegistry, validateCustomRuleTemplate } from "../lib/email-placeholder-registry";
-import { CreateEmailPlaceholderBody, UpdateEmailPlaceholderBody, SetEmailPlaceholderActivationBody } from "@workspace/api-zod";
+import {
+  getOrganizationEmailAppLink, listPlaceholderDefinitions, mutatePlaceholderRegistry,
+  updateOrganizationEmailAppLink, validateAppLinkReference, validateCustomRuleTemplate,
+} from "../lib/email-placeholder-registry";
+import { CreateEmailPlaceholderBody, UpdateEmailAppLinkBody, UpdateEmailPlaceholderBody, SetEmailPlaceholderActivationBody } from "@workspace/api-zod";
 import { AUDIT_PLAN_REMINDER_EVENT, AUDIT_PLAN_OVERDUE_EVENT, isAuditPlanReminderEvent, AUDIT_PLAN_REMINDER_DAYS, isAuditPlanReminderCustomMode, validAuditPlanReminderDays, emailRichTextToPlain, validEmailReportSelection, validEmailReportSelections } from "@workspace/field-controls";
 import { finalApprovalEmailEvents, qaqcReportEmailEvents } from "../lib/approval-email-events";
 
@@ -165,6 +168,7 @@ router.post("/email-rules", requireAuth, requireAdmin, asyncHandler(async (req, 
   const row = await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`email-placeholders:${req.currentUser!.organizationId}`}))`);
     await validateCustomRuleTemplate(tx as unknown as typeof db, req.currentUser!.organizationId, parsed.data.eventType, parsed.data.recipientConfig ?? {});
+    await validateAppLinkReference(tx as unknown as typeof db, req.currentUser!.organizationId, parsed.data.recipientConfig ?? {});
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`email-rules:${req.currentUser!.organizationId}`}))`);
     const [maximum] = await tx.select({ value: sql<number>`coalesce(max(${emailEventRules.priority}), -1)` })
       .from(emailEventRules).where(and(
@@ -200,6 +204,7 @@ router.patch("/email-rules/:id", requireAuth, requireAdmin, asyncHandler(async (
   const row = await db.transaction(async tx => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`email-placeholders:${req.currentUser!.organizationId}`}))`);
     await validateCustomRuleTemplate(tx as unknown as typeof db, req.currentUser!.organizationId, parsed.data.eventType, parsed.data.recipientConfig ?? {});
+    await validateAppLinkReference(tx as unknown as typeof db, req.currentUser!.organizationId, parsed.data.recipientConfig ?? {});
     const [updated] = await tx.update(emailEventRules).set({
     name: parsed.data.name.trim(), enabled: parsed.data.enabled, priority: parsed.data.priority,
     eventType: parsed.data.eventType, createdByUserId: bodyValue(parsed.data.createdByUserId),
@@ -283,6 +288,14 @@ router.get("/email-rules/catalog", requireAuth, requireAdmin, asyncHandler(async
 }));
 router.get("/email-placeholders", requireAuth, requireAdmin, asyncHandler(async (req, res) => {
   res.json(await listPlaceholderDefinitions(db, req.currentUser!.organizationId));
+}));
+router.get("/email-placeholders/app-link", requireAuth, requireAdmin, asyncHandler(async (req, res) => {
+  res.json({ url: await getOrganizationEmailAppLink(db, req.currentUser!.organizationId) });
+}));
+router.put("/email-placeholders/app-link", requireAuth, requireAdmin, asyncHandler(async (req, res) => {
+  const body = UpdateEmailAppLinkBody.safeParse(req.body);
+  if (!body.success) throw new HttpError(422, "Enter a URL up to 2,048 characters.");
+  res.json(await updateOrganizationEmailAppLink(req.currentUser!.organizationId, req.currentUser!.id, body.data.url));
 }));
 router.post("/email-placeholders", requireAuth, requireAdmin, asyncHandler(async (req, res) => {
   const body = CreateEmailPlaceholderBody.safeParse(req.body);
