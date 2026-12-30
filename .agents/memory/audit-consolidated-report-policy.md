@@ -226,8 +226,9 @@ email attachments.
 
 The PowerPoint conclusion content panel shows the report-detail headings
 “Were the objectives achieved?”, “System effectiveness and priority findings,”
-“Follow-up audit date,” and “Follow-up audit scope” with their saved values.
-Keep Headline conclusion as the title and retain the Report issue date label.
+“Follow-up audit date,” and “Follow-up audit scope” in bold text boxes, each
+separate from its saved-value text box. Keep Headline conclusion as the title
+and retain the Report issue date label.
 
 **Why:** The user asked for each entered conclusion value to be identified by
 its Report Details heading in the PowerPoint.

@@ -60,12 +60,7 @@ describe("Audit report participation names", () => {
     ];
     const shapes = auditPptxMappings(sections).get(17)!.shapes;
     expect(shapes[5]).toBe("Test Conclusion");
-    expect(shapes[6]).toBe([
-      "Were the objectives achieved? Yes partially",
-      "System effectiveness and priority findings: As per findings table",
-      "Follow-up audit date: 17-06-2027",
-      "Follow-up audit scope: Same Scope",
-    ].join("\n"));
+    expect(shapes[6]).toBeUndefined();
     expect(shapes[7]).toBe("Report issue date: 23-12-2026");
 
     const bytes = await renderConsolidatedAuditPptx({ sections, reportLayout: "project" });
@@ -73,11 +68,26 @@ describe("Audit report participation names", () => {
     const slide = new DOMParser().parseFromString(strFromU8(files["ppt/slides/slide17.xml"]!), "application/xml");
     const P = "http://schemas.openxmlformats.org/presentationml/2006/main";
     const A = "http://schemas.openxmlformats.org/drawingml/2006/main";
-    const conclusionShape = Array.from(slide.getElementsByTagNameNS(P, "sp")).find(shape =>
-      shape.getElementsByTagNameNS(P, "cNvPr")[0]?.getAttribute("id") === "6")!;
-    const paragraphs = Array.from(conclusionShape.getElementsByTagNameNS(A, "p")).map(paragraph =>
-      Array.from(paragraph.getElementsByTagNameNS(A, "t")).map(text => text.textContent ?? "").join(""));
-    expect(paragraphs).toEqual(shapes[6]!.split("\n"));
+    const conclusionShapes = Array.from(slide.getElementsByTagNameNS(P, "sp"));
+    const textOf = (name: string) => {
+      const node = conclusionShapes.find(shape => shape.getElementsByTagNameNS(P, "cNvPr")[0]?.getAttribute("name") === name)!;
+      return Array.from(node.getElementsByTagNameNS(A, "t")).map(text => text.textContent ?? "").join("");
+    };
+    for (const [index, [heading, value]] of [
+      ["Were the objectives achieved?", "Yes partially"],
+      ["System effectiveness and priority findings", "As per findings table"],
+      ["Follow-up audit date", "17-06-2027"],
+      ["Follow-up audit scope", "Same Scope"],
+    ].entries()) {
+      const headingShape = conclusionShapes.find(shape =>
+        shape.getElementsByTagNameNS(P, "cNvPr")[0]?.getAttribute("name") === `Conclusion heading ${index + 1}`)!;
+      const valueShape = conclusionShapes.find(shape =>
+        shape.getElementsByTagNameNS(P, "cNvPr")[0]?.getAttribute("name") === `Conclusion value ${index + 1}`)!;
+      expect(textOf(`Conclusion heading ${index + 1}`)).toBe(heading);
+      expect(textOf(`Conclusion value ${index + 1}`)).toBe(value);
+      expect(headingShape.getElementsByTagNameNS(A, "rPr")[0]?.getAttribute("b")).toBe("1");
+      expect(valueShape.getElementsByTagNameNS(A, "rPr")[0]?.getAttribute("b")).not.toBe("1");
+    }
   });
 
   it("writes participant names as separate paragraphs and sizes their boxes to the content", async () => {

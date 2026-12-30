@@ -1,6 +1,7 @@
 import { DOMParser, type Document, type Element } from "@xmldom/xmldom";
 import type { ReportSectionData } from "./audit-consolidated-report";
 import { mappedText } from "./audit-pptx-mapping";
+import { wrapAuditTableText } from "./audit-pptx-ofi-layout";
 
 const A = "http://schemas.openxmlformats.org/drawingml/2006/main";
 const P = "http://schemas.openxmlformats.org/presentationml/2006/main";
@@ -33,6 +34,63 @@ export function renderConclusionSignoff(doc: Document, rels: Document, files: Re
     move(node, y, h); setText(node, value);
     tree.appendChild(node);
   };
+  const detailTemplate = shape(6).cloneNode(true) as Element;
+  const detailPosition = nodes(detailTemplate, A, "xfrm")[0]!;
+  const detailX = Number(nodes(detailPosition, A, "off")[0]!.getAttribute("x"));
+  const detailWidth = Number(nodes(detailPosition, A, "ext")[0]!.getAttribute("cx"));
+  const detailStartY = Number(nodes(detailPosition, A, "off")[0]!.getAttribute("y")) / 914400;
+  shape(6).parentNode?.removeChild(shape(6));
+  const detailFields = [
+    ["Were the objectives achieved?", "Objectives achieved", 12.5],
+    ["System effectiveness and priority findings", "System effectiveness and priority findings", 12.5],
+    ["Follow-up audit date", "Follow-up audit date", 12.5],
+    ["Follow-up audit scope", "Follow-up scope", 12.5],
+  ].map(([heading, label, fontSize]) => ({
+    heading: String(heading),
+    value: mappedText(section?.fields.find(field => field.label === label)?.value),
+    fontSize: Number(fontSize),
+  }));
+  const headingHeights = detailFields.map(field => Math.max(
+    .23, wrapAuditTableText(field.heading, detailWidth, field.fontSize).length * .20,
+  ));
+  const valueHeights = detailFields.map(field => Math.max(
+    .27, wrapAuditTableText(field.value, detailWidth, 15).length * .22,
+  ));
+  const availableHeight = 6.18 - detailStartY;
+  const detailGap = .03, groupGap = .12;
+  const fixedHeight = headingHeights.reduce((sum, height) => sum + height, 0)
+    + detailFields.length * detailGap + (detailFields.length - 1) * groupGap;
+  const valueHeightTotal = valueHeights.reduce((sum, height) => sum + height, 0);
+  const valueScale = Math.min(1, Math.max(.1, (availableHeight - fixedHeight) / valueHeightTotal));
+  const detailBox = (value: string, y: number, height: number, name: string, bold: boolean) => {
+    const node = detailTemplate.cloneNode(true) as Element;
+    const properties = nodes(node, P, "cNvPr")[0]!;
+    properties.setAttribute("id", String(nextId++));
+    properties.setAttribute("name", name);
+    const xfrm = nodes(node, A, "xfrm")[0]!;
+    nodes(xfrm, A, "off")[0]!.setAttribute("x", String(detailX));
+    nodes(xfrm, A, "off")[0]!.setAttribute("y", inch(y));
+    nodes(xfrm, A, "ext")[0]!.setAttribute("cx", String(detailWidth));
+    nodes(xfrm, A, "ext")[0]!.setAttribute("cy", inch(height));
+    setText(node, value);
+    if (bold) {
+      for (const props of [...nodes(node, A, "rPr"), ...nodes(node, A, "endParaRPr")]) {
+        props.setAttribute("b", "1");
+        props.removeAttribute("i");
+        props.setAttribute("sz", "1250");
+      }
+    }
+    tree.appendChild(node);
+  };
+  let detailY = detailStartY;
+  detailFields.forEach((field, index) => {
+    const headingHeight = headingHeights[index]!;
+    const valueHeight = valueHeights[index]! * valueScale;
+    detailBox(field.heading, detailY, headingHeight, `Conclusion heading ${index + 1}`, true);
+    detailY += headingHeight + detailGap;
+    detailBox(field.value, detailY, valueHeight, `Conclusion value ${index + 1}`, false);
+    detailY += valueHeight + groupGap;
+  });
   for (const id of [8, 28, 29, 30, 31, 32, 33]) {
     const node = shape(id); node?.parentNode?.removeChild(node);
   }
