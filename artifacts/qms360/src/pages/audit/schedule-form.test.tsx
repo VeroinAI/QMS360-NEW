@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { AuditSchedule } from "@workspace/api-client-react";
 import { ScheduleForm } from "./index";
-import { formatDate } from "@workspace/spreadsheet-dates";
+import { formatDate, setDateFormatResolver } from "@workspace/spreadsheet-dates";
 
 const mocks = vi.hoisted(() => ({
   create: vi.fn(), update: vi.fn(), lookup: vi.fn(() => { throw new Error("Removed lookup must not run"); }),
@@ -16,6 +16,7 @@ vi.mock("@workspace/api-client-react", async importOriginal => ({
   useCreateAuditSchedule: () => ({ mutateAsync: mocks.create, isPending: false }),
   useUpdateAuditSchedule: () => ({ mutateAsync: mocks.update, isPending: false }),
   useGetAuditScheduleActivityOptions: mocks.lookup,
+  customFetch: vi.fn(async () => [{ id: "owner", fullName: "Owner" }]),
   useListAuditProcessProductOwners: () => ({ data: [{ fullName: "Owner" }] }),
   useListPlatformProjects: () => ({ data: { items: [{ id: "project", name: "Project" }] } }),
 }));
@@ -69,11 +70,22 @@ function expectNoAssignments() {
   expect(mocks.lookup).not.toHaveBeenCalled();
 }
 beforeEach(() => {
+  Element.prototype.scrollIntoView = vi.fn();
   vi.clearAllMocks(); mocks.canEdit = true;
   mocks.create.mockResolvedValue({}); mocks.update.mockResolvedValue({});
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  setDateFormatResolver(() => "DD/MM/YYYY");
+});
 describe("Individual Audit form without activity assignments", () => {
+  it("shows the inclusive parent schedule range in the organization date format", () => {
+    setDateFormatResolver(() => "MM/DD/YYYY");
+    show(undefined, { fromDate: "2026-01-05", toDate: "2026-12-31" });
+
+    expect(screen.getByTestId("text-audit-valid-date-range").textContent)
+      .toBe("Valid date range to create this Audit: 01/05/2026 to 12/31/2026 (inclusive).");
+  });
   it("creates without assignments or a section-specific eligibility dependency", async () => {
     const { container } = show();
     expectNoAssignments();
@@ -82,6 +94,7 @@ describe("Individual Audit form without activity assignments", () => {
     change("#schedule-auditTypes select", "Quality Internal Product Audit");
     change("#schedule-auditCategory select", "Project");
     change("#schedule-departmentProject select", "project");
+    await waitFor(() => expect(container.querySelector('#schedule-processProductOwner select option[value="Owner"]')).not.toBeNull());
     change("#schedule-title input", "New audit");
     change("#schedule-processProductOwner select", "Owner");
     change('#schedule-plannedStartDate input[type="text"]', formatDate("2026-10-01"));
