@@ -55,7 +55,7 @@ export async function updateOrganizationEmailAppLink(organizationId: string, act
       updatedAt: new Date(),
     }).where(eq(organizationSettings.id, settings.id));
     await writeAuditLog(tx as unknown as typeof db, 'audit', {
-      organizationId, actorId, entityType: 'email_placeholder', entityId: 'app_link', action: 'update',
+      organizationId, actorId, entityType: 'email_placeholder', entityId: settings.id, action: 'update',
       before: { configured: currentConfigured }, after: { configured: Boolean(url) },
     });
     return { url };
