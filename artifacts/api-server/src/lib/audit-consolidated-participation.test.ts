@@ -47,6 +47,39 @@ describe("Audit report participation names", () => {
       .toBe("Fahad Al-Mutairi / Program Director, Noura Al-Qahtani / Corporate QA/QC Manager");
   });
 
+  it("shows conclusion field headings before their saved values on the PowerPoint", async () => {
+    const sections = report(true);
+    const conclusion = sections.find(section => section.key === "conclusion")!;
+    conclusion.fields = [
+      { label: "Headline conclusion", value: "Test Conclusion" },
+      { label: "Objectives achieved", value: "Yes partially" },
+      { label: "System effectiveness and priority findings", value: "As per findings table" },
+      { label: "Follow-up audit date", value: "17-06-2027" },
+      { label: "Follow-up scope", value: "Same Scope" },
+      { label: "Report issue date", value: "23-12-2026" },
+    ];
+    const shapes = auditPptxMappings(sections).get(17)!.shapes;
+    expect(shapes[5]).toBe("Test Conclusion");
+    expect(shapes[6]).toBe([
+      "Were the objectives achieved? Yes partially",
+      "System effectiveness and priority findings: As per findings table",
+      "Follow-up audit date: 17-06-2027",
+      "Follow-up audit scope: Same Scope",
+    ].join("\n"));
+    expect(shapes[7]).toBe("Report issue date: 23-12-2026");
+
+    const bytes = await renderConsolidatedAuditPptx({ sections, reportLayout: "project" });
+    const files = unzipSync(new Uint8Array(bytes));
+    const slide = new DOMParser().parseFromString(strFromU8(files["ppt/slides/slide17.xml"]!), "application/xml");
+    const P = "http://schemas.openxmlformats.org/presentationml/2006/main";
+    const A = "http://schemas.openxmlformats.org/drawingml/2006/main";
+    const conclusionShape = Array.from(slide.getElementsByTagNameNS(P, "sp")).find(shape =>
+      shape.getElementsByTagNameNS(P, "cNvPr")[0]?.getAttribute("id") === "6")!;
+    const paragraphs = Array.from(conclusionShape.getElementsByTagNameNS(A, "p")).map(paragraph =>
+      Array.from(paragraph.getElementsByTagNameNS(A, "t")).map(text => text.textContent ?? "").join(""));
+    expect(paragraphs).toEqual(shapes[6]!.split("\n"));
+  });
+
   it("writes participant names as separate paragraphs and sizes their boxes to the content", async () => {
     const pptx = await renderConsolidatedAuditPptx({ sections: report(true, true), reportLayout: "project" });
     const files = unzipSync(new Uint8Array(pptx));

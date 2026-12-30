@@ -73,7 +73,12 @@ export function auditPptxMappings(sections: ReportSectionData[]): Map<number, Pp
   const signer = (role: string) => signOff.find(r => r[0]?.toLowerCase() === role.toLowerCase());
   put(17, {
     5: field("conclusion", "Headline conclusion"),
-    6: `${f("conclusion", ["Objectives achieved", "System effectiveness and priority findings"]).join("\n")}\nFollow-up audit: ${f("conclusion", ["Follow-up audit date", "Follow-up scope"]).join(" · ")}`,
+    6: [
+      `Were the objectives achieved? ${field("conclusion", "Objectives achieved")}`,
+      `System effectiveness and priority findings: ${field("conclusion", "System effectiveness and priority findings")}`,
+      `Follow-up audit date: ${field("conclusion", "Follow-up audit date")}`,
+      `Follow-up audit scope: ${field("conclusion", "Follow-up scope")}`,
+    ].join("\n"),
     7: `Report issue date: ${field("conclusion", "Report issue date")}`,
     11: mappedText(signer("Prepared by")?.[1] ?? field("audit-overview", "Lead auditor")),
     17: mappedText(signer("Reviewed by")?.[1]), 23: mappedText(signer("Approved by")?.[1]),

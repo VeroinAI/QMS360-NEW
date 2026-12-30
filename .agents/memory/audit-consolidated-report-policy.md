@@ -224,6 +224,17 @@ missing values as `-`, prior workflow history and all source data. Keep PDF/JSON
 mapping independent, and use the common PowerPoint generator for downloads and
 email attachments.
 
+The PowerPoint conclusion content panel shows the report-detail headings
+“Were the objectives achieved?”, “System effectiveness and priority findings,”
+“Follow-up audit date,” and “Follow-up audit scope” with their saved values.
+Keep Headline conclusion as the title and retain the Report issue date label.
+
+**Why:** The user asked for each entered conclusion value to be identified by
+its Report Details heading in the PowerPoint.
+
+**How to apply:** Apply these labels only to the PowerPoint content panel.
+Preserve saved values, sign-off data, PDF/JSON output and other report sections.
+
 The PowerPoint Corrective action tracker includes a leading **Finding ID**
 column before the independent CAR Ref column. Use the saved Finding ID from
 the Audit Findings workspace for both current checklist findings and standalone
