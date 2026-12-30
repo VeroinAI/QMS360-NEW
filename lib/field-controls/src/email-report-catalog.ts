@@ -31,7 +31,7 @@ export function emailReportOptions(eventType: string): Array<{ value: EmailRepor
   if (entity === "audit_programme" || entity === "audit_schedule")
     return [{ value: "audit_schedule_pdf", label: "Event's Audit Programme / Schedule (PDF)" }];
   if (entity === "audit_plan") return [{ value: "audit_plan_pdf", label: "Audit Plan (PDF)" }];
-  if (entity === "corrective_action_report" && action === "approved_final") {
+  if (entity === "corrective_action_report" && ["submit", "approved_final"].includes(action)) {
     return [{ value: "audit_car_report_docx", label: "Corrective Action Report (Word)" }];
   }
   if (entity === "audit" && ["complete", "approve_report", "approved_final", "send_back_report"].includes(action)) {

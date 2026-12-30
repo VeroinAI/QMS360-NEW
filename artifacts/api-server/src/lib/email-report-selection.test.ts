@@ -45,6 +45,8 @@ describe("Email report event boundaries", () => {
     expect(emailReportOptions("audit.audit.complete").map(x => x.value)).toEqual([
       "audit_report_pdf", "audit_report_pptx", "audit_plan_pdf", "audit_attendance_register_docx", "audit_checklist_xlsx", "audit_additional_documents",
     ]);
+    expect(emailReportOptions("audit.corrective_action_report.submit").map(x => x.value)).toEqual(["audit_car_report_docx"]);
+    expect(validEmailReportSelection("audit.corrective_action_report.submit", "audit_car_report_docx")).toBe(true);
     for (const action of ["approve_report", "approved_final", "send_back_report"]) {
       expect(emailReportOptions(`audit.audit.${action}`).map(x => x.value)).toContain("audit_additional_documents");
       expect(emailReportOptions(`audit.audit.${action}`).map(x => x.value)).toContain("audit_checklist_xlsx");
@@ -170,6 +172,18 @@ describe("Email report event boundaries", () => {
       ruleTemplate: { reportAttachments: ["audit_schedule_pdf"] }, attachments: [attachment as any] });
     expect(inserted[0].context.emailAttachments).toEqual([attachment]);
     expect(inserted[0].context.emailReportRequests).toBeUndefined();
+  });
+  it("queues the generated CAR Word report for the CAR submit event", async () => {
+    const { database, inserted } = fixture();
+    const eventType = "audit.corrective_action_report.submit";
+    await enqueueEmail(database, {
+      ...input,
+      context: { ...input.context, app: "audit", eventType },
+      ruleTemplate: { reportAttachments: ["audit_car_report_docx"] },
+    });
+    expect(inserted[0].context.emailReportRequests).toEqual([
+      { selection: "audit_car_report_docx", eventType, entityId },
+    ]);
   });
   it("retains attachments for independent automation and already-queued legacy messages", async () => {
     const { database, inserted } = fixture();

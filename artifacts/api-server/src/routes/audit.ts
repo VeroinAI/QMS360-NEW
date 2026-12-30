@@ -5466,7 +5466,16 @@ router.put("/cars/:id", asyncHandler(async (req, res) => {
     await auditLog(req, saveAndSubmit ? "submit" : "update", "corrective_action_report", saved.id, current, saved, tx as unknown as typeof db);
     return saved;
   });
-  if (saveAndSubmit) await notifyCarReviewers(req, row);
+  if (saveAndSubmit) {
+    await notifyCarReviewers(req, row);
+    // The audit log is written inside the save transaction with dispatch
+    // disabled. Dispatch only after commit so Save & submit reaches Email Rules.
+    void dispatchEmailRule({
+      organizationId: actor(req).organizationId, app: "audit",
+      entityType: "corrective_action_report", action: "submit",
+      actorId: actor(req).id, entityId: row.id, record: row,
+    });
+  }
   res.json(carDto(row));
 }));
 router.post("/cars/:id/number", asyncHandler(async (req, res) => {

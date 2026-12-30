@@ -16,20 +16,24 @@ describe('Email Rule report attachment selector', () => {
   });
   it.each(['complete', 'approve_report', 'approved_final', 'send_back_report'])('supports selecting the Word attendance register for %s', action => {
     const html = render(`audit.audit.${action}`, ['audit_report_pdf', 'audit_report_pptx', 'audit_attendance_register_docx']);
-    expect(html).toContain('Completed Audit report (PDF), Completed Audit report (PowerPoint), Attendance Register (Word)');
+    expect(html).toContain('Completed Audit report (PDF), Completed Audit report (PowerPoint), Audit Plan (PDF), Attendance Register (Word), Audit Checklist (Excel), Additional Documents Attachment');
     expect(html).not.toContain('Lesson Learned form');
+  });
+  it.each(['submit', 'approved_final'])('offers the generated Corrective Action Report Word file for CAR %s', action => {
+    const html = render(`audit.corrective_action_report.${action}`, ['audit_car_report_docx']);
+    expect(html).toContain('Corrective Action Report (Word)');
+    expect(html).not.toContain('no standalone attachment');
   });
   it.each(['complete', 'approve_report', 'send_back_report'])('offers checklist and Additional Documents files for %s', action => {
     const html = render(`audit.audit.${action}`, ['audit_checklist_xlsx', 'audit_additional_documents']);
     expect(html).toContain('Audit Checklist (Excel), Additional Documents Attachment');
   });
-  it('does not offer the new checklist or Additional Documents files after final approval', () => {
+  it('keeps required Audit Report attachments selected after final approval', () => {
     const html = render('audit.audit.approved_final');
-    expect(html).not.toContain('Audit Checklist (Excel)');
-    expect(html).not.toContain('Additional Documents Attachment');
+    expect(html).toContain('Audit Plan (PDF), Attendance Register (Word), Audit Checklist (Excel), Additional Documents Attachment');
   });
-  it('shows No attachment when the selection is empty', () => {
-    expect(render('audit.audit.complete')).toContain('No attachment');
+  it('keeps required Audit Report attachments selected when optional selection is empty', () => {
+    expect(render('audit.audit.complete')).toContain('Audit Plan (PDF), Attendance Register (Word), Audit Checklist (Excel), Additional Documents Attachment');
   });
   it.each(['monthly', 'daily'])('displays both selected %s PDFs together', type => {
     const html = render(`qaqc.${type}_report.approved_final`, ['qaqc_report_pdf', 'qaqc_dashboard_pdf']);
